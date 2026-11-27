@@ -4,290 +4,449 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gtk, Adw, GdkPixbuf, GLib, Gio, Gdk
+from gi.repository import Gtk, Adw, GLib, Gio, Gdk
 import logging
 from datetime import datetime
 from typing import Optional
+
 from .storage import ClipboardStorage
-from .monitor import ClipboardMonitor
 from .secrets import SecretDetector
+from .autoclear import AutoClearManager
 
 logger = logging.getLogger(__name__)
 
 
+def _relative_time(iso_ts: str) -> str:
+    try:
+        dt = datetime.fromisoformat(iso_ts)
+        delta = datetime.now() - dt
+        secs = int(delta.total_seconds())
+        if secs < 60:
+            return f"{secs}s ago"
+        if secs < 3600:
+            return f"{secs // 60}m ago"
+        if secs < 86400:
+            return f"{secs // 3600}h ago"
+        return dt.strftime("%Y-%m-%d")
+    except Exception:
+        return ""
+
+
 class ClipboardHistoryRow(Gtk.ListBoxRow):
-    """Row widget for displaying a clipboard history entry."""
-    
-    def __init__(self, entry: dict, storage: ClipboardStorage, monitor: ClipboardMonitor,
-                 secret_detector: SecretDetector, enable_masking: bool = True):
+    """Row widget for a clipboard history entry."""
+
+    def __init__(self, entry: dict, storage, monitor, secret_detector: SecretDetector,
+                 enable_masking: bool = True, memory_store=None, on_changed=None,
+                 locked: bool = False):
         super().__init__()
         self.entry = entry
         self.storage = storage
         self.monitor = monitor
         self.secret_detector = secret_detector
         self.enable_masking = enable_masking
+        self.memory_store = memory_store
+        self.on_changed = on_changed
         self.revealed = False
-        
+        self.locked = locked
+
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         box.set_margin_start(12)
         box.set_margin_end(12)
         box.set_margin_top(8)
         box.set_margin_bottom(8)
-        
-        # Content area
+
         content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         content_box.set_hexpand(True)
-        
+
+        if locked:
+            label = Gtk.Label(label="••••••••  Locked")
+            label.set_xalign(0)
+            label.add_css_class("dim-label")
+            content_box.append(label)
+            box.append(content_box)
+            self.set_child(box)
+            self.set_activatable(False)
+            return
+
         if entry["type"] == "text":
-            # Text preview (with masking for sensitive content)
             text = entry.get("text", "")
-            marked_sensitive = entry.get("marked_sensitive", False)
-            
-            # Check if should be masked
-            should_mask = self.secret_detector.should_mask_in_ui(
-                text, marked_sensitive, self.enable_masking
-            )
-            
+            marked = entry.get("marked_sensitive", False)
+            should_mask = secret_detector.should_mask_in_ui(text, marked, enable_masking)
+
             if should_mask and not self.revealed:
-                preview = self.secret_detector.get_masked_preview(text, preview_chars=4)
+                preview = secret_detector.get_masked_preview(text, preview_chars=4)
             else:
-                preview = text.replace('\n', ' ')[:100]
+                preview = text.replace("\n", " ")[:100]
                 if len(text) > 100:
                     preview += "..."
-            
+
             self.text_label = Gtk.Label(label=preview)
             self.text_label.set_xalign(0)
-            self.text_label.set_ellipsize(3)  # ELLIPSIZE_END
-            self.text_label.add_css_class("clipboard-text")
-            
-            # Add click handler for reveal
+            self.text_label.set_ellipsize(3)
+            content_box.append(self.text_label)
+
             if should_mask:
                 gesture = Gtk.GestureClick.new()
                 gesture.connect("pressed", self._on_reveal_clicked)
                 self.text_label.add_controller(gesture)
                 self.text_label.set_tooltip_text("Click to reveal")
-            
-            content_box.append(self.text_label)
-            
         else:
-            # Image indicator
-            image_label = Gtk.Label(label=f"🖼️  Image ({entry['type']})")
-            image_label.set_xalign(0)
-            image_label.add_css_class("clipboard-image")
-            content_box.append(image_label)
-        
-        # Timestamp
-        try:
-            dt = datetime.fromisoformat(entry["timestamp"])
-            time_str = dt.strftime("%H:%M:%S")
-        except:
-            time_str = "Unknown"
-        
-        time_label = Gtk.Label(label=time_str)
+            label = Gtk.Label(label=f"Image ({entry['type']})")
+            label.set_xalign(0)
+            content_box.append(label)
+
+        meta = _relative_time(entry.get("timestamp", ""))
+        if entry.get("in_memory"):
+            meta = (meta + " · memory-only").strip(" ·")
+        time_label = Gtk.Label(label=meta)
         time_label.set_xalign(0)
         time_label.add_css_class("dim-label")
         time_label.add_css_class("caption")
         content_box.append(time_label)
-        
+
         box.append(content_box)
-        
-        # Action buttons
+
         action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        
-        # Sensitive button (only for text)
+
         if entry["type"] == "text":
-            sensitive_button = Gtk.Button()
-            sensitive_icon = "view-conceal-symbolic" if marked_sensitive else "view-reveal-symbolic"
-            sensitive_button.set_icon_name(sensitive_icon)
-            sensitive_button.set_tooltip_text("Mark as sensitive" if not marked_sensitive else "Mark as not sensitive")
-            sensitive_button.add_css_class("flat")
-            if marked_sensitive:
-                sensitive_button.add_css_class("warning")
-            sensitive_button.connect("clicked", self._on_sensitive_clicked)
-            action_box.append(sensitive_button)
-        
-        # Pin button
-        pin_button = Gtk.Button()
-        pin_icon = "pin-symbolic" if entry["pinned"] else "pin-symbolic"
-        pin_button.set_icon_name(pin_icon)
-        pin_button.set_tooltip_text("Pin" if not entry["pinned"] else "Unpin")
-        pin_button.add_css_class("flat")
-        if entry["pinned"]:
-            pin_button.add_css_class("accent")
-        pin_button.connect("clicked", self._on_pin_clicked)
-        action_box.append(pin_button)
-        
-        # Delete button
-        delete_button = Gtk.Button()
-        delete_button.set_icon_name("user-trash-symbolic")
-        delete_button.set_tooltip_text("Delete")
-        delete_button.add_css_class("flat")
-        delete_button.add_css_class("destructive-action")
-        delete_button.connect("clicked", self._on_delete_clicked)
-        action_box.append(delete_button)
-        
+            marked = entry.get("marked_sensitive", False)
+            sens_btn = Gtk.Button()
+            sens_btn.set_icon_name("view-conceal-symbolic" if marked else "view-reveal-symbolic")
+            sens_btn.set_tooltip_text("Unmark sensitive" if marked else "Mark sensitive")
+            sens_btn.add_css_class("flat")
+            sens_btn.connect("clicked", self._on_sensitive_clicked)
+            action_box.append(sens_btn)
+
+        pin_btn = Gtk.Button()
+        pin_btn.set_icon_name("view-pin-symbolic")
+        pin_btn.set_tooltip_text("Unpin" if entry.get("pinned") else "Pin")
+        pin_btn.add_css_class("flat")
+        if entry.get("pinned"):
+            pin_btn.add_css_class("accent")
+        pin_btn.connect("clicked", self._on_pin_clicked)
+        action_box.append(pin_btn)
+
+        del_btn = Gtk.Button()
+        del_btn.set_icon_name("user-trash-symbolic")
+        del_btn.set_tooltip_text("Delete")
+        del_btn.add_css_class("flat")
+        del_btn.connect("clicked", self._on_delete_clicked)
+        action_box.append(del_btn)
+
         box.append(action_box)
         self.set_child(box)
-    
+
     def _on_reveal_clicked(self, gesture, n_press, x, y):
-        """Handle reveal click for masked content."""
         self.revealed = not self.revealed
-        
         text = self.entry.get("text", "")
         if self.revealed:
-            preview = text.replace('\n', ' ')[:100]
-            if len(text) > 100:
-                preview += "..."
+            preview = text.replace("\n", " ")[:100] + ("..." if len(text) > 100 else "")
             self.text_label.set_label(preview)
             self.text_label.set_tooltip_text("Click to hide")
         else:
-            marked_sensitive = self.entry.get("marked_sensitive", False)
-            preview = self.secret_detector.get_masked_preview(text, preview_chars=4)
-            self.text_label.set_label(preview)
+            self.text_label.set_label(
+                self.secret_detector.get_masked_preview(text, preview_chars=4)
+            )
             self.text_label.set_tooltip_text("Click to reveal")
-    
+
     def _on_sensitive_clicked(self, button):
-        """Handle sensitive mark button click."""
-        new_status = self.storage.toggle_sensitive(self.entry["id"])
-        self.entry["marked_sensitive"] = new_status
-        
-        # Update button appearance
-        if new_status:
-            button.set_icon_name("view-conceal-symbolic")
-            button.add_css_class("warning")
-            button.set_tooltip_text("Mark as not sensitive")
-        else:
-            button.set_icon_name("view-reveal-symbolic")
-            button.remove_css_class("warning")
-            button.set_tooltip_text("Mark as sensitive")
-        
-        # Refresh list to update masking
-        parent = self.get_parent()
-        if parent and hasattr(parent, "refresh"):
-            parent.refresh()
-    
+        if self.entry.get("in_memory"):
+            return  # already sensitive / memory-only
+        eid = self.entry["id"]
+        if isinstance(eid, int):
+            new_status = self.storage.toggle_sensitive(eid)
+            self.entry["marked_sensitive"] = new_status
+        if self.on_changed:
+            self.on_changed()
+
     def _on_pin_clicked(self, button):
-        """Handle pin button click."""
-        new_status = self.storage.toggle_pin(self.entry["id"])
-        self.entry["pinned"] = new_status
-        
-        # Update button appearance
-        if new_status:
-            button.add_css_class("accent")
-            button.set_tooltip_text("Unpin")
-        else:
-            button.remove_css_class("accent")
-            button.set_tooltip_text("Pin")
-        
-        # Refresh list to reorder
-        parent = self.get_parent()
-        if parent and hasattr(parent, "refresh"):
-            parent.refresh()
-    
+        if self.entry.get("in_memory"):
+            # Pinning memory-only item requires explicit persist confirmation
+            if self.on_changed:
+                self.on_changed("pin-memory", self.entry)
+            return
+        eid = self.entry["id"]
+        if isinstance(eid, int):
+            self.storage.toggle_pin(eid)
+        if self.on_changed:
+            self.on_changed()
+
     def _on_delete_clicked(self, button):
-        """Handle delete button click."""
-        self.storage.delete_entry(self.entry["id"])
-        
-        # Remove from list
-        parent = self.get_parent()
-        if parent:
-            parent.remove(self)
+        eid = self.entry["id"]
+        if self.entry.get("in_memory") and self.memory_store:
+            self.memory_store.remove(eid)
+        elif isinstance(eid, int):
+            self.storage.delete_entry(eid)
+        if self.on_changed:
+            self.on_changed()
 
 
 class ClipboardHistoryWindow(Adw.ApplicationWindow):
-    """Main window for clipboard history."""
-    
-    def __init__(self, app, storage: ClipboardStorage, monitor: ClipboardMonitor,
-                 secret_detector: SecretDetector):
+    """Main popup window."""
+
+    def __init__(self, app, storage, monitor, secret_detector, lock_mgr=None,
+                 memory_store=None, config=None, auto_clear=None, daemon=None):
         super().__init__(application=app)
         self.storage = storage
         self.monitor = monitor
         self.secret_detector = secret_detector
-        self.enable_masking = True  # TODO: Load from config
-        
+        self.lock_mgr = lock_mgr
+        self.memory_store = memory_store
+        self.config = config
+        self.auto_clear = auto_clear
+        self.daemon = daemon
+        self.enable_masking = config.auto_mask_secrets if config else True
+        self.active_filter = "all"
+        self._filter_buttons = {}
+
         self.set_title("ClipVault")
-        self.set_default_size(600, 500)
-        
-        # Create header bar
+        self.set_default_size(520, 560)
+
+        self.root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.set_content(self.root)
+
+        self._build_unlock_view()
+        self._build_main_view()
+
+        key_controller = Gtk.EventControllerKey()
+        key_controller.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(key_controller)
+
+        self.connect("map", self._on_map)
+        self._update_lock_visibility()
+
+    def _build_unlock_view(self):
+        self.unlock_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        self.unlock_box.set_valign(Gtk.Align.CENTER)
+        self.unlock_box.set_halign(Gtk.Align.CENTER)
+        self.unlock_box.set_margin_start(48)
+        self.unlock_box.set_margin_end(48)
+
+        icon = Gtk.Image.new_from_icon_name("system-lock-screen-symbolic")
+        icon.set_pixel_size(64)
+        self.unlock_box.append(icon)
+
+        title = Gtk.Label(label="ClipVault is locked")
+        title.add_css_class("title-1")
+        self.unlock_box.append(title)
+
+        subtitle = Gtk.Label(label="Enter your PIN or password to view clipboard history")
+        subtitle.add_css_class("dim-label")
+        self.unlock_box.append(subtitle)
+
+        self.unlock_entry = Gtk.PasswordEntry()
+        self.unlock_entry.set_show_peek_icon(True)
+        self.unlock_entry.set_hexpand(True)
+        self.unlock_entry.set_size_request(280, -1)
+        self.unlock_entry.connect("activate", self._on_unlock_activate)
+        self.unlock_box.append(self.unlock_entry)
+
+        self.unlock_error = Gtk.Label(label="")
+        self.unlock_error.add_css_class("error")
+        self.unlock_box.append(self.unlock_error)
+
+        unlock_btn = Gtk.Button(label="Unlock")
+        unlock_btn.add_css_class("suggested-action")
+        unlock_btn.connect("clicked", self._on_unlock_activate)
+        self.unlock_box.append(unlock_btn)
+
+        self.root.append(self.unlock_box)
+
+    def _build_main_view(self):
+        self.main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
         header = Adw.HeaderBar()
-        
-        # Clear button
         clear_button = Gtk.Button()
         clear_button.set_icon_name("edit-clear-all-symbolic")
         clear_button.set_tooltip_text("Clear History")
         clear_button.connect("clicked", self._on_clear_clicked)
         header.pack_end(clear_button)
-        
-        # Menu button
+
         menu_button = Gtk.MenuButton()
         menu_button.set_icon_name("open-menu-symbolic")
         menu = Gio.Menu()
+        menu.append("Preferences", "app.preferences")
         menu.append("About", "app.about")
         menu.append("Quit", "app.quit")
         menu_button.set_menu_model(menu)
         header.pack_end(menu_button)
-        
-        # Main content
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        
-        # Search bar
+        self.main_box.append(header)
+
+        # Search + Incognito row
+        search_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        search_row.set_margin_start(12)
+        search_row.set_margin_end(12)
+        search_row.set_margin_top(12)
+
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text("Search clipboard history...")
-        self.search_entry.set_margin_start(12)
-        self.search_entry.set_margin_end(12)
-        self.search_entry.set_margin_top(12)
-        self.search_entry.set_margin_bottom(6)
-        self.search_entry.connect("search-changed", self._on_search_changed)
-        content.append(self.search_entry)
-        
-        # Scrolled window for history list
+        self.search_entry.set_placeholder_text("Search clipboard...")
+        self.search_entry.set_hexpand(True)
+        self.search_entry.connect("search-changed", lambda *_: self.refresh_history())
+        search_row.append(self.search_entry)
+
+        incognito_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        incognito_box.set_valign(Gtk.Align.CENTER)
+        lock_icon = Gtk.Image.new_from_icon_name("security-medium-symbolic")
+        incognito_box.append(lock_icon)
+        self.incognito_switch = Gtk.Switch()
+        self.incognito_switch.set_active(bool(self.config and self.config.incognito_mode))
+        self.incognito_switch.set_valign(Gtk.Align.CENTER)
+        self.incognito_switch.connect("notify::active", self._on_incognito_toggled)
+        incognito_box.append(Gtk.Label(label="Incognito"))
+        incognito_box.append(self.incognito_switch)
+        search_row.append(incognito_box)
+        self.main_box.append(search_row)
+
+        # Filter chips
+        filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        filter_box.set_margin_start(12)
+        filter_box.set_margin_end(12)
+        filter_box.set_margin_top(8)
+        filter_box.set_margin_bottom(6)
+        for label, fid in [("All", "all"), ("Text", "text"), ("Images", "images"), ("Pinned", "pinned")]:
+            btn = Gtk.ToggleButton(label=label)
+            btn.set_active(fid == "all")
+            btn.connect("toggled", self._on_filter_toggled, fid)
+            self._filter_buttons[fid] = btn
+            filter_box.append(btn)
+        self.main_box.append(filter_box)
+
+        # Auto-clear countdown hint (no content)
+        self.clear_hint = Gtk.Label(label="")
+        self.clear_hint.add_css_class("dim-label")
+        self.clear_hint.add_css_class("caption")
+        self.clear_hint.set_margin_start(12)
+        self.main_box.append(self.clear_hint)
+
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        
-        # History list
+
         self.history_list = Gtk.ListBox()
         self.history_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.history_list.add_css_class("boxed-list")
         self.history_list.set_margin_start(12)
         self.history_list.set_margin_end(12)
-        self.history_list.set_margin_bottom(12)
+        self.history_list.set_margin_bottom(6)
         self.history_list.connect("row-activated", self._on_row_activated)
-        self.history_list.refresh = self.refresh_history
-        
         scrolled.set_child(self.history_list)
-        content.append(scrolled)
-        
-        # Assemble window
-        main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        main_box.append(header)
-        main_box.append(content)
-        
-        self.set_content(main_box)
-        
-        # Focus search on show
-        self.connect("show", lambda w: self.search_entry.grab_focus())
-        
-        # Load initial history
+        self.main_box.append(scrolled)
+
+        # Footer keyboard hints
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        footer.set_margin_start(12)
+        footer.set_margin_end(12)
+        footer.set_margin_bottom(12)
+        footer.set_margin_top(4)
+        for key, action in [("⏎", "Paste"), ("Ctrl+P", "Pin"), ("Del", "Remove"), ("Esc", "Close")]:
+            chip = Gtk.Box(spacing=4)
+            chip.add_css_class("card")
+            chip.set_margin_start(2)
+            k = Gtk.Label(label=key)
+            k.add_css_class("caption")
+            a = Gtk.Label(label=action)
+            a.add_css_class("caption")
+            a.add_css_class("dim-label")
+            chip.append(k)
+            chip.append(a)
+            chip.set_margin_start(6)
+            chip.set_margin_end(6)
+            chip.set_margin_top(4)
+            chip.set_margin_bottom(4)
+            footer.append(chip)
+        self.main_box.append(footer)
+
+        self.root.append(self.main_box)
+
+    def _on_map(self, *_):
+        self._update_lock_visibility()
+        if self.lock_mgr:
+            self.lock_mgr.update_activity()
+
+    def _update_lock_visibility(self):
+        locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)
+        self.unlock_box.set_visible(locked)
+        self.main_box.set_visible(not locked)
+        if locked:
+            self.unlock_entry.set_text("")
+            self.unlock_error.set_label("")
+            GLib.idle_add(self.unlock_entry.grab_focus)
+        else:
+            self.refresh_history()
+            GLib.idle_add(self.search_entry.grab_focus)
+
+    def _on_unlock_activate(self, *_):
+        if not self.lock_mgr:
+            return
+        pin = self.unlock_entry.get_text()
+        ok, msg = self.lock_mgr.unlock(pin)
+        if ok:
+            self.unlock_error.set_label("")
+            self._update_lock_visibility()
+        else:
+            self.unlock_error.set_label(msg)
+            self.unlock_entry.select_region(0, -1)
+
+    def _on_filter_toggled(self, button, fid):
+        if not button.get_active():
+            # Keep at least one active
+            if self.active_filter == fid:
+                button.set_active(True)
+            return
+        self.active_filter = fid
+        for other_id, btn in self._filter_buttons.items():
+            if other_id != fid and btn.get_active():
+                btn.set_active(False)
         self.refresh_history()
-    
+
+    def _on_incognito_toggled(self, switch, _):
+        paused = switch.get_active()
+        if self.config:
+            self.config.set("incognito_mode", paused)
+        if self.monitor:
+            self.monitor.set_paused(paused)
+
+    def update_clear_countdown(self, remaining: int):
+        if remaining > 0:
+            self.clear_hint.set_label(f"Clearing sensitive clipboard in {remaining}s")
+        else:
+            self.clear_hint.set_label("")
+
     def refresh_history(self, *args):
-        """Refresh the history list."""
-        # Clear current list
+        if self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked:
+            return
+
         while True:
             row = self.history_list.get_row_at_index(0)
             if not row:
                 break
             self.history_list.remove(row)
-        
-        # Get search query
+
         search = self.search_entry.get_text().strip() or None
-        
-        # Load entries
-        entries = self.storage.get_history(limit=100, search=search)
-        
-        if not entries:
-            # Show empty state
+
+        # Merge memory-only + disk history
+        entries = []
+        if self.memory_store:
+            entries.extend(self.memory_store.get_all())
+        entries.extend(self.storage.get_history(limit=100, search=search))
+
+        # Apply filter
+        filtered = []
+        for e in entries:
+            if search and e.get("type") == "text" and search.lower() not in (e.get("text") or "").lower():
+                if not e.get("in_memory"):
+                    pass  # disk search already filtered
+                else:
+                    continue
+            if self.active_filter == "text" and e.get("type") != "text":
+                continue
+            if self.active_filter == "images" and not str(e.get("type", "")).startswith("image"):
+                continue
+            if self.active_filter == "pinned" and not e.get("pinned"):
+                continue
+            filtered.append(e)
+
+        if not filtered:
             label = Gtk.Label(label="No clipboard history yet")
             label.add_css_class("dim-label")
             label.set_margin_top(48)
@@ -296,94 +455,179 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             row.set_child(label)
             row.set_activatable(False)
             self.history_list.append(row)
-        else:
-            for entry in entries:
-                row = ClipboardHistoryRow(entry, self.storage, self.monitor,
-                                         self.secret_detector, self.enable_masking)
-                self.history_list.append(row)
-    
-    def _on_search_changed(self, entry):
-        """Handle search text change."""
+            return
+
+        for entry in filtered:
+            row = ClipboardHistoryRow(
+                entry, self.storage, self.monitor, self.secret_detector,
+                self.enable_masking, self.memory_store, self._on_row_changed,
+            )
+            self.history_list.append(row)
+
+    def _on_row_changed(self, action=None, entry=None):
+        if action == "pin-memory" and entry:
+            self._confirm_persist_sensitive(entry)
+            return
         self.refresh_history()
-    
+
+    def _confirm_persist_sensitive(self, entry):
+        dialog = Adw.MessageDialog.new(self)
+        dialog.set_heading("Pin sensitive item?")
+        dialog.set_body(
+            "This item is memory-only and will be lost on restart. "
+            "Pinning will encrypt and save it to disk. Continue?"
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("pin", "Pin & Save")
+        dialog.set_response_appearance("pin", Adw.ResponseAppearance.SUGGESTED)
+
+        def on_resp(d, response):
+            if response == "pin" and self.memory_store:
+                popped = self.memory_store.pop_for_persist(entry["id"])
+                if popped and popped.text is not None:
+                    self.storage.add_text(popped.text, marked_sensitive=True)
+                    # Pin the newly added entry
+                    hist = self.storage.get_history(limit=1)
+                    if hist:
+                        self.storage.toggle_pin(hist[0]["id"])
+                    popped.wipe()
+                self.refresh_history()
+
+        dialog.connect("response", on_resp)
+        dialog.present()
+
     def _on_row_activated(self, list_box, row):
-        """Handle row activation (copy to clipboard)."""
         if not hasattr(row, "entry"):
             return
-        
         entry = row.entry
-        
         if entry["type"] == "text":
-            self.monitor.set_clipboard_text(entry["text"])
+            text = entry["text"]
+            self.monitor.set_clipboard_text(text)
+            # Auto-clear if sensitive
+            marked = entry.get("marked_sensitive") or entry.get("in_memory")
+            is_sens, _ = self.secret_detector.is_sensitive(text)
+            if (marked or is_sens) and self.daemon:
+                self.daemon.schedule_auto_clear_for_text(text)
+            elif (marked or is_sens) and self.auto_clear:
+                self.auto_clear.schedule(AutoClearManager.hash_text(text))
         else:
             self.monitor.set_clipboard_image(entry["data"])
-        
-        # Hide window after copying
+        if self.lock_mgr:
+            self.lock_mgr.update_activity()
         self.close()
-    
+
     def _on_clear_clicked(self, button):
-        """Handle clear history button click."""
         dialog = Adw.MessageDialog.new(self)
         dialog.set_heading("Clear History?")
-        dialog.set_body("This will delete all clipboard history except pinned items.")
+        dialog.set_body("Deletes all history except pinned items. Memory-only items are wiped too.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("clear", "Clear")
         dialog.set_response_appearance("clear", Adw.ResponseAppearance.DESTRUCTIVE)
-        dialog.connect("response", self._on_clear_response)
+
+        def on_resp(d, response):
+            if response == "clear":
+                self.storage.clear_history(keep_pinned=True)
+                if self.memory_store:
+                    self.memory_store.clear()
+                self.refresh_history()
+
+        dialog.connect("response", on_resp)
         dialog.present()
-    
-    def _on_clear_response(self, dialog, response):
-        """Handle clear confirmation response."""
-        if response == "clear":
-            self.storage.clear_history(keep_pinned=True)
-            self.refresh_history()
+
+    def _on_key_pressed(self, controller, keyval, keycode, state):
+        # Esc close
+        if keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        # Ctrl+P pin selected
+        if keyval in (Gdk.KEY_p, Gdk.KEY_P) and (state & Gdk.ModifierType.CONTROL_MASK):
+            row = self.history_list.get_selected_row()
+            if row and hasattr(row, "_on_pin_clicked"):
+                row._on_pin_clicked(None)
+            return True
+        # Delete
+        if keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_BackSpace):
+            row = self.history_list.get_selected_row()
+            if row and hasattr(row, "_on_delete_clicked"):
+                row._on_delete_clicked(None)
+            return True
+        # Enter paste
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            row = self.history_list.get_selected_row()
+            if row:
+                self._on_row_activated(self.history_list, row)
+            return True
+        return False
 
 
 class ClipVaultApp(Adw.Application):
     """Main application."""
-    
-    def __init__(self, storage: ClipboardStorage, monitor: ClipboardMonitor,
-                 secret_detector: SecretDetector):
+
+    def __init__(self, storage, monitor, secret_detector, lock_mgr=None,
+                 memory_store=None, config=None, auto_clear=None, daemon=None):
         # TODO: Replace with final app ID (e.g., io.github.username.ClipVault)
-        super().__init__(application_id="com.example.ClipVault",
-                         flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(
+            application_id="com.example.ClipVault",
+            flags=Gio.ApplicationFlags.DEFAULT_FLAGS | Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
+        )
         self.storage = storage
         self.monitor = monitor
         self.secret_detector = secret_detector
+        self.lock_mgr = lock_mgr
+        self.memory_store = memory_store
+        self.config = config
+        self.auto_clear = auto_clear
+        self.daemon = daemon
         self.window = None
-        
-        # Set up actions
-        quit_action = Gio.SimpleAction.new("quit", None)
-        quit_action.connect("activate", self._on_quit)
-        self.add_action(quit_action)
-        
-        about_action = Gio.SimpleAction.new("about", None)
-        about_action.connect("activate", self._on_about)
-        self.add_action(about_action)
-        
-        show_action = Gio.SimpleAction.new("show", None)
-        show_action.connect("activate", self._on_show)
-        self.add_action(show_action)
-    
+        self.prefs_window = None
+
+        for name, handler in [
+            ("quit", self._on_quit),
+            ("about", self._on_about),
+            ("show", self._on_show),
+            ("toggle", self._on_toggle),
+            ("preferences", self._on_preferences),
+            ("clear-history", self._on_clear_history),
+            ("panic", self._on_panic),
+        ]:
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", handler)
+            self.add_action(action)
+
     def do_activate(self):
-        """Handle application activation."""
-        if not self.window:
-            self.window = ClipboardHistoryWindow(self, self.storage, self.monitor,
-                                                 self.secret_detector)
-        
+        self._ensure_window()
+        if self.lock_mgr:
+            self.lock_mgr.check_auto_lock()
+        self.window._update_lock_visibility()
         self.window.present()
-        self.window.refresh_history()
-    
-    def _on_show(self, action, param):
-        """Handle show action (for external activation)."""
+        if self.lock_mgr:
+            self.lock_mgr.update_activity()
+
+    def do_command_line(self, command_line):
         self.activate()
-    
+        return 0
+
+    def _ensure_window(self):
+        if not self.window:
+            self.window = ClipboardHistoryWindow(
+                self, self.storage, self.monitor, self.secret_detector,
+                self.lock_mgr, self.memory_store, self.config, self.auto_clear, self.daemon,
+            )
+
+    def _on_show(self, action, param):
+        self.activate()
+
+    def _on_toggle(self, action, param):
+        self._ensure_window()
+        if self.window.is_visible():
+            self.window.close()
+        else:
+            self.activate()
+
     def _on_quit(self, action, param):
-        """Handle quit action."""
         self.quit()
-    
+
     def _on_about(self, action, param):
-        """Handle about action."""
         about = Adw.AboutWindow(
             application_name="ClipVault",
             application_icon="edit-paste-symbolic",
@@ -391,7 +635,44 @@ class ClipVaultApp(Adw.Application):
             version="0.1.0",
             developers=["ClipVault Team"],
             copyright="© 2024 ClipVault",
-            license_type=Gtk.License.MIT_X11
+            license_type=Gtk.License.GPL_3_0,
         )
-        about.set_transient_for(self.window)
+        if self.window:
+            about.set_transient_for(self.window)
         about.present()
+
+    def _on_preferences(self, action, param):
+        from .preferences import PreferencesWindow
+        stats = self.storage.get_stats()
+        self.prefs_window = PreferencesWindow(
+            self.window, self.config, stats,
+            lock_mgr=self.lock_mgr, daemon=self.daemon,
+        )
+        self.prefs_window.present()
+
+    def _on_clear_history(self, action, param):
+        self.storage.clear_history(keep_pinned=True)
+        if self.memory_store:
+            self.memory_store.clear()
+        if self.window:
+            self.window.refresh_history()
+
+    def _on_panic(self, action, param):
+        dialog = Adw.MessageDialog.new(self.window)
+        dialog.set_heading("Panic Wipe?")
+        dialog.set_body(
+            "This permanently destroys all history, memory-only items, "
+            "and the encryption key. This cannot be undone."
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("wipe", "Wipe Everything")
+        dialog.set_response_appearance("wipe", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def on_resp(d, response):
+            if response == "wipe" and self.daemon:
+                self.daemon.panic_wipe()
+                if self.window:
+                    self.window.refresh_history()
+
+        dialog.connect("response", on_resp)
+        dialog.present()

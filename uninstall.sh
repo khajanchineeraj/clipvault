@@ -18,6 +18,14 @@ fi
 rm -f "$HOME/.config/systemd/user/clipvault.service"
 systemctl --user daemon-reload
 
+# Remove GNOME custom keyboard shortcut
+echo "Removing keyboard shortcut..."
+if command -v clipvault &> /dev/null; then
+    clipvault shortcut remove 2>/dev/null || true
+elif [ -x "$HOME/.local/bin/clipvault" ]; then
+    "$HOME/.local/bin/clipvault" shortcut remove 2>/dev/null || true
+fi
+
 # Remove files
 echo "Removing files..."
 rm -rf "$HOME/.local/share/clipvault"

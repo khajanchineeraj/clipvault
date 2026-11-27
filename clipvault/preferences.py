@@ -3,317 +3,370 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, Gio
+from gi.repository import Gtk, Adw
 import logging
 from .config import Config
+from .shortcuts import ShortcutManager, DEFAULT_BINDING
 
 logger = logging.getLogger(__name__)
 
 
 class PreferencesWindow(Adw.PreferencesWindow):
     """Preferences window with sidebar navigation."""
-    
-    def __init__(self, parent, config: Config, storage_stats: dict):
-        """Initialize preferences window.
-        
-        Args:
-            parent: Parent window
-            config: Configuration object
-            storage_stats: Storage statistics
-        """
+
+    def __init__(self, parent, config: Config, storage_stats: dict,
+                 lock_mgr=None, daemon=None):
         super().__init__()
         self.config = config
         self.storage_stats = storage_stats
-        
+        self.lock_mgr = lock_mgr
+        self.daemon = daemon
+
         self.set_title("ClipVault Preferences")
         self.set_default_size(700, 600)
-        self.set_transient_for(parent)
+        if parent:
+            self.set_transient_for(parent)
         self.set_modal(True)
-        
-        # Add pages
+
         self._add_privacy_page()
         self._add_general_page()
         self._add_security_page()
         self._add_shortcuts_page()
         self._add_about_page()
-    
+
     def _add_privacy_page(self):
-        """Add privacy preferences page."""
         page = Adw.PreferencesPage()
         page.set_title("Privacy")
         page.set_icon_name("security-medium-symbolic")
-        
-        # General privacy group
+
         general_group = Adw.PreferencesGroup()
         general_group.set_title("General privacy")
-        general_group.set_description("Manage how clipboard data is handled.")
-        
-        # Auto-mask passwords and secrets
+        general_group.set_description("Control what ClipVault records and shares.")
+
         mask_row = Adw.SwitchRow()
         mask_row.set_title("Auto-mask passwords and secrets")
         mask_row.set_subtitle("Hide passwords and secrets in clipboard previews")
         mask_row.set_active(self.config.auto_mask_secrets)
-        mask_row.connect("notify::active", self._on_auto_mask_changed)
+        mask_row.connect("notify::active", lambda r, _: self.config.set("auto_mask_secrets", r.get_active()))
         general_group.add(mask_row)
-        
-        # Skip password manager copies
+
         skip_pm_row = Adw.SwitchRow()
         skip_pm_row.set_title("Skip password manager copies")
         skip_pm_row.set_subtitle("Don't save copies from password managers")
         skip_pm_row.set_active(self.config.skip_password_managers)
-        skip_pm_row.connect("notify::active", self._on_skip_pm_changed)
+        skip_pm_row.connect("notify::active", lambda r, _: self.config.set("skip_password_managers", r.get_active()))
         general_group.add(skip_pm_row)
-        
-        # Incognito mode
+
         incognito_row = Adw.SwitchRow()
         incognito_row.set_title("Incognito mode")
         incognito_row.set_subtitle("Don't record clipboard history while enabled")
         incognito_row.set_active(self.config.incognito_mode)
         incognito_row.connect("notify::active", self._on_incognito_changed)
         general_group.add(incognito_row)
-        
-        # Auto-delete items after
+
+        # Memory-only sensitive
+        mem_row = Adw.SwitchRow()
+        mem_row.set_title("Memory-only sensitive items")
+        mem_row.set_subtitle(
+            "Keep detected secrets in RAM only (never written to disk). "
+            "They vanish on logout/reboot. Pinning asks before saving encrypted."
+        )
+        mem_row.set_active(self.config.memory_only_sensitive)
+        mem_row.connect("notify::active", lambda r, _: self.config.set("memory_only_sensitive", r.get_active()))
+        general_group.add(mem_row)
+
+        # Auto-clear sensitive clipboard
+        clear_row = Adw.ComboRow()
+        clear_row.set_title("Auto-clear sensitive clipboard")
+        clear_row.set_subtitle(
+            "After copying or pasting a sensitive item, clear the live clipboard "
+            "if it still holds that same item"
+        )
+        clear_options = [("Off", 0), ("10 seconds", 10), ("30 seconds", 30),
+                         ("60 seconds", 60), ("120 seconds", 120)]
+        clear_model = Gtk.StringList()
+        for label, _ in clear_options:
+            clear_model.append(label)
+        clear_row.set_model(clear_model)
+        current = self.config.auto_clear_seconds
+        selected = 2  # default 30s
+        for i, (_, secs) in enumerate(clear_options):
+            if secs == current:
+                selected = i
+                break
+        clear_row.set_selected(selected)
+        clear_row.connect(
+            "notify::selected",
+            lambda row, _, opts=clear_options: self._on_auto_clear_changed(row, opts),
+        )
+        general_group.add(clear_row)
+
+        # Auto-delete history
         auto_delete_row = Adw.ComboRow()
         auto_delete_row.set_title("Auto-delete items after")
         auto_delete_row.set_subtitle("Old clipboard items will be removed automatically")
-        
+        delete_options = [("Never", None), ("1 day", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90)]
         delete_model = Gtk.StringList()
-        delete_options = [
-            ("Never", None),
-            ("1 day", 1),
-            ("7 days", 7),
-            ("30 days", 30),
-            ("90 days", 90),
-        ]
         for label, _ in delete_options:
             delete_model.append(label)
-        
         auto_delete_row.set_model(delete_model)
-        
-        # Set current selection
-        current_days = self.config.auto_expire_days
-        selected_idx = 0
-        for idx, (_, days) in enumerate(delete_options):
-            if days == current_days:
-                selected_idx = idx
+        cur_days = self.config.auto_expire_days
+        sel = 0
+        for i, (_, days) in enumerate(delete_options):
+            if days == cur_days:
+                sel = i
                 break
-        auto_delete_row.set_selected(selected_idx)
-        
-        auto_delete_row.connect("notify::selected", 
-                               lambda row, _: self._on_auto_delete_changed(row, delete_options))
+        auto_delete_row.set_selected(sel)
+        auto_delete_row.connect(
+            "notify::selected",
+            lambda row, _, opts=delete_options: self.config.set("auto_expire_days", opts[row.get_selected()][1]),
+        )
         general_group.add(auto_delete_row)
-        
         page.add(general_group)
-        
-        # Ignored apps group
+
+        # Ignored apps
         ignored_group = Adw.PreferencesGroup()
         ignored_group.set_title("Ignored apps")
         ignored_group.set_description("Clipboard data from these apps will not be saved.")
-        
-        # List ignored apps
         for app_name in self.config.ignored_apps:
             app_row = Adw.ActionRow()
             app_row.set_title(app_name)
-            
-            ignored_label = Gtk.Label(label="Ignored")
-            ignored_label.add_css_class("dim-label")
-            app_row.add_suffix(ignored_label)
-            
+            badge = Gtk.Label(label="Ignored")
+            badge.add_css_class("dim-label")
+            app_row.add_suffix(badge)
             ignored_group.add(app_row)
-        
-        # Add button
-        add_button_row = Adw.ActionRow()
-        add_button = Gtk.Button()
-        add_button.set_icon_name("list-add-symbolic")
-        add_button.set_valign(Gtk.Align.CENTER)
-        add_button.add_css_class("flat")
-        add_button.connect("clicked", self._on_add_ignored_app)
-        add_button_row.add_suffix(add_button)
-        add_button_row.set_title("Add...")
-        ignored_group.add(add_button_row)
-        
         page.add(ignored_group)
         self.add(page)
-    
+
     def _add_general_page(self):
-        """Add general preferences page."""
         page = Adw.PreferencesPage()
         page.set_title("General")
         page.set_icon_name("preferences-other-symbolic")
-        
-        # History group
+
         history_group = Adw.PreferencesGroup()
         history_group.set_title("History")
-        
-        # Max history size
+
         max_history_row = Adw.SpinRow.new_with_range(100, 10000, 100)
         max_history_row.set_title("Maximum history entries")
-        max_history_row.set_subtitle("Number of clipboard items to keep")
         max_history_row.set_value(self.config.max_history)
-        max_history_row.connect("notify::value", self._on_max_history_changed)
+        max_history_row.connect("notify::value", lambda r, _: self.config.set("max_history", int(r.get_value())))
         history_group.add(max_history_row)
-        
-        # Statistics
+
         stats_row = Adw.ActionRow()
         stats_row.set_title("Current statistics")
-        stats_text = f"{self.storage_stats.get('total', 0)} total · "
-        stats_text += f"{self.storage_stats.get('text', 0)} text · "
-        stats_text += f"{self.storage_stats.get('images', 0)} images · "
-        stats_text += f"{self.storage_stats.get('pinned', 0)} pinned"
-        stats_row.set_subtitle(stats_text)
+        stats_row.set_subtitle(
+            f"{self.storage_stats.get('total', 0)} total · "
+            f"{self.storage_stats.get('text', 0)} text · "
+            f"{self.storage_stats.get('images', 0)} images · "
+            f"{self.storage_stats.get('pinned', 0)} pinned"
+        )
         history_group.add(stats_row)
-        
         page.add(history_group)
         self.add(page)
-    
+
     def _add_security_page(self):
-        """Add security preferences page."""
         page = Adw.PreferencesPage()
         page.set_title("Security")
         page.set_icon_name("security-high-symbolic")
-        
-        # Security group
+
         security_group = Adw.PreferencesGroup()
         security_group.set_title("Protect your clipboard history")
-        
-        # Encryption status
+
         encrypt_row = Adw.ActionRow()
         encrypt_row.set_title("Encrypt history (keyring key)")
         encrypt_row.set_subtitle("Clipboard history is encrypted with your keyring key")
-        
-        lock_icon = Gtk.Image.new_from_icon_name("security-high-symbolic")
-        encrypt_row.add_prefix(lock_icon)
-        
-        enabled_label = Gtk.Label(label="✓ Enabled")
+        encrypt_row.add_prefix(Gtk.Image.new_from_icon_name("security-high-symbolic"))
+        enabled_label = Gtk.Label(label="Enabled")
         enabled_label.add_css_class("success")
         encrypt_row.add_suffix(enabled_label)
-        
         security_group.add(encrypt_row)
-        
-        # Network access
+
         network_row = Adw.ActionRow()
-        network_row.set_title("Network access: Blocked")
+        network_row.set_title("Network access")
         network_row.set_subtitle("No internet connection, telemetry, or remote resources")
-        
-        network_icon = Gtk.Image.new_from_icon_name("network-offline-symbolic")
-        network_row.add_prefix(network_icon)
-        
-        blocked_badge = Gtk.Label(label="Blocked")
-        blocked_badge.add_css_class("error")
-        network_row.add_suffix(blocked_badge)
-        
+        network_row.add_prefix(Gtk.Image.new_from_icon_name("network-offline-symbolic"))
+        blocked = Gtk.Label(label="Blocked")
+        blocked.add_css_class("error")
+        network_row.add_suffix(blocked)
         security_group.add(network_row)
-        
-        # Secure clear
+
+        # App lock
+        lock_group = Adw.PreferencesGroup()
+        lock_group.set_title("App lock")
+        lock_group.set_description(
+            "UI lock only — does not protect against processes running as your user. "
+            "Encryption at rest is the real protection for disk access."
+        )
+
+        lock_row = Adw.SwitchRow()
+        lock_row.set_title("Require unlock to view history")
+        lock_row.set_subtitle("Off by default. When on, popup shows an unlock screen.")
+        lock_row.set_active(bool(self.lock_mgr and self.lock_mgr.lock_enabled))
+        lock_row.connect("notify::active", self._on_lock_toggled)
+        lock_group.add(lock_row)
+
+        self.pin_row = Adw.EntryRow()
+        self.pin_row.set_title("Set PIN (min 4 chars)")
+        self.pin_row.set_sensitive(not (self.lock_mgr and self.lock_mgr.lock_enabled))
+        lock_group.add(self.pin_row)
+
+        auto_lock_row = Adw.SpinRow.new_with_range(0, 120, 1)
+        auto_lock_row.set_title("Auto-lock after idle (minutes)")
+        auto_lock_row.set_subtitle("0 disables idle auto-lock. Also locks on screen lock and suspend.")
+        mins = self.lock_mgr.auto_lock_minutes if self.lock_mgr else 5
+        auto_lock_row.set_value(mins)
+        auto_lock_row.connect("notify::value", self._on_auto_lock_changed)
+        lock_group.add(auto_lock_row)
+
+        # Panic wipe
+        panic_group = Adw.PreferencesGroup()
+        panic_group.set_title("Panic wipe")
+        panic_group.set_description(
+            "Destroys all history, memory items, and the encryption key. "
+            "SSD wear-levelling means overwrite isn't guaranteed — destroying the key is the real protection."
+        )
+        panic_row = Adw.ActionRow()
+        panic_row.set_title("Securely wipe everything")
+        panic_btn = Gtk.Button(label="Panic Wipe")
+        panic_btn.add_css_class("destructive-action")
+        panic_btn.set_valign(Gtk.Align.CENTER)
+        panic_btn.connect("clicked", self._on_panic_clicked)
+        panic_row.add_suffix(panic_btn)
+        panic_group.add(panic_row)
+
         clear_row = Adw.ActionRow()
-        clear_row.set_title("Securely clear all history")
-        clear_row.set_subtitle("Permanently delete all clipboard history")
-        
-        clear_button = Gtk.Button(label="Clear History")
-        clear_button.set_valign(Gtk.Align.CENTER)
-        clear_button.add_css_class("destructive-action")
-        clear_button.connect("clicked", self._on_secure_clear)
-        clear_row.add_suffix(clear_button)
-        
+        clear_row.set_title("Clear history (keep pinned)")
+        clear_btn = Gtk.Button(label="Clear History")
+        clear_btn.set_valign(Gtk.Align.CENTER)
+        clear_btn.add_css_class("destructive-action")
+        clear_btn.connect("clicked", self._on_secure_clear)
+        clear_row.add_suffix(clear_btn)
         security_group.add(clear_row)
-        
+
         page.add(security_group)
+        page.add(lock_group)
+        page.add(panic_group)
         self.add(page)
-    
+
     def _add_shortcuts_page(self):
-        """Add keyboard shortcuts page."""
         page = Adw.PreferencesPage()
         page.set_title("Shortcuts")
         page.set_icon_name("input-keyboard-symbolic")
-        
-        shortcuts_group = Adw.PreferencesGroup()
-        shortcuts_group.set_title("Keyboard shortcuts")
-        shortcuts_group.set_description("Configure keyboard shortcuts in GNOME Settings → Keyboard → Custom Shortcuts")
-        
-        # Show window shortcut
+
+        group = Adw.PreferencesGroup()
+        group.set_title("Keyboard shortcuts")
+        group.set_description(
+            "ClipVault registers a GNOME custom keybinding. "
+            "Super+V opens the message tray by default on Ubuntu, so Ctrl+Alt+V is used unless you move it."
+        )
+
+        current = self.config.keyboard_shortcut
         shortcut_row = Adw.ActionRow()
-        shortcut_row.set_title("Show clipboard history")
-        shortcut_row.set_subtitle(f"Suggested: {self.config.keyboard_shortcut}")
-        
-        command_label = Gtk.Label(label="clipvault show")
-        command_label.add_css_class("monospace")
-        command_label.set_selectable(True)
-        shortcut_row.add_suffix(command_label)
-        
-        shortcuts_group.add(shortcut_row)
-        
-        # Help text
+        shortcut_row.set_title("Show / toggle clipboard history")
+        shortcut_row.set_subtitle(f"Current: {current} → clipvault show")
+
+        change_btn = Gtk.Button(label="Change…")
+        change_btn.set_valign(Gtk.Align.CENTER)
+        change_btn.connect("clicked", self._on_change_shortcut)
+        shortcut_row.add_suffix(change_btn)
+
+        install_btn = Gtk.Button(label="Install / Repair")
+        install_btn.set_valign(Gtk.Align.CENTER)
+        install_btn.connect("clicked", self._on_install_shortcut)
+        shortcut_row.add_suffix(install_btn)
+
+        group.add(shortcut_row)
+
         help_row = Adw.ActionRow()
-        help_row.set_title("How to set up")
-        help_row.set_subtitle("Open Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts, then add a new shortcut with the command above")
-        shortcuts_group.add(help_row)
-        
-        page.add(shortcuts_group)
+        help_row.set_title("CLI")
+        help_row.set_subtitle("clipvault shortcut install | clipvault shortcut remove")
+        group.add(help_row)
+
+        page.add(group)
         self.add(page)
-    
+
     def _add_about_page(self):
-        """Add about page."""
         page = Adw.PreferencesPage()
         page.set_title("About")
         page.set_icon_name("help-about-symbolic")
-        
         about_group = Adw.PreferencesGroup()
-        
-        # App info
         app_row = Adw.ActionRow()
         app_row.set_title("ClipVault")
         app_row.set_subtitle("Version 0.1.0")
         about_group.add(app_row)
-        
-        # Core principles
-        principles_row = Adw.ActionRow()
-        principles_row.set_title("Core Principles")
-        principles_row.set_subtitle("🔒 Encrypted · 🌐 Offline · 🚫 No AI · 🔓 Open Source")
-        about_group.add(principles_row)
-        
-        # Description
-        desc_row = Adw.ActionRow()
-        desc_row.set_title("Modern clipboard history manager for Ubuntu/GNOME")
-        about_group.add(desc_row)
-        
-        # License
+        principles = Adw.ActionRow()
+        principles.set_title("Core Principles")
+        principles.set_subtitle("Encrypted · Offline · No AI · Open Source")
+        about_group.add(principles)
         license_row = Adw.ActionRow()
         license_row.set_title("License")
         license_row.set_subtitle("GPL-3.0-or-later")
         about_group.add(license_row)
-        
         page.add(about_group)
         self.add(page)
-    
-    # Callbacks
-    def _on_auto_mask_changed(self, row, _):
-        """Handle auto-mask toggle."""
-        self.config.set("auto_mask_secrets", row.get_active())
-    
-    def _on_skip_pm_changed(self, row, _):
-        """Handle skip password manager toggle."""
-        self.config.set("skip_password_managers", row.get_active())
-    
+
     def _on_incognito_changed(self, row, _):
-        """Handle incognito mode toggle."""
-        self.config.set("incognito_mode", row.get_active())
-    
-    def _on_auto_delete_changed(self, row, options):
-        """Handle auto-delete selection."""
-        selected = row.get_selected()
-        _, days = options[selected]
-        self.config.set("auto_expire_days", days)
-    
-    def _on_max_history_changed(self, row, _):
-        """Handle max history change."""
-        self.config.set("max_history", int(row.get_value()))
-    
-    def _on_add_ignored_app(self, button):
-        """Handle add ignored app."""
-        # TODO: Show dialog to add app
-        logger.info("Add ignored app clicked")
-    
+        paused = row.get_active()
+        self.config.set("incognito_mode", paused)
+        if self.daemon and self.daemon.monitor:
+            self.daemon.monitor.set_paused(paused)
+
+    def _on_auto_clear_changed(self, row, options):
+        _, secs = options[row.get_selected()]
+        self.config.set("auto_clear_seconds", secs)
+        if self.daemon and self.daemon.auto_clear:
+            self.daemon.auto_clear.set_timeout(secs)
+
+    def _on_lock_toggled(self, row, _):
+        if not self.lock_mgr:
+            return
+        if row.get_active():
+            pin = self.pin_row.get_text().strip()
+            if len(pin) < 4:
+                row.set_active(False)
+                self.pin_row.set_title("Set PIN (min 4 chars) — required to enable")
+                return
+            try:
+                self.lock_mgr.enable_lock(use_system_auth=False, pin=pin)
+                self.pin_row.set_text("")
+                self.pin_row.set_sensitive(False)
+            except Exception as e:
+                logger.error(f"Enable lock failed: {e}")
+                row.set_active(False)
+        else:
+            self.lock_mgr.disable_lock()
+            self.pin_row.set_sensitive(True)
+
+    def _on_auto_lock_changed(self, row, _):
+        if self.lock_mgr:
+            self.lock_mgr.set_auto_lock_minutes(int(row.get_value()))
+
+    def _on_panic_clicked(self, button):
+        if self.daemon and hasattr(self.daemon, "app"):
+            self.daemon.app.activate_action("panic", None)
+
     def _on_secure_clear(self, button):
-        """Handle secure clear."""
-        # TODO: Show confirmation and clear
-        logger.info("Secure clear clicked")
+        if self.daemon and self.daemon.storage:
+            self.daemon.storage.clear_history(keep_pinned=True)
+            if self.daemon.memory_store:
+                self.daemon.memory_store.clear()
+
+    def _on_install_shortcut(self, button):
+        mgr = ShortcutManager()
+        result = mgr.install(binding=self.config.keyboard_shortcut or DEFAULT_BINDING)
+        self.config.set("keyboard_shortcut", result["binding"])
+        logger.info(f"Shortcut installed: {result}")
+
+    def _on_change_shortcut(self, button):
+        # Simple cycle between common bindings
+        options = ["<Control><Alt>v", "<Super>v", "<Control><Shift>v", "<Alt>v"]
+        current = self.config.keyboard_shortcut
+        try:
+            idx = options.index(current)
+            nxt = options[(idx + 1) % len(options)]
+        except ValueError:
+            nxt = DEFAULT_BINDING
+        mgr = ShortcutManager()
+        result = mgr.install(binding=nxt, move_super_v=(nxt == "<Super>v"))
+        self.config.set("keyboard_shortcut", result["binding"])
+        logger.info(f"Shortcut changed: {result}")

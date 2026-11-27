@@ -140,25 +140,37 @@ Categories=Utility;
 Keywords=clipboard;history;paste;
 EOF
 
+# Register GNOME custom keyboard shortcut (does not clobber existing bindings)
+echo "Registering GNOME keyboard shortcut..."
+export PATH="$BIN_DIR:$PATH"
+if python3 -c "from clipvault.shortcuts import ShortcutManager; r=ShortcutManager().install(); print(r)" 2>/dev/null; then
+    echo "Shortcut installed (defaults to Ctrl+Alt+V; Super+V conflicts with the message tray)."
+    echo "Change later with: clipvault shortcut install --binding '<Super>v' --move-super-v"
+else
+    # Ensure PYTHONPATH for local install
+    export PYTHONPATH="$INSTALL_DIR:${PYTHONPATH:-}"
+    if python3 -c "from clipvault.shortcuts import ShortcutManager; r=ShortcutManager().install(); print(r)" 2>/dev/null; then
+        echo "Shortcut installed via PYTHONPATH."
+    else
+        echo "Warning: could not auto-register shortcut. Run: clipvault shortcut install"
+    fi
+fi
+
 echo ""
 echo "ClipVault installed successfully!"
 echo ""
 echo "Setup Instructions:"
 echo "===================="
 echo ""
-echo "1. The daemon is now running via systemd (network-isolated)"
+echo "1. The daemon is running via systemd (network-isolated)"
 echo "   Check status: systemctl --user status clipvault"
 echo "   View logs: journalctl --user -u clipvault -f"
 echo ""
-echo "2. Set up a keyboard shortcut to show the clipboard history:"
-echo "   - Open Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts"
-echo "   - Click '+' to add a new shortcut"
-echo "   - Name: ClipVault"
-echo "   - Command: $BIN_DIR/clipvault show"
-echo "   - Set shortcut: Super+V (or your preferred combination)"
+echo "2. Keyboard shortcut: Ctrl+Alt+V toggles the popup (clipvault show)"
+echo "   Super+V is reserved by GNOME for the message tray by default."
+echo "   Change: clipvault shortcut install --binding '<Control><Shift>v'"
+echo "   Or Preferences → Shortcuts"
 echo ""
-echo "3. Verify installation:"
+echo "3. Verify:"
 echo "   clipvault status"
-echo ""
-echo "Note: On Wayland, global hotkeys require GNOME keyboard shortcuts."
-echo "      See README.md for more details."
+echo "   clipvault show"

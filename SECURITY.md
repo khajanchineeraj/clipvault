@@ -135,6 +135,37 @@ ClipVault **cannot** protect against attackers who:
 - Clears encryption key from memory
 - Removes database entries permanently
 
+#### Memory-Only Sensitive Items (default: on)
+
+- Items flagged sensitive (secret patterns, entropy, MIME hints, or manually marked) are kept **only in daemon RAM**
+- Never written to the SQLite database or other disk files
+- Vanish on logout, reboot, or daemon restart
+- Pinning a memory-only item requires an explicit confirmation before encrypted persistence
+- Best-effort: Python cannot fully `mlock` heap objects, so swap may still occur; full-disk encryption remains important
+
+#### Auto-Clear Sensitive Clipboard
+
+- When a sensitive item is on the live system clipboard (from a copy or after pasting back from ClipVault), clear it after a configurable timeout (default 30s; 10/30/60/120 or off)
+- Clears **only if** the clipboard still holds that same item (content hash comparison) — never wipes a newer copy
+- UI shows a countdown hint with **no content**
+
+#### App Lock (optional, off by default)
+
+- Optional UI lock requiring a PIN (Argon2id, or scrypt fallback) or system login password via PAM when available
+- Auto-locks after configurable idle minutes, on GNOME ScreenSaver lock, and on logind suspend
+- While locked: popup shows an unlock screen; tray/UI show no previews; **daemon keeps recording** unless incognito
+- Failed unlock attempts are rate-limited (5 tries → 5 minute lockout)
+
+**Honest limitation**: App lock is a **UI convenience**, not a security boundary against the same user. Any process running as your user can still read ClipVault's memory, the keyring, and the clipboard. Encryption at rest protects against disk access; the lock only slows casual shoulder-surfing and quick physical access to an unlocked session.
+
+#### Panic Wipe
+
+- Tray item, Preferences → Security button, and `clipvault panic` CLI (`--yes` skips confirmation)
+- Wipes: in-memory items, encrypted DB, WAL/SHM/journal, keyring encryption key, live clipboard
+- Generates a fresh encryption key afterward
+
+**Honest limitation**: On SSDs with wear-levelling, overwriting a file does **not** guarantee the previous blocks are unrecoverable. **Destroying the encryption key** is the real protection — old ciphertext becomes useless. Overwrite is defense-in-depth only.
+
 ### Network Isolation
 
 #### Enforcement Mechanisms

@@ -8,166 +8,334 @@ import logging
 import signal
 import sys
 from pathlib import Path
+
 from .storage import ClipboardStorage
 from .monitor import ClipboardMonitor
 from .gui import ClipVaultApp
 from .crypto import CryptoManager, get_keyring_manager
 from .secrets import SecretDetector
 from .wayland_monitor import WaylandClipboardMonitor, is_wayland
+from .config import Config
+from .lock import LockManager
+from .autoclear import AutoClearManager
+from .memory_store import MemorySensitiveStore
+from .panic import PanicWipe
+from .tray import TrayIndicator
 
 logger = logging.getLogger(__name__)
 
 
 class ClipVaultDaemon:
     """Background daemon that monitors clipboard and manages GUI."""
-    
+
     def __init__(self):
-        """Initialize daemon."""
-        # Initialize encryption
+        self.config = Config()
         self.crypto = CryptoManager()
         self.keyring = get_keyring_manager()
-        
-        # Try to retrieve existing encryption key
+
         key = self.keyring.retrieve_key()
         if key is None:
-            # Generate and store new key
             logger.info("Generating new encryption key")
             key = self.crypto.generate_key()
             if not self.keyring.store_key(key):
-                logger.error("Failed to store encryption key")
                 raise RuntimeError("Could not initialize secure key storage")
-        
         self.crypto.set_key(key)
-        
-        # Initialize storage with encryption
-        self.storage = ClipboardStorage(crypto_manager=self.crypto)
-        
-        # Initialize secret detector
+
+        self.storage = ClipboardStorage(
+            crypto_manager=self.crypto,
+            max_history=self.config.max_history,
+            auto_expire_days=self.config.auto_expire_days,
+        )
         self.secret_detector = SecretDetector()
-        
-        # Initialize appropriate clipboard monitor based on session type
+        self.lock_mgr = LockManager()
+        self.memory_store = MemorySensitiveStore()
+
+        # Clipboard monitor
         if is_wayland():
             logger.info("Detected Wayland session, using wl-clipboard monitor")
             try:
                 self.monitor = WaylandClipboardMonitor(
                     on_text=self._on_text_captured,
-                    on_image=self._on_image_captured
+                    on_image=self._on_image_captured,
                 )
                 self.monitor_type = "wayland"
             except RuntimeError as e:
                 logger.warning(f"Wayland monitor unavailable: {e}")
-                logger.info("Falling back to GTK monitor (limited background capture)")
                 self.monitor = ClipboardMonitor(
                     on_text=self._on_text_captured,
-                    on_image=self._on_image_captured
+                    on_image=self._on_image_captured,
                 )
                 self.monitor_type = "gtk-fallback"
         else:
             logger.info("Detected X11 session, using GTK monitor")
             self.monitor = ClipboardMonitor(
                 on_text=self._on_text_captured,
-                on_image=self._on_image_captured
+                on_image=self._on_image_captured,
             )
             self.monitor_type = "x11"
-        
-        # Initialize GUI
-        self.app = ClipVaultApp(self.storage, self.monitor, self.secret_detector)
-        
-        # Set up signal handlers
+
+        if self.config.incognito_mode:
+            self.monitor.set_paused(True)
+
+        # Auto-clear
+        self.auto_clear = AutoClearManager(
+            timeout_seconds=self.config.auto_clear_seconds,
+            get_clipboard_hash=self._get_live_clipboard_hash,
+            clear_clipboard=self._clear_live_clipboard,
+            on_countdown=self._on_clear_countdown,
+        )
+
+        # GUI
+        self.app = ClipVaultApp(
+            storage=self.storage,
+            monitor=self.monitor,
+            secret_detector=self.secret_detector,
+            lock_mgr=self.lock_mgr,
+            memory_store=self.memory_store,
+            config=self.config,
+            auto_clear=self.auto_clear,
+            daemon=self,
+        )
+
+        # Tray
+        self.tray = None
+        if self.config.enable_tray_icon:
+            try:
+                self.tray = TrayIndicator(
+                    self.app,
+                    on_toggle_pause=self._on_tray_pause,
+                    on_show_window=lambda: self.app.activate_action("toggle", None),
+                    on_clear_history=lambda: self.app.activate_action("clear-history", None),
+                    on_show_preferences=lambda: self.app.activate_action("preferences", None),
+                    on_quit=lambda: self.app.activate_action("quit", None),
+                    on_panic=lambda: self.app.activate_action("panic", None),
+                    lock_mgr=self.lock_mgr,
+                )
+            except Exception as e:
+                logger.warning(f"Tray unavailable: {e}")
+
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
-        
-        # Create PID file
+
         self.pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
         self.pid_file.parent.mkdir(parents=True, exist_ok=True)
-        
+
+        # Screen lock / suspend listeners (best-effort)
+        GLib.idle_add(self._setup_session_signals)
+
         logger.info("ClipVault daemon initialized")
-    
+
+    # ---- capture ----
+
     def _on_text_captured(self, text: str):
-        """Handle captured text."""
         try:
-            # Check if text is sensitive
             is_sensitive, reason = self.secret_detector.is_sensitive(text)
-            if is_sensitive:
-                logger.info(f"Captured sensitive text ({reason})")
-            
-            added = self.storage.add_text(text, marked_sensitive=False)  # Auto-detection, not marked
+            content_hash = AutoClearManager.hash_text(text)
+
+            if is_sensitive and self.config.memory_only_sensitive:
+                if not self.memory_store.has_hash(content_hash):
+                    self.memory_store.add_text(text, content_hash)
+                    logger.info(f"Sensitive text kept in memory only ({reason})")
+                self.auto_clear.schedule(content_hash)
+                return
+
+            added = self.storage.add_text(text, marked_sensitive=False)
             if added:
-                safe_preview = self.secret_detector.get_safe_notification_text(text, is_sensitive)
-                logger.info(f"Captured text: {safe_preview}")
+                safe = self.secret_detector.get_safe_notification_text(text, is_sensitive)
+                logger.info(f"Captured text: {safe}")
+            if is_sensitive:
+                self.auto_clear.schedule(content_hash)
         except Exception as e:
             logger.error(f"Failed to store text: {e}")
-    
+
     def _on_image_captured(self, data: bytes, format: str):
-        """Handle captured image."""
         try:
+            content_hash = AutoClearManager.hash_content(data)
+            # Images are not auto-flagged sensitive unless memory-only forced somehow
             added = self.storage.add_image(data, format)
             if added:
                 logger.info(f"Captured image: {len(data)} bytes, format={format}")
         except Exception as e:
             logger.error(f"Failed to store image: {e}")
-    
+
+    def schedule_auto_clear_for_text(self, text: str):
+        """Called when pasting a sensitive item back to clipboard."""
+        if self.config.auto_clear_seconds <= 0:
+            return
+        is_sensitive, _ = self.secret_detector.is_sensitive(text)
+        # Also check if marked sensitive via memory store / storage flags handled by caller
+        if is_sensitive:
+            self.auto_clear.schedule(AutoClearManager.hash_text(text))
+
+    def _get_live_clipboard_hash(self):
+        """Best-effort current clipboard content hash."""
+        try:
+            if is_wayland():
+                import subprocess
+                r = subprocess.run(
+                    ["wl-paste", "--no-newline"],
+                    capture_output=True,
+                    timeout=2,
+                )
+                if r.returncode == 0 and r.stdout:
+                    return AutoClearManager.hash_content(r.stdout)
+            # GTK path is async; return None if we can't sync-read
+            return None
+        except Exception:
+            return None
+
+    def _clear_live_clipboard(self):
+        try:
+            if is_wayland():
+                import subprocess
+                subprocess.run(["wl-copy", "--clear"], check=False, timeout=2)
+            elif hasattr(self.monitor, "set_clipboard_text"):
+                self.monitor.set_clipboard_text("")
+        except Exception as e:
+            logger.error(f"Clear clipboard failed: {e}")
+
+    def _on_clear_countdown(self, remaining: int):
+        # Forward to GUI if window exists
+        if self.app and self.app.window:
+            GLib.idle_add(self.app.window.update_clear_countdown, remaining)
+
+    # ---- tray / pause ----
+
+    def _on_tray_pause(self, paused: bool):
+        self.config.set("incognito_mode", paused)
+        self.monitor.set_paused(paused)
+
+    # ---- session lock / suspend ----
+
+    def _setup_session_signals(self):
+        try:
+            self._bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            # GNOME ScreenSaver
+            self._bus.signal_subscribe(
+                None,
+                "org.gnome.ScreenSaver",
+                "ActiveChanged",
+                None,
+                None,
+                Gio.DBusSignalFlags.NONE,
+                self._on_screensaver_signal,
+                None,
+            )
+            # logind PrepareForSleep
+            system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            system_bus.signal_subscribe(
+                "org.freedesktop.login1",
+                "org.freedesktop.login1.Manager",
+                "PrepareForSleep",
+                "/org/freedesktop/login1",
+                None,
+                Gio.DBusSignalFlags.NONE,
+                self._on_prepare_for_sleep,
+                None,
+            )
+            logger.info("Session lock/suspend signals subscribed")
+        except Exception as e:
+            logger.warning(f"Could not subscribe to session signals: {e}")
+        return False
+
+    def _on_screensaver_signal(self, connection, sender, path, iface, signal, params, *args):
+        try:
+            active = bool(params.unpack()[0])
+            if active and self.lock_mgr.lock_enabled:
+                self.lock_mgr.lock()
+                logger.info("Locked due to screen lock")
+        except Exception as e:
+            logger.debug(f"screensaver signal error: {e}")
+
+    def _on_prepare_for_sleep(self, connection, sender, path, iface, signal, params, *args):
+        try:
+            sleeping = bool(params.unpack()[0])
+            if sleeping and self.lock_mgr.lock_enabled:
+                self.lock_mgr.lock()
+                logger.info("Locked due to suspend")
+        except Exception as e:
+            logger.debug(f"suspend signal error: {e}")
+
+    # ---- panic ----
+
+    def panic_wipe(self) -> dict:
+        wipe = PanicWipe(
+            crypto_manager=self.crypto,
+            keyring_manager=self.keyring,
+            memory_store=self.memory_store,
+            clear_clipboard=self._clear_live_clipboard,
+        )
+        results = wipe.wipe()
+        # Re-init empty storage with new key
+        self.storage = ClipboardStorage(
+            crypto_manager=self.crypto,
+            max_history=self.config.max_history,
+            auto_expire_days=self.config.auto_expire_days,
+        )
+        if self.app:
+            self.app.storage = self.storage
+            if self.app.window:
+                self.app.window.storage = self.storage
+                GLib.idle_add(self.app.window.refresh_history)
+        return results
+
+    # ---- lifecycle ----
+
     def _handle_signal(self, signum, frame):
-        """Handle termination signals."""
         logger.info(f"Received signal {signum}, shutting down...")
         self.stop()
         sys.exit(0)
-    
+
     def start(self):
-        """Start the daemon."""
         try:
-            # Write PID file
-            with open(self.pid_file, 'w') as f:
+            with open(self.pid_file, "w") as f:
                 f.write(str(GLib.getpid()))
-            
-            # Start clipboard monitoring
             self.monitor.start()
-            
+            # Periodic auto-lock check
+            GLib.timeout_add_seconds(30, self._tick_auto_lock)
             logger.info("ClipVault daemon started")
-            
-            # Run GTK application (this will keep the daemon alive)
-            # The app stays hidden until activated
             self.app.run(None)
-            
         except Exception as e:
             logger.error(f"Daemon failed: {e}")
             raise
         finally:
             self.stop()
-    
+
+    def _tick_auto_lock(self):
+        self.lock_mgr.check_auto_lock()
+        return True  # keep timer
+
     def stop(self):
-        """Stop the daemon."""
         logger.info("Stopping daemon...")
-        
-        self.monitor.stop()
-        
-        # Secure clear of encryption key
-        self.crypto.secure_clear()
-        
-        # Remove PID file
+        try:
+            self.monitor.stop()
+        except Exception:
+            pass
+        try:
+            self.memory_store.clear()
+        except Exception:
+            pass
+        try:
+            self.crypto.secure_clear()
+        except Exception:
+            pass
         if self.pid_file.exists():
             self.pid_file.unlink()
-        
         logger.info("Daemon stopped")
 
 
 def main():
-    """Main entry point for daemon."""
-    # Set up logging
     log_dir = Path.home() / ".local" / "share" / "clipvault"
     log_dir.mkdir(parents=True, exist_ok=True)
-    
     logging.basicConfig(
         level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         handlers=[
             logging.FileHandler(log_dir / "daemon.log"),
-            logging.StreamHandler()
-        ]
+            logging.StreamHandler(),
+        ],
     )
-    
-    daemon = ClipVaultDaemon()
-    daemon.start()
+    ClipVaultDaemon().start()
 
 
 if __name__ == "__main__":
