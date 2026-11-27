@@ -13,7 +13,7 @@ fi
 echo "Installing system dependencies..."
 if command -v apt &> /dev/null; then
     sudo apt update
-    sudo apt install -y python3 python3-pip python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adwaita-1 gir1.2-gdkpixbuf-2.0 wl-clipboard
+    sudo apt install -y python3 python3-pip python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 wl-clipboard
 elif command -v dnf &> /dev/null; then
     sudo dnf install -y python3 python3-pip python3-gobject gtk4 libadwaita python3-cairo
 else

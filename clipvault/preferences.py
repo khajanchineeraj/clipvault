@@ -246,6 +246,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page.add(security_group)
         page.add(lock_group)
         page.add(panic_group)
+        self._security_page = page
         self.add(page)
 
     def _add_shortcuts_page(self):
@@ -263,7 +264,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
         current = self.config.keyboard_shortcut
         shortcut_row = Adw.ActionRow()
         shortcut_row.set_title("Show / toggle clipboard history")
-        shortcut_row.set_subtitle(f"Current: {current} → clipvault show")
+        # Escape < > so Pango doesn't treat accelerators as markup
+        safe = current.replace("<", "&lt;").replace(">", "&gt;")
+        shortcut_row.set_subtitle(f"Current: {safe} → clipvault show")
 
         change_btn = Gtk.Button(label="Change…")
         change_btn.set_valign(Gtk.Align.CENTER)

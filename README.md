@@ -50,13 +50,21 @@ A modern, security-focused clipboard history manager for Ubuntu/GNOME desktop.
 
 ## Screenshots
 
-The application features a modern, clean interface that fits seamlessly into the GNOME desktop environment with:
-- Searchable list of recent clipboard entries
-- One-click copy back to clipboard
-- Pin/unpin and delete actions for each entry
-- Clear history option (keeps pinned items)
-- Timestamps for each entry
-- Support for both text and image content
+### Main popup
+![ClipVault popup](docs/screenshots/popup.png)
+
+Filter chips, masked secrets, memory-only items, Incognito toggle, and footer keyboard hints.
+
+### Unlock screen
+![ClipVault unlock](docs/screenshots/unlock.png)
+
+Optional app lock — history stays hidden until PIN/password unlock.
+
+### Preferences — Privacy
+![Privacy preferences](docs/screenshots/prefs-privacy.png)
+
+### Preferences — Security
+![Security preferences](docs/screenshots/prefs-security.png)
 
 ## Installation
 
