@@ -74,6 +74,9 @@ python3 -m clipvault.daemon
 
 ##### Code Style
 
+- Run `ruff check clipvault tests scripts` and `ruff format` before submitting.
+
+
 - Follow PEP 8 (Python style guide)
 - Use type hints where appropriate
 - Write docstrings for all public functions/classes

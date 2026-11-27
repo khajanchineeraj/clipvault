@@ -1,0 +1,45 @@
+[project]
+name = "clipvault"
+version = "0.1.0"
+description = "Secure, offline clipboard history manager for Ubuntu/GNOME"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "ClipVault Contributors" }]
+dependencies = [
+  "PyGObject>=3.42.0",
+  "cryptography>=41.0.0",
+  "SecretStorage>=3.3.0",
+  "argon2-cffi>=21.3.0",
+]
+
+[project.scripts]
+clipvault = "clipvault.cli:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = ["docs", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = [
+  "E501",  # line length handled separately where needed
+  "SIM102",  # nested isinstance/guards are clearer in places
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B018"]
+"scripts/*" = ["E402"]
+# PyGObject requires gi.require_version() before repository imports
+"clipvault/daemon.py" = ["E402"]
+"clipvault/gui.py" = ["E402"]
+"clipvault/monitor.py" = ["E402"]
+"clipvault/tray.py" = ["E402"]
+"clipvault/preferences.py" = ["E402"]
+"clipvault/wayland_monitor.py" = ["E402"]
+"clipvault/crypto.py" = ["E402"]
+
+[tool.bandit]
+exclude_dirs = ["tests", "scripts"]
+skips = ["B101"]

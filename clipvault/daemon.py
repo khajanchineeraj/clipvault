@@ -1,26 +1,29 @@
 """Background daemon for clipboard monitoring."""
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-from gi.repository import GLib, Gio
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+import contextlib
 import logging
 import signal
 import sys
 from pathlib import Path
 
-from .storage import ClipboardStorage
-from .monitor import ClipboardMonitor
-from .gui import ClipVaultApp
-from .crypto import CryptoManager, get_keyring_manager
-from .secrets import SecretDetector
-from .wayland_monitor import WaylandClipboardMonitor, is_wayland
-from .config import Config
-from .lock import LockManager
+from gi.repository import Gio, GLib
+
 from .autoclear import AutoClearManager
+from .config import Config
+from .crypto import CryptoManager, get_keyring_manager
+from .gui import ClipVaultApp
+from .lock import LockManager
 from .memory_store import MemorySensitiveStore
+from .monitor import ClipboardMonitor
 from .panic import PanicWipe
+from .secrets import SecretDetector
+from .storage import ClipboardStorage
 from .tray import TrayIndicator
+from .wayland_monitor import WaylandClipboardMonitor, is_wayland
 
 logger = logging.getLogger(__name__)
 
@@ -135,14 +138,13 @@ class ClipVaultDaemon:
             if is_sensitive and self.config.memory_only_sensitive:
                 if not self.memory_store.has_hash(content_hash):
                     self.memory_store.add_text(text, content_hash)
-                    logger.info(f"Sensitive text kept in memory only ({reason})")
+                    logger.info("Sensitive text kept in memory only (%s)", reason)
                 self.auto_clear.schedule(content_hash)
                 return
 
             added = self.storage.add_text(text, marked_sensitive=False)
             if added:
-                safe = self.secret_detector.get_safe_notification_text(text, is_sensitive)
-                logger.info(f"Captured text: {safe}")
+                logger.info("Captured text entry (sensitive=%s)", is_sensitive)
             if is_sensitive:
                 self.auto_clear.schedule(content_hash)
         except Exception as e:
@@ -150,7 +152,7 @@ class ClipVaultDaemon:
 
     def _on_image_captured(self, data: bytes, format: str):
         try:
-            content_hash = AutoClearManager.hash_content(data)
+            AutoClearManager.hash_content(data)
             # Images are not auto-flagged sensitive unless memory-only forced somehow
             added = self.storage.add_image(data, format)
             if added:
@@ -172,6 +174,7 @@ class ClipVaultDaemon:
         try:
             if is_wayland():
                 import subprocess
+
                 r = subprocess.run(
                     ["wl-paste", "--no-newline"],
                     capture_output=True,
@@ -188,6 +191,7 @@ class ClipVaultDaemon:
         try:
             if is_wayland():
                 import subprocess
+
                 subprocess.run(["wl-copy", "--clear"], check=False, timeout=2)
             elif hasattr(self.monitor, "set_clipboard_text"):
                 self.monitor.set_clipboard_text("")
@@ -307,18 +311,12 @@ class ClipVaultDaemon:
 
     def stop(self):
         logger.info("Stopping daemon...")
-        try:
+        with contextlib.suppress(Exception):
             self.monitor.stop()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             self.memory_store.clear()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             self.crypto.secure_clear()
-        except Exception:
-            pass
         if self.pid_file.exists():
             self.pid_file.unlink()
         logger.info("Daemon stopped")

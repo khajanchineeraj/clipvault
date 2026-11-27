@@ -1,10 +1,7 @@
 """In-memory store for sensitive clipboard items (never written to disk)."""
 
 import logging
-import os
-import time
 from dataclasses import dataclass, field
-from typing import List, Optional
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -34,8 +31,8 @@ class MemoryEntry:
 
     id: str  # "mem-<n>"
     content_type: str  # "text" or "image/png"
-    text: Optional[str] = None
-    data: Optional[bytearray] = None  # mutable so we can zero it
+    text: str | None = None
+    data: bytearray | None = None  # mutable so we can zero it
     timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
     pinned: bool = False
     marked_sensitive: bool = True
@@ -76,7 +73,7 @@ class MemorySensitiveStore:
 
     def __init__(self, max_items: int = 50):
         self.max_items = max_items
-        self._entries: List[MemoryEntry] = []
+        self._entries: list[MemoryEntry] = []
         self._next_id = 1
         self._mlock_attempted = False
 
@@ -111,11 +108,11 @@ class MemorySensitiveStore:
         logger.info(f"Sensitive image kept in memory only ({entry.id})")
         return entry
 
-    def get_all(self) -> List[dict]:
+    def get_all(self) -> list[dict]:
         """Return all in-memory entries as dicts (newest first)."""
         return [e.to_dict() for e in self._entries]
 
-    def get(self, entry_id: str) -> Optional[dict]:
+    def get(self, entry_id: str) -> dict | None:
         """Get a single entry by id."""
         for e in self._entries:
             if e.id == entry_id:
@@ -131,7 +128,7 @@ class MemorySensitiveStore:
                 return True
         return False
 
-    def pop_for_persist(self, entry_id: str) -> Optional[MemoryEntry]:
+    def pop_for_persist(self, entry_id: str) -> MemoryEntry | None:
         """Remove entry from memory so caller can persist it (after confirmation).
 
         Returns the MemoryEntry (caller owns wipe responsibility after encrypt).

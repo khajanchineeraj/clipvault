@@ -1,9 +1,9 @@
 """Command-line interface for ClipVault."""
 
 import argparse
-import sys
 import signal
 import subprocess
+import sys
 from pathlib import Path
 
 APP_ID = "com.example.ClipVault"  # TODO: Update with final app ID
@@ -15,12 +15,18 @@ def _dbus_activate(action: str) -> bool:
     try:
         subprocess.run(
             [
-                "gdbus", "call",
+                "gdbus",
+                "call",
                 "--session",
-                "--dest", APP_ID,
-                "--object-path", APP_PATH,
-                "--method", "org.gtk.Actions.Activate",
-                action, "[]", "{}",
+                "--dest",
+                APP_ID,
+                "--object-path",
+                APP_PATH,
+                "--method",
+                "org.gtk.Actions.Activate",
+                action,
+                "[]",
+                "{}",
             ],
             check=True,
             capture_output=True,
@@ -143,8 +149,8 @@ def panic_cmd(yes: bool = False):
 
     # Standalone wipe
     from .crypto import CryptoManager, get_keyring_manager
-    from .panic import PanicWipe
     from .memory_store import MemorySensitiveStore
+    from .panic import PanicWipe
 
     crypto = CryptoManager()
     keyring = get_keyring_manager()
@@ -167,8 +173,8 @@ def panic_cmd(yes: bool = False):
 
 
 def shortcut_cmd(action: str, binding: str = None, move_super_v: bool = False):
-    from .shortcuts import ShortcutManager, DEFAULT_BINDING
     from .config import Config
+    from .shortcuts import DEFAULT_BINDING, ShortcutManager
 
     mgr = ShortcutManager()
     config = Config()
@@ -220,8 +226,11 @@ def main():
     sc = sub.add_parser("shortcut", help="Manage GNOME keyboard shortcut")
     sc.add_argument("action", choices=["install", "remove", "show"])
     sc.add_argument("--binding", help="Accelerator e.g. '<Control><Alt>v'")
-    sc.add_argument("--move-super-v", action="store_true",
-                    help="If using Super+V, clear it from the message tray first")
+    sc.add_argument(
+        "--move-super-v",
+        action="store_true",
+        help="If using Super+V, clear it from the message tray first",
+    )
 
     args = parser.parse_args()
 
@@ -229,6 +238,7 @@ def main():
         return show_window()
     if args.command == "start":
         from .daemon import main as daemon_main
+
         return daemon_main()
     if args.command == "show":
         return show_window()
@@ -243,8 +253,9 @@ def main():
     if args.command == "panic":
         return panic_cmd(yes=args.yes)
     if args.command == "shortcut":
-        return shortcut_cmd(args.action, getattr(args, "binding", None),
-                            getattr(args, "move_super_v", False))
+        return shortcut_cmd(
+            args.action, getattr(args, "binding", None), getattr(args, "move_super_v", False)
+        )
     parser.print_help()
     return 1
 

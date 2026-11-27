@@ -1,6 +1,6 @@
 [Unit]
 Description=ClipVault - Secure Clipboard History Manager
-Documentation=https://github.com/REPO_URL_HERE
+Documentation=file://%h/.local/share/clipvault
 After=graphical-session.target
 
 [Service]
@@ -8,12 +8,13 @@ Type=simple
 ExecStart=%h/.local/bin/clipvault-daemon
 Restart=on-failure
 RestartSec=5
+Environment=PYTHONPATH=%h/.local/share/clipvault
 
-# Network isolation - completely offline
+# Network isolation — completely offline
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 
-# Additional hardening
+# Hardening
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
@@ -27,8 +28,6 @@ RestrictNamespaces=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 RestrictSUIDSGID=true
-
-# Allow D-Bus access for GTK/GNOME Keyring
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM

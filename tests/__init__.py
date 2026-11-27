@@ -1,1 +1,1 @@
-"""Tests for ClipboardX."""
+"""Tests for ClipVault."""

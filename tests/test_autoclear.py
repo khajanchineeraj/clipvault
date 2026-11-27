@@ -1,7 +1,8 @@
 """Tests for auto-clear of sensitive clipboard content."""
 
-import unittest
 import time
+import unittest
+
 from clipvault.autoclear import AutoClearManager
 
 

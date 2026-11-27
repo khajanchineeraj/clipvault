@@ -1,9 +1,8 @@
 """GNOME custom keyboard shortcut management via gsettings."""
 
-import json
+import contextlib
 import logging
 import subprocess
-from typing import List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -30,12 +29,12 @@ class ShortcutManager:
         """
         self._run = run_cmd or subprocess.run
 
-    def list_custom_paths(self) -> List[str]:
+    def list_custom_paths(self) -> list[str]:
         """Return current custom-keybindings path list."""
         raw = self._gsettings_get(SCHEMA, CUSTOM_KEY)
         return parse_gsettings_list(raw)
 
-    def find_clipvault_binding(self) -> Optional[Tuple[str, str]]:
+    def find_clipvault_binding(self) -> tuple[str, str] | None:
         """Find existing ClipVault custom binding.
 
         Returns:
@@ -69,7 +68,7 @@ class ShortcutManager:
 
     def install(
         self,
-        binding: Optional[str] = None,
+        binding: str | None = None,
         move_super_v: bool = False,
     ) -> dict:
         """Install ClipVault custom keybinding.
@@ -82,10 +81,7 @@ class ShortcutManager:
             dict with path, binding, and any notes
         """
         if binding is None:
-            if self.is_super_v_bound_to_tray():
-                binding = DEFAULT_BINDING
-            else:
-                binding = SUPER_V
+            binding = DEFAULT_BINDING if self.is_super_v_bound_to_tray() else SUPER_V
 
         notes = []
         if binding == SUPER_V and self.is_super_v_bound_to_tray():
@@ -133,14 +129,12 @@ class ShortcutManager:
         self._gsettings_set_list(SCHEMA, CUSTOM_KEY, new_paths)
 
         # Reset the vacated path
-        try:
+        with contextlib.suppress(Exception):
             self._run(
                 ["gsettings", "reset-recursively", f"{CUSTOM_SCHEMA}:{path}"],
                 capture_output=True,
                 check=False,
             )
-        except Exception:
-            pass
 
         logger.info(f"Removed ClipVault shortcut at {path}")
         return True
@@ -156,7 +150,8 @@ class ShortcutManager:
         try:
             self._run(
                 [
-                    "gsettings", "set",
+                    "gsettings",
+                    "set",
                     "org.gnome.shell.keybindings",
                     "toggle-message-tray",
                     "[]",
@@ -194,7 +189,7 @@ class ShortcutManager:
             check=True,
         )
 
-    def _gsettings_set_list(self, schema: str, key: str, paths: List[str]):
+    def _gsettings_set_list(self, schema: str, key: str, paths: list[str]):
         formatted = format_gsettings_list(paths)
         self._run(
             ["gsettings", "set", schema, key, formatted],
@@ -203,7 +198,7 @@ class ShortcutManager:
         )
 
 
-def parse_gsettings_list(raw: str) -> List[str]:
+def parse_gsettings_list(raw: str) -> list[str]:
     """Parse gsettings array output into a Python list of paths.
 
     Handles: @as [], [], ['/path/'], ['/a/', '/b/']
@@ -216,10 +211,11 @@ def parse_gsettings_list(raw: str) -> List[str]:
 
     # Use a lenient parser: extract quoted strings
     import re
+
     return re.findall(r"'([^']+)'", raw)
 
 
-def format_gsettings_list(paths: List[str]) -> str:
+def format_gsettings_list(paths: list[str]) -> str:
     """Format a list of paths as a gsettings array string."""
     if not paths:
         return "[]"
@@ -227,7 +223,7 @@ def format_gsettings_list(paths: List[str]) -> str:
     return f"[{inner}]"
 
 
-def allocate_custom_path(existing: List[str]) -> str:
+def allocate_custom_path(existing: list[str]) -> str:
     """Allocate the next free customN/ path without clobbering existing."""
     used = set()
     for p in existing:
@@ -236,10 +232,8 @@ def allocate_custom_path(existing: List[str]) -> str:
         if parts:
             last = parts[-1]
             if last.startswith("custom"):
-                try:
+                with contextlib.suppress(ValueError):
                     used.add(int(last[6:]))
-                except ValueError:
-                    pass
 
     n = 0
     while n in used:

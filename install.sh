@@ -1,138 +1,140 @@
 #!/bin/bash
-set -e
+# ClipVault installer — safe to re-run (idempotent).
+set -euo pipefail
 
 echo "Installing ClipVault..."
 
-# Check if running on Linux
-if [[ "$OSTYPE" != "linux-gnu"* ]]; then
-    echo "Error: ClipVault is only supported on Linux"
+if [[ "${OSTYPE:-}" != "linux-gnu"* ]]; then
+    echo "Error: ClipVault only supports Linux (Ubuntu 24.04+ / GNOME recommended)." >&2
     exit 1
 fi
 
-# Install system dependencies
-echo "Installing system dependencies..."
-if command -v apt &> /dev/null; then
-    sudo apt update
-    sudo apt install -y python3 python3-pip python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 wl-clipboard
-elif command -v dnf &> /dev/null; then
-    sudo dnf install -y python3 python3-pip python3-gobject gtk4 libadwaita python3-cairo
+if ! command -v python3 >/dev/null; then
+    echo "Error: python3 not found. Install Python 3.10+ and re-run." >&2
+    exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+need_pkgs=()
+check_pkg() {
+    local pkg="$1"
+    if ! dpkg -s "$pkg" >/dev/null 2>&1; then
+        need_pkgs+=("$pkg")
+    fi
+}
+
+if command -v apt >/dev/null; then
+    echo "Checking system dependencies..."
+    for pkg in python3 python3-pip python3-gi python3-gi-cairo \
+               gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 wl-clipboard; do
+        check_pkg "$pkg"
+    done
+    if ((${#need_pkgs[@]})); then
+        echo "Installing missing packages: ${need_pkgs[*]}"
+        if ! sudo apt-get update; then
+            echo "Error: apt-get update failed. Check network/apt mirrors." >&2
+            exit 1
+        fi
+        if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${need_pkgs[@]}"; then
+            echo "Error: failed to install: ${need_pkgs[*]}" >&2
+            echo "Install them manually, then re-run ./install.sh" >&2
+            exit 1
+        fi
+    else
+        echo "System dependencies already present."
+    fi
+elif command -v dnf >/dev/null; then
+    sudo dnf install -y python3 python3-pip python3-gobject gtk4 libadwaita python3-cairo wl-clipboard || {
+        echo "Error: dnf install failed." >&2
+        exit 1
+    }
 else
-    echo "Error: Unsupported package manager. Please install dependencies manually:"
-    echo "  - Python 3"
-    echo "  - PyGObject (python3-gi)"
-    echo "  - GTK 4"
-    echo "  - Libadwaita"
-    echo "  - GdkPixbuf"
+    echo "Error: Unsupported package manager. Install manually:" >&2
+    echo "  python3, python3-gi, GTK 4, libadwaita, GdkPixbuf, wl-clipboard" >&2
     exit 1
 fi
 
-# Install Python dependencies
+# Verify GI imports early
+if ! python3 -c "import gi; gi.require_version('Gtk','4.0'); gi.require_version('Adw','1'); from gi.repository import Gtk, Adw" 2>/dev/null; then
+    echo "Error: GTK4/libadwaita Python bindings unavailable after install." >&2
+    echo "Try: sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1" >&2
+    exit 1
+fi
+
 echo "Installing Python dependencies..."
 pip3 install --user -r requirements.txt
 
-# Install application
-echo "Installing ClipVault..."
 INSTALL_DIR="$HOME/.local/share/clipvault"
 BIN_DIR="$HOME/.local/bin"
+mkdir -p "$INSTALL_DIR" "$BIN_DIR"
 
-mkdir -p "$INSTALL_DIR"
-mkdir -p "$BIN_DIR"
+# Stop running instance before replacing files (idempotent reinstall)
+if systemctl --user is-active clipvault.service >/dev/null 2>&1; then
+    echo "Stopping running ClipVault service..."
+    systemctl --user stop clipvault.service || true
+fi
+if [[ -f "$HOME/.local/share/clipvault/daemon.pid" ]]; then
+    oldpid=$(cat "$HOME/.local/share/clipvault/daemon.pid" 2>/dev/null || true)
+    if [[ -n "${oldpid:-}" ]] && kill -0 "$oldpid" 2>/dev/null; then
+        kill "$oldpid" 2>/dev/null || true
+    fi
+fi
 
-# Copy application files
-cp -r clipvault "$INSTALL_DIR/"
-cp clipvault-daemon "$INSTALL_DIR/"
-cp clipvault-cli "$INSTALL_DIR/"
+echo "Installing application files to $INSTALL_DIR ..."
+rm -rf "$INSTALL_DIR/clipvault"
+cp -a clipvault "$INSTALL_DIR/"
+cp -f clipvault-daemon clipvault-cli "$INSTALL_DIR/"
+chmod +x "$INSTALL_DIR/clipvault-daemon" "$INSTALL_DIR/clipvault-cli"
+# Drop bytecode from install tree
+find "$INSTALL_DIR/clipvault" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
 
-# Create symlinks
-ln -sf "$INSTALL_DIR/clipvault-daemon" "$BIN_DIR/clipvault-daemon"
-ln -sf "$INSTALL_DIR/clipvault-cli" "$BIN_DIR/clipvault"
+ln -sfn "$INSTALL_DIR/clipvault-daemon" "$BIN_DIR/clipvault-daemon"
+ln -sfn "$INSTALL_DIR/clipvault-cli" "$BIN_DIR/clipvault"
 
-# Ensure bin directory is in PATH
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
-    echo ""
-    echo "Warning: $HOME/.local/bin is not in your PATH."
-    echo "Add this line to your ~/.bashrc or ~/.zshrc:"
+    echo "Warning: $HOME/.local/bin is not on PATH. Add to ~/.bashrc:"
     echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
 fi
 
-# Install systemd user service (network-isolated)
+# Systemd user service (network-isolated)
 echo "Installing systemd user service..."
 SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
 mkdir -p "$SYSTEMD_USER_DIR"
+cp -f "$SCRIPT_DIR/clipvault.service" "$SYSTEMD_USER_DIR/clipvault.service"
+if systemctl --user daemon-reload 2>/dev/null \
+   && systemctl --user enable clipvault.service 2>/dev/null \
+   && systemctl --user start clipvault.service 2>/dev/null; then
+    echo "Systemd user service enabled and started."
+else
+    echo "Warning: no systemd user session here — service file installed but not started."
+    echo "  On a desktop login, run: systemctl --user enable --now clipvault"
+    echo "  Or start manually: clipvault start"
+fi
 
-cat > "$SYSTEMD_USER_DIR/clipvault.service" << 'SYSTEMD_EOF'
-[Unit]
-Description=ClipVault - Secure Clipboard History Manager
-After=graphical-session.target
-
-[Service]
-Type=simple
-ExecStart=%h/.local/bin/clipvault-daemon
-Restart=on-failure
-RestartSec=5
-
-# Network isolation - completely offline
-IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX
-
-# Additional hardening
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault
-NoNewPrivileges=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-RestrictRealtime=true
-RestrictNamespaces=true
-LockPersonality=true
-MemoryDenyWriteExecute=true
-RestrictSUIDSGID=true
-
-# Allow D-Bus access for GTK/GNOME Keyring
-SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
-SystemCallErrorNumber=EPERM
-
-[Install]
-WantedBy=default.target
-SYSTEMD_EOF
-
-# Enable and start the service
-systemctl --user daemon-reload
-systemctl --user enable clipvault.service
-systemctl --user start clipvault.service
-
-# Create autostart desktop entry as fallback (for systems without systemd user services)
-echo "Creating autostart entry (fallback)..."
+# Autostart fallback (disabled — systemd is primary)
 AUTOSTART_DIR="$HOME/.config/autostart"
 mkdir -p "$AUTOSTART_DIR"
-
 cat > "$AUTOSTART_DIR/clipvault.desktop" << EOF
 [Desktop Entry]
 Type=Application
 Name=ClipVault
-Comment=Clipboard history manager
+Comment=Secure offline clipboard history
 Exec=$BIN_DIR/clipvault-daemon
 Terminal=false
 Hidden=false
 X-GNOME-Autostart-enabled=false
 StartupNotify=false
-X-GNOME-Autostart-Delay=5
 EOF
 
-echo "Note: Autostart entry disabled by default (using systemd service instead)"
-
-# Create desktop entry for manual launch
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"
-
 cat > "$APPS_DIR/clipvault.desktop" << EOF
 [Desktop Entry]
 Type=Application
 Name=ClipVault
-Comment=Clipboard history manager
+Comment=Secure offline clipboard history
 Exec=$BIN_DIR/clipvault show
 Icon=edit-paste-symbolic
 Terminal=false
@@ -140,37 +142,20 @@ Categories=Utility;
 Keywords=clipboard;history;paste;
 EOF
 
-# Register GNOME custom keyboard shortcut (does not clobber existing bindings)
+# GNOME shortcut (best-effort; needs session bus)
 echo "Registering GNOME keyboard shortcut..."
 export PATH="$BIN_DIR:$PATH"
-if python3 -c "from clipvault.shortcuts import ShortcutManager; r=ShortcutManager().install(); print(r)" 2>/dev/null; then
-    echo "Shortcut installed (defaults to Ctrl+Alt+V; Super+V conflicts with the message tray)."
-    echo "Change later with: clipvault shortcut install --binding '<Super>v' --move-super-v"
+export PYTHONPATH="$INSTALL_DIR:${PYTHONPATH:-}"
+if python3 -c "from clipvault.shortcuts import ShortcutManager; print(ShortcutManager().install())" 2>/dev/null; then
+    echo "Shortcut ready (default Ctrl+Alt+V)."
 else
-    # Ensure PYTHONPATH for local install
-    export PYTHONPATH="$INSTALL_DIR:${PYTHONPATH:-}"
-    if python3 -c "from clipvault.shortcuts import ShortcutManager; r=ShortcutManager().install(); print(r)" 2>/dev/null; then
-        echo "Shortcut installed via PYTHONPATH."
-    else
-        echo "Warning: could not auto-register shortcut. Run: clipvault shortcut install"
-    fi
+    echo "Note: could not register shortcut now (no GNOME session?). Later run:"
+    echo "  clipvault shortcut install"
 fi
 
 echo ""
-echo "ClipVault installed successfully!"
-echo ""
-echo "Setup Instructions:"
-echo "===================="
-echo ""
-echo "1. The daemon is running via systemd (network-isolated)"
-echo "   Check status: systemctl --user status clipvault"
-echo "   View logs: journalctl --user -u clipvault -f"
-echo ""
-echo "2. Keyboard shortcut: Ctrl+Alt+V toggles the popup (clipvault show)"
-echo "   Super+V is reserved by GNOME for the message tray by default."
-echo "   Change: clipvault shortcut install --binding '<Control><Shift>v'"
-echo "   Or Preferences → Shortcuts"
-echo ""
-echo "3. Verify:"
-echo "   clipvault status"
-echo "   clipvault show"
+echo "ClipVault installed."
+echo "  status:   systemctl --user status clipvault"
+echo "  show:     clipvault show"
+echo "  shortcut: Ctrl+Alt+V  (Super+V is the message tray)"
+echo "  uninstall: ./uninstall.sh"

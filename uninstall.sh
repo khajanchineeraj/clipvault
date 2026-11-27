@@ -3,20 +3,25 @@ set -e
 
 echo "Uninstalling ClipVault..."
 
-# Stop and disable systemd service
-if systemctl --user is-active clipvault.service &> /dev/null; then
+# Stop and disable systemd service (best-effort without a user session)
+if systemctl --user is-active clipvault.service &>/dev/null; then
     echo "Stopping systemd service..."
-    systemctl --user stop clipvault.service
+    systemctl --user stop clipvault.service || true
 fi
-
-if systemctl --user is-enabled clipvault.service &> /dev/null; then
+if systemctl --user is-enabled clipvault.service &>/dev/null; then
     echo "Disabling systemd service..."
-    systemctl --user disable clipvault.service
+    systemctl --user disable clipvault.service || true
 fi
-
-# Remove systemd service file
 rm -f "$HOME/.config/systemd/user/clipvault.service"
-systemctl --user daemon-reload
+systemctl --user daemon-reload 2>/dev/null || true
+
+# Stop any leftover daemon by PID
+if [[ -f "$HOME/.local/share/clipvault/daemon.pid" ]]; then
+    pid=$(cat "$HOME/.local/share/clipvault/daemon.pid" 2>/dev/null || true)
+    if [[ -n "${pid:-}" ]]; then
+        kill "$pid" 2>/dev/null || true
+    fi
+fi
 
 # Remove GNOME custom keyboard shortcut
 echo "Removing keyboard shortcut..."

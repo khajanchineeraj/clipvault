@@ -1,17 +1,17 @@
 """GTK4/Libadwaita GUI for ClipVault."""
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gtk, Adw, GLib, Gio, Gdk
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("GdkPixbuf", "2.0")
 import logging
 from datetime import datetime
-from typing import Optional
 
-from .storage import ClipboardStorage
-from .secrets import SecretDetector
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+
 from .autoclear import AutoClearManager
+from .secrets import SecretDetector
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,17 @@ def _relative_time(iso_ts: str) -> str:
 class ClipboardHistoryRow(Gtk.ListBoxRow):
     """Row widget for a clipboard history entry."""
 
-    def __init__(self, entry: dict, storage, monitor, secret_detector: SecretDetector,
-                 enable_masking: bool = True, memory_store=None, on_changed=None,
-                 locked: bool = False):
+    def __init__(
+        self,
+        entry: dict,
+        storage,
+        monitor,
+        secret_detector: SecretDetector,
+        enable_masking: bool = True,
+        memory_store=None,
+        on_changed=None,
+        locked: bool = False,
+    ):
         super().__init__()
         self.entry = entry
         self.storage = storage
@@ -184,8 +192,18 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 class ClipboardHistoryWindow(Adw.ApplicationWindow):
     """Main popup window."""
 
-    def __init__(self, app, storage, monitor, secret_detector, lock_mgr=None,
-                 memory_store=None, config=None, auto_clear=None, daemon=None):
+    def __init__(
+        self,
+        app,
+        storage,
+        monitor,
+        secret_detector,
+        lock_mgr=None,
+        memory_store=None,
+        config=None,
+        auto_clear=None,
+        daemon=None,
+    ):
         super().__init__(application=app)
         self.storage = storage
         self.monitor = monitor
@@ -303,7 +321,12 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         filter_box.set_margin_end(12)
         filter_box.set_margin_top(8)
         filter_box.set_margin_bottom(6)
-        for label, fid in [("All", "all"), ("Text", "text"), ("Images", "images"), ("Pinned", "pinned")]:
+        for label, fid in [
+            ("All", "all"),
+            ("Text", "text"),
+            ("Images", "images"),
+            ("Pinned", "pinned"),
+        ]:
             btn = Gtk.ToggleButton(label=label)
             btn.set_active(fid == "all")
             btn.connect("toggled", self._on_filter_toggled, fid)
@@ -433,7 +456,11 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         # Apply filter
         filtered = []
         for e in entries:
-            if search and e.get("type") == "text" and search.lower() not in (e.get("text") or "").lower():
+            if (
+                search
+                and e.get("type") == "text"
+                and search.lower() not in (e.get("text") or "").lower()
+            ):
                 if not e.get("in_memory"):
                     pass  # disk search already filtered
                 else:
@@ -447,20 +474,42 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             filtered.append(e)
 
         if not filtered:
-            label = Gtk.Label(label="No clipboard history yet")
+            if self.config and self.config.incognito_mode:
+                msg = "Incognito is on — new copies are not recorded"
+            elif self.active_filter != "all":
+                msg = "No items match this filter"
+            else:
+                msg = "No clipboard history yet"
+            empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            empty.set_margin_top(48)
+            empty.set_margin_bottom(48)
+            icon = Gtk.Image.new_from_icon_name("edit-paste-symbolic")
+            icon.set_pixel_size(48)
+            icon.add_css_class("dim-label")
+            empty.append(icon)
+            label = Gtk.Label(label=msg)
             label.add_css_class("dim-label")
-            label.set_margin_top(48)
-            label.set_margin_bottom(48)
+            empty.append(label)
+            if self.config and self.config.incognito_mode:
+                hint = Gtk.Label(label="Turn off Incognito to resume capturing")
+                hint.add_css_class("caption")
+                hint.add_css_class("dim-label")
+                empty.append(hint)
             row = Gtk.ListBoxRow()
-            row.set_child(label)
+            row.set_child(empty)
             row.set_activatable(False)
             self.history_list.append(row)
             return
 
         for entry in filtered:
             row = ClipboardHistoryRow(
-                entry, self.storage, self.monitor, self.secret_detector,
-                self.enable_masking, self.memory_store, self._on_row_changed,
+                entry,
+                self.storage,
+                self.monitor,
+                self.secret_detector,
+                self.enable_masking,
+                self.memory_store,
+                self._on_row_changed,
             )
             self.history_list.append(row)
 
@@ -563,8 +612,17 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 class ClipVaultApp(Adw.Application):
     """Main application."""
 
-    def __init__(self, storage, monitor, secret_detector, lock_mgr=None,
-                 memory_store=None, config=None, auto_clear=None, daemon=None):
+    def __init__(
+        self,
+        storage,
+        monitor,
+        secret_detector,
+        lock_mgr=None,
+        memory_store=None,
+        config=None,
+        auto_clear=None,
+        daemon=None,
+    ):
         # TODO: Replace with final app ID (e.g., io.github.username.ClipVault)
         super().__init__(
             application_id="com.example.ClipVault",
@@ -610,8 +668,15 @@ class ClipVaultApp(Adw.Application):
     def _ensure_window(self):
         if not self.window:
             self.window = ClipboardHistoryWindow(
-                self, self.storage, self.monitor, self.secret_detector,
-                self.lock_mgr, self.memory_store, self.config, self.auto_clear, self.daemon,
+                self,
+                self.storage,
+                self.monitor,
+                self.secret_detector,
+                self.lock_mgr,
+                self.memory_store,
+                self.config,
+                self.auto_clear,
+                self.daemon,
             )
 
     def _on_show(self, action, param):
@@ -643,10 +708,14 @@ class ClipVaultApp(Adw.Application):
 
     def _on_preferences(self, action, param):
         from .preferences import PreferencesWindow
+
         stats = self.storage.get_stats()
         self.prefs_window = PreferencesWindow(
-            self.window, self.config, stats,
-            lock_mgr=self.lock_mgr, daemon=self.daemon,
+            self.window,
+            self.config,
+            stats,
+            lock_mgr=self.lock_mgr,
+            daemon=self.daemon,
         )
         self.prefs_window.present()
 

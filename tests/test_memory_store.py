@@ -1,12 +1,13 @@
 """Tests for in-memory sensitive item store."""
 
-import unittest
 import tempfile
+import unittest
 from pathlib import Path
+
+from clipvault.autoclear import AutoClearManager
+from clipvault.crypto import CryptoManager
 from clipvault.memory_store import MemorySensitiveStore
 from clipvault.storage import ClipboardStorage
-from clipvault.crypto import CryptoManager
-from clipvault.autoclear import AutoClearManager
 
 
 class TestMemorySensitiveStore(unittest.TestCase):
@@ -26,6 +27,7 @@ class TestMemorySensitiveStore(unittest.TestCase):
 
     def tearDown(self):
         import shutil
+
         self.mem.clear()
         shutil.rmtree(self.temp_dir)
 

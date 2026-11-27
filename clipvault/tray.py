@@ -1,9 +1,11 @@
 """System tray indicator for ClipVault."""
 
 import gi
-gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk
+
+gi.require_version("Gtk", "4.0")
 import logging
+
+from gi.repository import Gtk
 
 logger = logging.getLogger(__name__)
 
@@ -11,9 +13,17 @@ logger = logging.getLogger(__name__)
 class TrayIndicator:
     """System tray indicator using AppIndicator."""
 
-    def __init__(self, app, on_toggle_pause=None, on_show_window=None,
-                 on_clear_history=None, on_show_preferences=None, on_quit=None,
-                 on_panic=None, lock_mgr=None):
+    def __init__(
+        self,
+        app,
+        on_toggle_pause=None,
+        on_show_window=None,
+        on_clear_history=None,
+        on_show_preferences=None,
+        on_quit=None,
+        on_panic=None,
+        lock_mgr=None,
+    ):
         self.app = app
         self.on_toggle_pause = on_toggle_pause
         self.on_show_window = on_show_window
@@ -27,7 +37,7 @@ class TrayIndicator:
         self.pause_item = None
 
         try:
-            gi.require_version('AppIndicator3', '0.1')
+            gi.require_version("AppIndicator3", "0.1")
             from gi.repository import AppIndicator3
 
             self.indicator = AppIndicator3.Indicator.new(
@@ -76,7 +86,9 @@ class TrayIndicator:
         menu.append(Gtk.SeparatorMenuItem())
 
         prefs_item = Gtk.MenuItem(label="Preferences")
-        prefs_item.connect("activate", lambda *_: self.on_show_preferences and self.on_show_preferences())
+        prefs_item.connect(
+            "activate", lambda *_: self.on_show_preferences and self.on_show_preferences()
+        )
         menu.append(prefs_item)
 
         about_item = Gtk.MenuItem(label="About")

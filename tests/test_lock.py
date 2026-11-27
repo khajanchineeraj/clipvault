@@ -1,245 +1,247 @@
 """Tests for app lock functionality."""
 
-import unittest
 import tempfile
 import time
+import unittest
 from pathlib import Path
+
 from clipvault.lock import LockManager
 
 
 class TestLockManager(unittest.TestCase):
     """Test LockManager functionality."""
-    
+
     def setUp(self):
         """Set up test lock manager."""
         self.temp_dir = tempfile.mkdtemp()
         self.config_dir = Path(self.temp_dir)
         self.lock_mgr = LockManager(config_dir=self.config_dir)
-    
+
     def tearDown(self):
         """Clean up test directory."""
         import shutil
+
         shutil.rmtree(self.temp_dir)
-    
+
     def test_initial_state(self):
         """Test initial lock state."""
         self.assertFalse(self.lock_mgr.lock_enabled)
         self.assertFalse(self.lock_mgr.is_locked)
         self.assertIsNone(self.lock_mgr.pin_hash)
-    
+
     def test_enable_lock_with_pin(self):
         """Test enabling lock with PIN."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
-        
+
         self.assertTrue(self.lock_mgr.lock_enabled)
         self.assertTrue(self.lock_mgr.is_locked)
         self.assertIsNotNone(self.lock_mgr.pin_hash)
         self.assertFalse(self.lock_mgr.use_system_auth)
-    
+
     def test_pin_too_short(self):
         """Test that short PINs are rejected."""
         with self.assertRaises(ValueError):
             self.lock_mgr.enable_lock(use_system_auth=False, pin="123")
-    
+
     def test_pin_verification(self):
         """Test PIN verification."""
         pin = "mySecurePin123"
         self.lock_mgr.enable_lock(use_system_auth=False, pin=pin)
-        
+
         # Correct PIN
         success, msg = self.lock_mgr.unlock(pin)
         self.assertTrue(success)
         self.assertEqual(msg, "")
         self.assertFalse(self.lock_mgr.is_locked)
-    
+
     def test_incorrect_pin(self):
         """Test incorrect PIN."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
-        
+
         success, msg = self.lock_mgr.unlock("wrong")
         self.assertFalse(success)
         self.assertTrue(self.lock_mgr.is_locked)
         self.assertIn("Incorrect", msg)
-    
+
     def test_rate_limiting(self):
         """Test rate limiting after failed attempts."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
-        
+
         # Make MAX_ATTEMPTS failed attempts
-        for i in range(LockManager.MAX_ATTEMPTS):
+        for _i in range(LockManager.MAX_ATTEMPTS):
             success, msg = self.lock_mgr.unlock("wrong")
             self.assertFalse(success)
-        
+
         # Should be locked out now
         success, msg = self.lock_mgr.unlock("correct")  # Even correct PIN fails
         self.assertFalse(success)
         self.assertIn("Too many", msg)
         self.assertTrue(self.lock_mgr._is_locked_out())
-    
+
     def test_lockout_expiry(self):
         """Test that lockout expires after timeout."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
-        
+
         # Trigger lockout
-        for i in range(LockManager.MAX_ATTEMPTS):
+        for _i in range(LockManager.MAX_ATTEMPTS):
             self.lock_mgr.unlock("wrong")
-        
+
         self.assertTrue(self.lock_mgr._is_locked_out())
-        
+
         # Fake time passing by modifying lockout_until
         self.lock_mgr.lockout_until = time.time() - 1
-        
+
         self.assertFalse(self.lock_mgr._is_locked_out())
-        
+
         # Should be able to unlock now
         success, msg = self.lock_mgr.unlock("correct")
         self.assertTrue(success)
-    
+
     def test_lock_and_unlock(self):
         """Test manual locking and unlocking."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
-        
+
         # Unlock
         self.lock_mgr.unlock("1234")
         self.assertFalse(self.lock_mgr.is_locked)
-        
+
         # Lock again
         self.lock_mgr.lock()
         self.assertTrue(self.lock_mgr.is_locked)
-        
+
         # Can unlock again
         success, msg = self.lock_mgr.unlock("1234")
         self.assertTrue(success)
-    
+
     def test_disable_lock(self):
         """Test disabling lock."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
         self.assertTrue(self.lock_mgr.lock_enabled)
-        
+
         self.lock_mgr.disable_lock()
-        
+
         self.assertFalse(self.lock_mgr.lock_enabled)
         self.assertFalse(self.lock_mgr.is_locked)
         self.assertIsNone(self.lock_mgr.pin_hash)
-    
+
     def test_auto_lock_timeout(self):
         """Test auto-lock after idle timeout."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
         self.lock_mgr.set_auto_lock_minutes(1)  # 1 minute
-        
+
         # Unlock
         self.lock_mgr.unlock("1234")
         self.assertFalse(self.lock_mgr.is_locked)
-        
+
         # Fake time passing
         self.lock_mgr.last_unlock_time = time.time() - 61  # 61 seconds ago
-        
+
         # Check auto-lock
         self.lock_mgr.check_auto_lock()
-        
+
         self.assertTrue(self.lock_mgr.is_locked)
-    
+
     def test_auto_lock_disabled(self):
         """Test that auto-lock can be disabled."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
         self.lock_mgr.set_auto_lock_minutes(0)  # Disabled
-        
+
         self.lock_mgr.unlock("1234")
-        
+
         # Fake lots of time passing
         self.lock_mgr.last_unlock_time = time.time() - 10000
-        
+
         # Should not auto-lock
         self.lock_mgr.check_auto_lock()
         self.assertFalse(self.lock_mgr.is_locked)
-    
+
     def test_update_activity(self):
         """Test that activity updates reset auto-lock timer."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
         self.lock_mgr.unlock("1234")
-        
+
         old_time = self.lock_mgr.last_unlock_time
         time.sleep(0.1)
-        
+
         self.lock_mgr.update_activity()
-        
+
         self.assertGreater(self.lock_mgr.last_unlock_time, old_time)
-    
+
     def test_config_persistence(self):
         """Test that configuration persists across instances."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
         self.lock_mgr.set_auto_lock_minutes(10)
-        
+
         # Create new instance
         new_mgr = LockManager(config_dir=self.config_dir)
-        
+
         self.assertTrue(new_mgr.lock_enabled)
         self.assertTrue(new_mgr.is_locked)  # Should start locked
         self.assertEqual(new_mgr.auto_lock_minutes, 10)
         self.assertIsNotNone(new_mgr.pin_hash)
-    
+
     def test_get_lock_status(self):
         """Test lock status reporting."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
-        
+
         status = self.lock_mgr.get_lock_status()
-        
-        self.assertTrue(status['enabled'])
-        self.assertTrue(status['locked'])
-        self.assertFalse(status['use_system_auth'])
-        self.assertEqual(status['failed_attempts'], 0)
-        self.assertFalse(status['locked_out'])
-    
+
+        self.assertTrue(status["enabled"])
+        self.assertTrue(status["locked"])
+        self.assertFalse(status["use_system_auth"])
+        self.assertEqual(status["failed_attempts"], 0)
+        self.assertFalse(status["locked_out"])
+
     def test_pin_hashing_deterministic(self):
         """Test that same PIN doesn't produce same hash (salt)."""
         pin = "test123"
-        
+
         hash1 = self.lock_mgr._hash_pin(pin)
         hash2 = self.lock_mgr._hash_pin(pin)
-        
+
         # Different hashes (due to random salt)
         self.assertNotEqual(hash1, hash2)
-        
+
         # But both verify correctly
         self.lock_mgr.pin_hash = hash1
         self.assertTrue(self.lock_mgr._verify_pin(pin))
-        
+
         self.lock_mgr.pin_hash = hash2
         self.assertTrue(self.lock_mgr._verify_pin(pin))
-    
+
     def test_pin_verification_timing_safe(self):
         """Test that PIN verification is timing-safe (constant time)."""
         pin = "correct"
         self.lock_mgr.enable_lock(use_system_auth=False, pin=pin)
-        
+
         # Both should take similar time (not testing exact timing, just that it doesn't crash)
         start = time.time()
         self.lock_mgr._verify_pin("wrong1")
         time1 = time.time() - start
-        
+
         start = time.time()
         self.lock_mgr._verify_pin("wrong2")
         time2 = time.time() - start
-        
+
         # Both operations completed without error
         self.assertGreater(time1, 0)
         self.assertGreater(time2, 0)
-    
+
     def test_failed_attempts_reset_on_success(self):
         """Test that failed attempts counter resets on successful unlock."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
-        
+
         # Make some failed attempts
-        for i in range(3):
+        for _i in range(3):
             self.lock_mgr.unlock("wrong")
-        
+
         self.assertEqual(self.lock_mgr.failed_attempts, 3)
-        
+
         # Successful unlock
         self.lock_mgr.unlock("correct")
-        
+
         self.assertEqual(self.lock_mgr.failed_attempts, 0)
-    
+
     def test_no_pin_no_system_auth(self):
         """Test that enabling lock without PIN or system auth fails."""
         with self.assertRaises(ValueError):

@@ -1,13 +1,14 @@
 """Tests for panic wipe."""
 
-import unittest
 import tempfile
+import unittest
 from pathlib import Path
-from clipvault.panic import PanicWipe
-from clipvault.crypto import CryptoManager, FallbackKeyringManager
-from clipvault.storage import ClipboardStorage
-from clipvault.memory_store import MemorySensitiveStore
+
 from clipvault.autoclear import AutoClearManager
+from clipvault.crypto import CryptoManager, FallbackKeyringManager
+from clipvault.memory_store import MemorySensitiveStore
+from clipvault.panic import PanicWipe
+from clipvault.storage import ClipboardStorage
 
 
 class TestPanicWipe(unittest.TestCase):
@@ -53,6 +54,7 @@ class TestPanicWipe(unittest.TestCase):
 
     def tearDown(self):
         import shutil
+
         shutil.rmtree(self.temp)
 
     def test_panic_wipes_database(self):

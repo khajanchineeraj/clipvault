@@ -1,14 +1,14 @@
 """Tests for GNOME gsettings shortcut list manipulation."""
 
 import unittest
+
 from clipvault.shortcuts import (
-    parse_gsettings_list,
-    format_gsettings_list,
-    allocate_custom_path,
-    ShortcutManager,
     CUSTOM_PATH_PREFIX,
-    CLIPVAULT_NAME,
     DEFAULT_BINDING,
+    ShortcutManager,
+    allocate_custom_path,
+    format_gsettings_list,
+    parse_gsettings_list,
 )
 
 
@@ -111,12 +111,15 @@ class TestShortcutManager(unittest.TestCase):
     def test_install_creates_binding_without_clobber(self):
         # Pre-existing binding
         existing_path = f"{CUSTOM_PATH_PREFIX}custom0/"
-        self.fake.values[
-            ("org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings")
-        ] = format_gsettings_list([existing_path])
+        self.fake.values[("org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings")] = (
+            format_gsettings_list([existing_path])
+        )
         self.fake.rel[
-            ("org.gnome.settings-daemon.plugins.media-keys.custom-keybinding",
-             existing_path, "name")
+            (
+                "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding",
+                existing_path,
+                "name",
+            )
         ] = "'Other App'"
 
         result = self.mgr.install()
@@ -139,12 +142,11 @@ class TestShortcutManager(unittest.TestCase):
 
     def test_uninstall_removes_only_clipvault(self):
         other = f"{CUSTOM_PATH_PREFIX}custom0/"
-        self.fake.values[
-            ("org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings")
-        ] = format_gsettings_list([other])
+        self.fake.values[("org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings")] = (
+            format_gsettings_list([other])
+        )
         self.fake.rel[
-            ("org.gnome.settings-daemon.plugins.media-keys.custom-keybinding",
-             other, "name")
+            ("org.gnome.settings-daemon.plugins.media-keys.custom-keybinding", other, "name")
         ] = "'Other'"
 
         self.mgr.install()

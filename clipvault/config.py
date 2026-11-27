@@ -1,9 +1,8 @@
 """Configuration management for ClipVault."""
 
 import json
-from pathlib import Path
-from typing import Optional, List
 import logging
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +26,7 @@ class Config:
         "lock_enabled": False,
     }
 
-    def __init__(self, config_path: Optional[Path] = None):
+    def __init__(self, config_path: Path | None = None):
         if config_path is None:
             config_dir = Path.home() / ".config" / "clipvault"
             config_dir.mkdir(parents=True, exist_ok=True)
@@ -40,7 +39,7 @@ class Config:
     def load(self):
         if self.config_path.exists():
             try:
-                with open(self.config_path, "r") as f:
+                with open(self.config_path) as f:
                     loaded = json.load(f)
                     self.config.update(loaded)
                 logger.info("Configuration loaded")
@@ -69,7 +68,7 @@ class Config:
         return self.config["max_history"]
 
     @property
-    def auto_expire_days(self) -> Optional[int]:
+    def auto_expire_days(self) -> int | None:
         return self.config["auto_expire_days"]
 
     @property
@@ -85,7 +84,7 @@ class Config:
         return self.config["incognito_mode"]
 
     @property
-    def ignored_apps(self) -> List[str]:
+    def ignored_apps(self) -> list[str]:
         return self.config["ignored_apps"]
 
     @property

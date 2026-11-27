@@ -1,10 +1,10 @@
 """Panic wipe: securely destroy all ClipVault history and encryption keys."""
 
+import contextlib
 import logging
 import os
-import sqlite3
+from collections.abc import Callable
 from pathlib import Path
-from typing import Optional, Callable
 
 logger = logging.getLogger(__name__)
 
@@ -14,12 +14,12 @@ class PanicWipe:
 
     def __init__(
         self,
-        data_dir: Optional[Path] = None,
-        config_dir: Optional[Path] = None,
+        data_dir: Path | None = None,
+        config_dir: Path | None = None,
         crypto_manager=None,
         keyring_manager=None,
         memory_store=None,
-        clear_clipboard: Optional[Callable[[], None]] = None,
+        clear_clipboard: Callable[[], None] | None = None,
     ):
         if data_dir is None:
             data_dir = Path.home() / ".local" / "share" / "clipvault"
@@ -157,8 +157,6 @@ class PanicWipe:
             logger.info(f"Overwrote and deleted {path}")
         except Exception as e:
             # Fall back to simple delete
-            try:
+            with contextlib.suppress(Exception):
                 path.unlink(missing_ok=True)
-            except Exception:
-                pass
             logger.warning(f"Overwrite failed for {path}: {e}; deleted if possible")

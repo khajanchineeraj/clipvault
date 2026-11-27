@@ -1,12 +1,15 @@
 """Preferences window for ClipVault."""
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 import logging
+
+from gi.repository import Adw, Gtk
+
 from .config import Config
-from .shortcuts import ShortcutManager, DEFAULT_BINDING
+from .shortcuts import DEFAULT_BINDING, ShortcutManager
 
 logger = logging.getLogger(__name__)
 
@@ -14,8 +17,7 @@ logger = logging.getLogger(__name__)
 class PreferencesWindow(Adw.PreferencesWindow):
     """Preferences window with sidebar navigation."""
 
-    def __init__(self, parent, config: Config, storage_stats: dict,
-                 lock_mgr=None, daemon=None):
+    def __init__(self, parent, config: Config, storage_stats: dict, lock_mgr=None, daemon=None):
         super().__init__()
         self.config = config
         self.storage_stats = storage_stats
@@ -47,14 +49,18 @@ class PreferencesWindow(Adw.PreferencesWindow):
         mask_row.set_title("Auto-mask passwords and secrets")
         mask_row.set_subtitle("Hide passwords and secrets in clipboard previews")
         mask_row.set_active(self.config.auto_mask_secrets)
-        mask_row.connect("notify::active", lambda r, _: self.config.set("auto_mask_secrets", r.get_active()))
+        mask_row.connect(
+            "notify::active", lambda r, _: self.config.set("auto_mask_secrets", r.get_active())
+        )
         general_group.add(mask_row)
 
         skip_pm_row = Adw.SwitchRow()
         skip_pm_row.set_title("Skip password manager copies")
         skip_pm_row.set_subtitle("Don't save copies from password managers")
         skip_pm_row.set_active(self.config.skip_password_managers)
-        skip_pm_row.connect("notify::active", lambda r, _: self.config.set("skip_password_managers", r.get_active()))
+        skip_pm_row.connect(
+            "notify::active", lambda r, _: self.config.set("skip_password_managers", r.get_active())
+        )
         general_group.add(skip_pm_row)
 
         incognito_row = Adw.SwitchRow()
@@ -72,7 +78,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
             "They vanish on logout/reboot. Pinning asks before saving encrypted."
         )
         mem_row.set_active(self.config.memory_only_sensitive)
-        mem_row.connect("notify::active", lambda r, _: self.config.set("memory_only_sensitive", r.get_active()))
+        mem_row.connect(
+            "notify::active", lambda r, _: self.config.set("memory_only_sensitive", r.get_active())
+        )
         general_group.add(mem_row)
 
         # Auto-clear sensitive clipboard
@@ -82,8 +90,13 @@ class PreferencesWindow(Adw.PreferencesWindow):
             "After copying or pasting a sensitive item, clear the live clipboard "
             "if it still holds that same item"
         )
-        clear_options = [("Off", 0), ("10 seconds", 10), ("30 seconds", 30),
-                         ("60 seconds", 60), ("120 seconds", 120)]
+        clear_options = [
+            ("Off", 0),
+            ("10 seconds", 10),
+            ("30 seconds", 30),
+            ("60 seconds", 60),
+            ("120 seconds", 120),
+        ]
         clear_model = Gtk.StringList()
         for label, _ in clear_options:
             clear_model.append(label)
@@ -105,7 +118,13 @@ class PreferencesWindow(Adw.PreferencesWindow):
         auto_delete_row = Adw.ComboRow()
         auto_delete_row.set_title("Auto-delete items after")
         auto_delete_row.set_subtitle("Old clipboard items will be removed automatically")
-        delete_options = [("Never", None), ("1 day", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90)]
+        delete_options = [
+            ("Never", None),
+            ("1 day", 1),
+            ("7 days", 7),
+            ("30 days", 30),
+            ("90 days", 90),
+        ]
         delete_model = Gtk.StringList()
         for label, _ in delete_options:
             delete_model.append(label)
@@ -119,7 +138,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
         auto_delete_row.set_selected(sel)
         auto_delete_row.connect(
             "notify::selected",
-            lambda row, _, opts=delete_options: self.config.set("auto_expire_days", opts[row.get_selected()][1]),
+            lambda row, _, opts=delete_options: self.config.set(
+                "auto_expire_days", opts[row.get_selected()][1]
+            ),
         )
         general_group.add(auto_delete_row)
         page.add(general_group)
@@ -149,7 +170,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
         max_history_row = Adw.SpinRow.new_with_range(100, 10000, 100)
         max_history_row.set_title("Maximum history entries")
         max_history_row.set_value(self.config.max_history)
-        max_history_row.connect("notify::value", lambda r, _: self.config.set("max_history", int(r.get_value())))
+        max_history_row.connect(
+            "notify::value", lambda r, _: self.config.set("max_history", int(r.get_value()))
+        )
         history_group.add(max_history_row)
 
         stats_row = Adw.ActionRow()
@@ -212,7 +235,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
         auto_lock_row = Adw.SpinRow.new_with_range(0, 120, 1)
         auto_lock_row.set_title("Auto-lock after idle (minutes)")
-        auto_lock_row.set_subtitle("0 disables idle auto-lock. Also locks on screen lock and suspend.")
+        auto_lock_row.set_subtitle(
+            "0 disables idle auto-lock. Also locks on screen lock and suspend."
+        )
         mins = self.lock_mgr.auto_lock_minutes if self.lock_mgr else 5
         auto_lock_row.set_value(mins)
         auto_lock_row.connect("notify::value", self._on_auto_lock_changed)

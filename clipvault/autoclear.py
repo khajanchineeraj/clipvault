@@ -3,8 +3,7 @@
 import hashlib
 import logging
 import threading
-import time
-from typing import Optional, Callable
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -15,10 +14,10 @@ class AutoClearManager:
     def __init__(
         self,
         timeout_seconds: int = 30,
-        get_clipboard_hash: Optional[Callable[[], Optional[str]]] = None,
-        clear_clipboard: Optional[Callable[[], None]] = None,
-        on_countdown: Optional[Callable[[int], None]] = None,
-        on_cleared: Optional[Callable[[], None]] = None,
+        get_clipboard_hash: Callable[[], str | None] | None = None,
+        clear_clipboard: Callable[[], None] | None = None,
+        on_countdown: Callable[[int], None] | None = None,
+        on_cleared: Callable[[], None] | None = None,
     ):
         """Initialize auto-clear manager.
 
@@ -35,9 +34,9 @@ class AutoClearManager:
         self.on_countdown = on_countdown
         self.on_cleared = on_cleared
 
-        self._timer: Optional[threading.Timer] = None
-        self._countdown_timer: Optional[threading.Timer] = None
-        self._target_hash: Optional[str] = None
+        self._timer: threading.Timer | None = None
+        self._countdown_timer: threading.Timer | None = None
+        self._target_hash: str | None = None
         self._remaining: int = 0
         self._lock = threading.Lock()
 
@@ -172,7 +171,7 @@ class AutoClearManager:
         with self._lock:
             return self._remaining
 
-    def should_clear_same_item(self, target_hash: str, current_hash: Optional[str]) -> bool:
+    def should_clear_same_item(self, target_hash: str, current_hash: str | None) -> bool:
         """Pure helper for tests: whether clear should proceed.
 
         Args:
