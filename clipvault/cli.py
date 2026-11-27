@@ -1,4 +1,4 @@
-"""Command-line interface for ClipboardX."""
+"""Command-line interface for ClipVault."""
 
 import argparse
 import sys
@@ -9,21 +9,21 @@ import subprocess
 
 
 def show_window():
-    """Show the ClipboardX window."""
+    """Show the ClipVault window."""
     # Try to activate via D-Bus
     try:
         subprocess.run([
             "gdbus", "call",
             "--session",
-            "--dest", "com.clipboardx.app",
-            "--object-path", "/com/clipboardx/app",
+            "--dest", "com.example.ClipVault",  # TODO: Update with final app ID
+            "--object-path", "/com/clipvault/app",
             "--method", "org.gtk.Actions.Activate",
             "show", "[]", "{}"
         ], check=True, capture_output=True)
         return 0
     except subprocess.CalledProcessError:
         # Daemon might not be running, start it
-        print("Starting ClipboardX daemon...")
+        print("Starting ClipVault daemon...")
         from .daemon import main
         main()
         return 0
@@ -31,10 +31,10 @@ def show_window():
 
 def stop_daemon():
     """Stop the running daemon."""
-    pid_file = Path.home() / ".local" / "share" / "clipboardx" / "daemon.pid"
+    pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
     
     if not pid_file.exists():
-        print("ClipboardX daemon is not running")
+        print("ClipVault daemon is not running")
         return 1
     
     try:
@@ -43,7 +43,7 @@ def stop_daemon():
         
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         subprocess.run(["kill", str(pid)], check=True)
-        print(f"Stopped ClipboardX daemon (PID {pid})")
+        print(f"Stopped ClipVault daemon (PID {pid})")
         return 0
         
     except Exception as e:
@@ -53,10 +53,10 @@ def stop_daemon():
 
 def status():
     """Check daemon status."""
-    pid_file = Path.home() / ".local" / "share" / "clipboardx" / "daemon.pid"
+    pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
     
     if not pid_file.exists():
-        print("ClipboardX daemon is not running")
+        print("ClipVault daemon is not running")
         return 1
     
     try:
@@ -65,11 +65,11 @@ def status():
         
         # Check if process is actually running
         subprocess.run(["ps", "-p", str(pid)], check=True, capture_output=True)
-        print(f"ClipboardX daemon is running (PID {pid})")
+        print(f"ClipVault daemon is running (PID {pid})")
         return 0
         
     except (subprocess.CalledProcessError, ValueError):
-        print("ClipboardX daemon PID file exists but process is not running")
+        print("ClipVault daemon PID file exists but process is not running")
         pid_file.unlink()
         return 1
 
@@ -89,7 +89,7 @@ def stats():
     storage = ClipboardStorage()
     stats = storage.get_stats()
     
-    print("ClipboardX Statistics:")
+    print("ClipVault Statistics:")
     print(f"  Total entries: {stats['total']}")
     print(f"  Pinned: {stats['pinned']}")
     print(f"  Text entries: {stats['text']}")
@@ -101,7 +101,7 @@ def stats():
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="ClipboardX - Clipboard history manager"
+        description="ClipVault - Clipboard history manager"
     )
     
     subparsers = parser.add_subparsers(dest="command", help="Command to run")

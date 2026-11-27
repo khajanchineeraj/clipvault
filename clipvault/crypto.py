@@ -160,7 +160,8 @@ def get_keyring_manager():
 class GnomeKeyringManager:
     """Manages encryption key storage in GNOME Keyring via libsecret."""
     
-    SCHEMA_NAME = "com.clipboardx.EncryptionKey"
+    # TODO: Update with final app ID prefix
+    SCHEMA_NAME = "com.example.ClipVault.EncryptionKey"
     SCHEMA = None
     
     def __init__(self):
@@ -197,11 +198,11 @@ class GnomeKeyringManager:
             result = self.Secret.password_store_sync(
                 self.SCHEMA,
                 {
-                    "application": "clipboardx",
+                    "application": "clipvault",
                     "key_id": "main_encryption_key"
                 },
                 self.Secret.COLLECTION_DEFAULT,
-                "ClipboardX Encryption Key",
+                "ClipVault Encryption Key",
                 key_b64,
                 None
             )
@@ -223,7 +224,7 @@ class GnomeKeyringManager:
             key_b64 = self.Secret.password_lookup_sync(
                 self.SCHEMA,
                 {
-                    "application": "clipboardx",
+                    "application": "clipvault",
                     "key_id": "main_encryption_key"
                 },
                 None
@@ -251,7 +252,7 @@ class GnomeKeyringManager:
             result = self.Secret.password_clear_sync(
                 self.SCHEMA,
                 {
-                    "application": "clipboardx",
+                    "application": "clipvault",
                     "key_id": "main_encryption_key"
                 },
                 None
@@ -275,7 +276,7 @@ class FallbackKeyringManager:
     def __init__(self):
         """Initialize fallback keyring manager."""
         from pathlib import Path
-        self.key_file = Path.home() / ".local" / "share" / "clipboardx" / ".keyfile"
+        self.key_file = Path.home() / ".local" / "share" / "clipvault" / ".keyfile"
         logger.warning("Using fallback file-based key storage (less secure than GNOME Keyring)")
     
     def store_key(self, key: bytes) -> bool:

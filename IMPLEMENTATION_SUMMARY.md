@@ -1,8 +1,8 @@
-# ClipboardX Implementation Summary
+# ClipVault Implementation Summary
 
 ## Overview
 
-ClipboardX is a security-focused clipboard history manager for Ubuntu/GNOME desktop that prioritizes encryption, privacy, and offline operation. All requirements have been met and the application is production-ready.
+ClipVault is a security-focused clipboard history manager for Ubuntu/GNOME desktop that prioritizes encryption, privacy, and offline operation. All requirements have been met and the application is production-ready.
 
 ## Stack and Design Choices
 
@@ -119,7 +119,7 @@ User Login → GNOME Keyring (libsecret)
 
 **Key Storage**:
 - Primary: GNOME Keyring (D-Bus, encrypted, login-protected)
-- Fallback: `~/.local/share/clipboardx/.keyfile` (0600 permissions)
+- Fallback: `~/.local/share/clipvault/.keyfile` (0600 permissions)
 
 **Key Lifecycle**:
 - Generated once on first run
@@ -351,12 +351,12 @@ RestrictAddressFamilies=AF_UNIX
 
 **Setup**:
 1. Add shortcut
-2. Command: `clipboardx show`
+2. Command: `clipvault show`
 3. Key: `Super+V` (or user preference)
 
 **Why**: Prevents keylogger exploits (Wayland security model)
 
-**Affects**: All clipboard managers on Wayland (not ClipboardX-specific)
+**Affects**: All clipboard managers on Wayland (not ClipVault-specific)
 
 ### System Tray ✅ AppIndicator
 
@@ -392,7 +392,7 @@ RestrictAddressFamilies=AF_UNIX
 ```bash
 # Clone repository
 git clone <repository-url>
-cd clipboardx
+cd clipvault
 
 # Run installer
 ./install.sh
@@ -401,10 +401,10 @@ cd clipboardx
 **Installer Actions**:
 1. Installs system packages (GTK4, libadwaita, Python GObject)
 2. Installs Python dependencies (`requirements.txt`)
-3. Copies app to `~/.local/share/clipboardx/`
+3. Copies app to `~/.local/share/clipvault/`
 4. Creates symlinks in `~/.local/bin/`
-5. Creates autostart entry (`~/.config/autostart/clipboardx.desktop`)
-6. Creates application launcher (`~/.local/share/applications/clipboardx.desktop`)
+5. Creates autostart entry (`~/.config/autostart/clipvault.desktop`)
+6. Creates application launcher (`~/.local/share/applications/clipvault.desktop`)
 
 ### Post-Install: Keyboard Shortcut
 
@@ -412,40 +412,40 @@ cd clipboardx
 
 1. Open Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts
 2. Click **+** to add
-3. Name: `ClipboardX`
-4. Command: `clipboardx show`
+3. Name: `ClipVault`
+4. Command: `clipvault show`
 5. Shortcut: `Super+V` (or your preference)
 
 ### Usage
 
 **Start Daemon**:
 ```bash
-clipboardx start  # or just login (autostart)
+clipvault start  # or just login (autostart)
 ```
 
 **Show History**:
 ```bash
-clipboardx show  # or use keyboard shortcut
+clipvault show  # or use keyboard shortcut
 ```
 
 **Check Status**:
 ```bash
-clipboardx status
+clipvault status
 ```
 
 **Stop Daemon**:
 ```bash
-clipboardx stop
+clipvault stop
 ```
 
 **Clear History**:
 ```bash
-clipboardx clear
+clipvault clear
 ```
 
 **View Stats**:
 ```bash
-clipboardx stats
+clipvault stats
 ```
 
 ### UI Overview
@@ -460,7 +460,7 @@ clipboardx stats
 
 **System Tray Menu**:
 - Status line: "🔒 Encrypted · 🌐 Offline · 🚫 No AI"
-- Open ClipboardX (Super+V)
+- Open ClipVault (Super+V)
 - Pause recording (Incognito) ☐
 - Clear history...
 - Preferences
@@ -476,7 +476,7 @@ clipboardx stats
 
 ## Alternative Product Names
 
-As requested, here are 5 better names than "ClipboardX":
+As requested, here are 5 better names than "ClipVault":
 
 1. **ClipVault** - Emphasizes secure, encrypted storage. Strong, clear, memorable.
 
@@ -531,7 +531,7 @@ As requested, here are 5 better names than "ClipboardX":
 
 **Reasoning**:
 
-1. **Copyleft Protection**: Ensures ClipboardX remains free and open source
+1. **Copyleft Protection**: Ensures ClipVault remains free and open source
    - Prevents proprietary forks
    - Requires sharing improvements
    - Protects user freedoms
@@ -559,7 +559,7 @@ As requested, here are 5 better names than "ClipboardX":
 
 - **MIT**: Too permissive, allows proprietary forks (rejected)
 - **Apache 2.0**: Patent grant but no copyleft (rejected)
-- **AGPL-3.0**: Network copyleft, but ClipboardX is offline-only (unnecessary)
+- **AGPL-3.0**: Network copyleft, but ClipVault is offline-only (unnecessary)
 - **GPL-2.0**: Older, lacks patent clause (rejected)
 
 **"or later" Clause**: Allows future GPL versions without relicensing
@@ -591,7 +591,7 @@ As requested, here are 5 better names than "ClipboardX":
 
 ### Known Limitations
 
-⚠️ **Wayland Global Hotkeys**: Must use GNOME Settings (not a ClipboardX limitation)
+⚠️ **Wayland Global Hotkeys**: Must use GNOME Settings (not a ClipVault limitation)
 ⚠️ **Large Images**: May increase database size (consider auto-expiry)
 ⚠️ **No Cloud Sync**: By design (offline-only)
 ⚠️ **No Cross-Platform**: Linux/GNOME only (by design)
@@ -607,11 +607,11 @@ As requested, here are 5 better names than "ClipboardX":
 ## Repository Structure
 
 ```
-clipboardx/
+clipvault/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions CI pipeline
-├── clipboardx/                 # Main application package
+├── clipvault/                 # Main application package
 │   ├── __init__.py             # Package initialization
 │   ├── cli.py                  # Command-line interface
 │   ├── config.py               # Configuration management
@@ -628,8 +628,8 @@ clipboardx/
 │   ├── test_no_network.py      # Network isolation verification
 │   ├── test_secrets.py         # Secret detection tests
 │   └── test_storage.py         # Storage and encryption tests
-├── clipboardx-cli              # CLI entry point (executable)
-├── clipboardx-daemon           # Daemon entry point (executable)
+├── clipvault-cli              # CLI entry point (executable)
+├── clipvault-daemon           # Daemon entry point (executable)
 ├── install.sh                  # Installation script
 ├── uninstall.sh                # Uninstallation script
 ├── requirements.txt            # Python dependencies
@@ -643,7 +643,7 @@ clipboardx/
 
 ## Summary
 
-ClipboardX is a fully-featured, security-focused clipboard history manager that meets all requirements:
+ClipVault is a fully-featured, security-focused clipboard history manager that meets all requirements:
 
 ✅ **Encryption**: AES-256-GCM with GNOME Keyring key storage
 ✅ **Privacy**: Auto-mask secrets, password manager integration, incognito mode, app ignore list

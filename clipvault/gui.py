@@ -1,4 +1,4 @@
-"""GTK4/Libadwaita GUI for ClipboardX."""
+"""GTK4/Libadwaita GUI for ClipVault."""
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -205,7 +205,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.secret_detector = secret_detector
         self.enable_masking = True  # TODO: Load from config
         
-        self.set_title("ClipboardX")
+        self.set_title("ClipVault")
         self.set_default_size(600, 500)
         
         # Create header bar
@@ -339,12 +339,13 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self.refresh_history()
 
 
-class ClipboardXApp(Adw.Application):
+class ClipVaultApp(Adw.Application):
     """Main application."""
     
     def __init__(self, storage: ClipboardStorage, monitor: ClipboardMonitor,
                  secret_detector: SecretDetector):
-        super().__init__(application_id="com.clipboardx.app",
+        # TODO: Replace with final app ID (e.g., io.github.username.ClipVault)
+        super().__init__(application_id="com.example.ClipVault",
                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.storage = storage
         self.monitor = monitor
@@ -384,12 +385,12 @@ class ClipboardXApp(Adw.Application):
     def _on_about(self, action, param):
         """Handle about action."""
         about = Adw.AboutWindow(
-            application_name="ClipboardX",
+            application_name="ClipVault",
             application_icon="edit-paste-symbolic",
-            developer_name="ClipboardX Team",
+            developer_name="ClipVault Team",
             version="0.1.0",
-            developers=["ClipboardX Team"],
-            copyright="© 2024 ClipboardX",
+            developers=["ClipVault Team"],
+            copyright="© 2024 ClipVault",
             license_type=Gtk.License.MIT_X11
         )
         about.set_transient_for(self.window)

@@ -1,11 +1,11 @@
 #!/bin/bash
 set -e
 
-echo "Installing ClipboardX..."
+echo "Installing ClipVault..."
 
 # Check if running on Linux
 if [[ "$OSTYPE" != "linux-gnu"* ]]; then
-    echo "Error: ClipboardX is only supported on Linux"
+    echo "Error: ClipVault is only supported on Linux"
     exit 1
 fi
 
@@ -31,21 +31,21 @@ echo "Installing Python dependencies..."
 pip3 install --user -r requirements.txt
 
 # Install application
-echo "Installing ClipboardX..."
-INSTALL_DIR="$HOME/.local/share/clipboardx"
+echo "Installing ClipVault..."
+INSTALL_DIR="$HOME/.local/share/clipvault"
 BIN_DIR="$HOME/.local/bin"
 
 mkdir -p "$INSTALL_DIR"
 mkdir -p "$BIN_DIR"
 
 # Copy application files
-cp -r clipboardx "$INSTALL_DIR/"
-cp clipboardx-daemon "$INSTALL_DIR/"
-cp clipboardx-cli "$INSTALL_DIR/"
+cp -r clipvault "$INSTALL_DIR/"
+cp clipvault-daemon "$INSTALL_DIR/"
+cp clipvault-cli "$INSTALL_DIR/"
 
 # Create symlinks
-ln -sf "$INSTALL_DIR/clipboardx-daemon" "$BIN_DIR/clipboardx-daemon"
-ln -sf "$INSTALL_DIR/clipboardx-cli" "$BIN_DIR/clipboardx"
+ln -sf "$INSTALL_DIR/clipvault-daemon" "$BIN_DIR/clipvault-daemon"
+ln -sf "$INSTALL_DIR/clipvault-cli" "$BIN_DIR/clipvault"
 
 # Ensure bin directory is in PATH
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
@@ -60,12 +60,12 @@ echo "Creating autostart entry..."
 AUTOSTART_DIR="$HOME/.config/autostart"
 mkdir -p "$AUTOSTART_DIR"
 
-cat > "$AUTOSTART_DIR/clipboardx.desktop" << EOF
+cat > "$AUTOSTART_DIR/clipvault.desktop" << EOF
 [Desktop Entry]
 Type=Application
-Name=ClipboardX
+Name=ClipVault
 Comment=Clipboard history manager
-Exec=$BIN_DIR/clipboardx-daemon
+Exec=$BIN_DIR/clipvault-daemon
 Terminal=false
 Hidden=false
 X-GNOME-Autostart-enabled=true
@@ -76,12 +76,12 @@ EOF
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"
 
-cat > "$APPS_DIR/clipboardx.desktop" << EOF
+cat > "$APPS_DIR/clipvault.desktop" << EOF
 [Desktop Entry]
 Type=Application
-Name=ClipboardX
+Name=ClipVault
 Comment=Clipboard history manager
-Exec=$BIN_DIR/clipboardx show
+Exec=$BIN_DIR/clipvault show
 Icon=edit-paste-symbolic
 Terminal=false
 Categories=Utility;
@@ -89,23 +89,23 @@ Keywords=clipboard;history;paste;
 EOF
 
 echo ""
-echo "ClipboardX installed successfully!"
+echo "ClipVault installed successfully!"
 echo ""
 echo "Setup Instructions:"
 echo "===================="
 echo ""
 echo "1. Start the daemon now (or it will start automatically on next login):"
-echo "   clipboardx start"
+echo "   clipvault start"
 echo ""
 echo "2. Set up a keyboard shortcut to show the clipboard history:"
 echo "   - Open Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts"
 echo "   - Click '+' to add a new shortcut"
-echo "   - Name: ClipboardX"
-echo "   - Command: $BIN_DIR/clipboardx show"
+echo "   - Name: ClipVault"
+echo "   - Command: $BIN_DIR/clipvault show"
 echo "   - Set shortcut: Super+V (or your preferred combination)"
 echo ""
 echo "3. Verify installation:"
-echo "   clipboardx status"
+echo "   clipvault status"
 echo ""
 echo "Note: On Wayland, global hotkeys require GNOME keyboard shortcuts."
 echo "      See README.md for more details."

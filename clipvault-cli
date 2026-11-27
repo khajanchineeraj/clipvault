@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""ClipboardX CLI entry point."""
+"""ClipVault CLI entry point."""
 
-from clipboardx.cli import main
+from clipvault.cli import main
 import sys
 
 if __name__ == "__main__":

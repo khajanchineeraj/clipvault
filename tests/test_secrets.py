@@ -1,7 +1,7 @@
 """Tests for secret detection."""
 
 import unittest
-from clipboardx.secrets import SecretDetector
+from clipvault.secrets import SecretDetector
 
 
 class TestSecretDetector(unittest.TestCase):

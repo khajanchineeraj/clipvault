@@ -1,4 +1,4 @@
-"""System tray indicator for ClipboardX."""
+"""System tray indicator for ClipVault."""
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -38,12 +38,12 @@ class TrayIndicator:
             from gi.repository import AppIndicator3
             
             self.indicator = AppIndicator3.Indicator.new(
-                "clipboardx",
+                "clipvault",
                 "edit-paste-symbolic",
                 AppIndicator3.IndicatorCategory.APPLICATION_STATUS
             )
             self.indicator.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
-            self.indicator.set_title("ClipboardX")
+            self.indicator.set_title("ClipVault")
             
             # Build menu
             self.menu = self._build_menu()
@@ -67,7 +67,7 @@ class TrayIndicator:
         menu.append(Gtk.SeparatorMenuItem())
         
         # Open window
-        open_item = Gtk.MenuItem(label="Open ClipboardX")
+        open_item = Gtk.MenuItem(label="Open ClipVault")
         open_item.connect("activate", self._on_open_clicked)
         menu.append(open_item)
         

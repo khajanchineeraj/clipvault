@@ -1,4 +1,4 @@
-"""Configuration management for ClipboardX."""
+"""Configuration management for ClipVault."""
 
 import json
 from pathlib import Path
@@ -26,10 +26,10 @@ class Config:
         """Initialize configuration.
         
         Args:
-            config_path: Path to config file. Defaults to ~/.config/clipboardx/config.json
+            config_path: Path to config file. Defaults to ~/.config/clipvault/config.json
         """
         if config_path is None:
-            config_dir = Path.home() / ".config" / "clipboardx"
+            config_dir = Path.home() / ".config" / "clipvault"
             config_dir.mkdir(parents=True, exist_ok=True)
             config_path = config_dir / "config.json"
         

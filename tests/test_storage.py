@@ -3,8 +3,8 @@
 import unittest
 import tempfile
 from pathlib import Path
-from clipboardx.storage import ClipboardStorage
-from clipboardx.crypto import CryptoManager
+from clipvault.storage import ClipboardStorage
+from clipvault.crypto import CryptoManager
 
 
 class TestClipboardStorage(unittest.TestCase):

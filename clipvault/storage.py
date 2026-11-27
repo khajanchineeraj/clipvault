@@ -21,13 +21,13 @@ class ClipboardStorage:
         """Initialize storage with database path and history limit.
         
         Args:
-            db_path: Path to SQLite database. Defaults to ~/.local/share/clipboardx/history.db
+            db_path: Path to SQLite database. Defaults to ~/.local/share/clipvault/history.db
             max_history: Maximum number of entries to keep
             crypto_manager: CryptoManager instance for encryption (required)
             auto_expire_days: Automatically delete entries older than this many days (None = no expiry)
         """
         if db_path is None:
-            data_dir = Path.home() / ".local" / "share" / "clipboardx"
+            data_dir = Path.home() / ".local" / "share" / "clipvault"
             data_dir.mkdir(parents=True, exist_ok=True)
             db_path = data_dir / "history.db"
         

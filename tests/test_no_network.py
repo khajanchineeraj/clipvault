@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 class TestNoNetwork(unittest.TestCase):
-    """Verify that ClipboardX has no network capabilities."""
+    """Verify that ClipVault has no network capabilities."""
     
     FORBIDDEN_IMPORTS = {
         'socket',
@@ -34,13 +34,13 @@ class TestNoNetwork(unittest.TestCase):
     def setUp(self):
         """Set up test."""
         self.project_root = Path(__file__).parent.parent
-        self.clipboardx_dir = self.project_root / "clipboardx"
+        self.clipvault_dir = self.project_root / "clipvault"
     
     def test_no_network_imports(self):
         """Test that no network-related modules are imported."""
         violations = []
         
-        for py_file in self.clipboardx_dir.rglob("*.py"):
+        for py_file in self.clipvault_dir.rglob("*.py"):
             if py_file.name == "__pycache__":
                 continue
             
@@ -75,7 +75,7 @@ class TestNoNetwork(unittest.TestCase):
         """Test that socket module is not used except for AF_UNIX."""
         violations = []
         
-        for py_file in self.clipboardx_dir.rglob("*.py"):
+        for py_file in self.clipvault_dir.rglob("*.py"):
             if py_file.name == "__pycache__":
                 continue
             
@@ -117,7 +117,7 @@ class TestNoNetwork(unittest.TestCase):
         violations = []
         
         # Check all Python files
-        for py_file in self.clipboardx_dir.rglob("*.py"):
+        for py_file in self.clipvault_dir.rglob("*.py"):
             if py_file.name == "__pycache__":
                 continue
             
@@ -203,7 +203,7 @@ class TestNoNetwork(unittest.TestCase):
         """Verify that cryptography library usage is offline-only."""
         violations = []
         
-        for py_file in self.clipboardx_dir.rglob("*.py"):
+        for py_file in self.clipvault_dir.rglob("*.py"):
             if py_file.name == "__pycache__":
                 continue
             

@@ -38,11 +38,11 @@ jobs:
     
     - name: Lint with pylint
       run: |
-        pylint clipboardx/ --disable=C0111,R0903,W0511 || true
+        pylint clipvault/ --disable=C0111,R0903,W0511 || true
     
     - name: Run tests
       run: |
-        python -m pytest tests/ -v --cov=clipboardx --cov-report=term --cov-report=xml
+        python -m pytest tests/ -v --cov=clipvault --cov-report=term --cov-report=xml
     
     - name: Verify no network access
       run: |
@@ -70,7 +70,7 @@ jobs:
     
     - name: Security scan with bandit
       run: |
-        bandit -r clipboardx/ -ll || true
+        bandit -r clipvault/ -ll || true
     
     - name: Check dependencies for vulnerabilities
       run: |

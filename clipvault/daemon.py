@@ -10,14 +10,14 @@ import sys
 from pathlib import Path
 from .storage import ClipboardStorage
 from .monitor import ClipboardMonitor
-from .gui import ClipboardXApp
+from .gui import ClipVaultApp
 from .crypto import CryptoManager, get_keyring_manager
 from .secrets import SecretDetector
 
 logger = logging.getLogger(__name__)
 
 
-class ClipboardXDaemon:
+class ClipVaultDaemon:
     """Background daemon that monitors clipboard and manages GUI."""
     
     def __init__(self):
@@ -51,17 +51,17 @@ class ClipboardXDaemon:
         )
         
         # Initialize GUI
-        self.app = ClipboardXApp(self.storage, self.monitor, self.secret_detector)
+        self.app = ClipVaultApp(self.storage, self.monitor, self.secret_detector)
         
         # Set up signal handlers
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
         
         # Create PID file
-        self.pid_file = Path.home() / ".local" / "share" / "clipboardx" / "daemon.pid"
+        self.pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
         self.pid_file.parent.mkdir(parents=True, exist_ok=True)
         
-        logger.info("ClipboardX daemon initialized")
+        logger.info("ClipVault daemon initialized")
     
     def _on_text_captured(self, text: str):
         """Handle captured text."""
@@ -103,7 +103,7 @@ class ClipboardXDaemon:
             # Start clipboard monitoring
             self.monitor.start()
             
-            logger.info("ClipboardX daemon started")
+            logger.info("ClipVault daemon started")
             
             # Run GTK application (this will keep the daemon alive)
             # The app stays hidden until activated
@@ -134,7 +134,7 @@ class ClipboardXDaemon:
 def main():
     """Main entry point for daemon."""
     # Set up logging
-    log_dir = Path.home() / ".local" / "share" / "clipboardx"
+    log_dir = Path.home() / ".local" / "share" / "clipvault"
     log_dir.mkdir(parents=True, exist_ok=True)
     
     logging.basicConfig(
@@ -146,7 +146,7 @@ def main():
         ]
     )
     
-    daemon = ClipboardXDaemon()
+    daemon = ClipVaultDaemon()
     daemon.start()
 
 

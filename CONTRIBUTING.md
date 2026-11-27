@@ -1,6 +1,6 @@
-## Contributing to ClipboardX
+## Contributing to ClipVault
 
-Thank you for your interest in contributing to ClipboardX! This document provides guidelines for contributing to the project.
+Thank you for your interest in contributing to ClipVault! This document provides guidelines for contributing to the project.
 
 ### Code of Conduct
 
@@ -26,11 +26,11 @@ Before contributing, understand these foundational principles:
 1. Check existing issues first
 2. Use the bug report template
 3. Include:
-   - ClipboardX version
+   - ClipVault version
    - Ubuntu version and desktop environment
    - Steps to reproduce
    - Expected vs actual behavior
-   - Relevant logs (`~/.local/share/clipboardx/daemon.log`)
+   - Relevant logs (`~/.local/share/clipvault/daemon.log`)
 4. **Do NOT include sensitive data in bug reports**
 
 #### Suggesting Features
@@ -56,7 +56,7 @@ Before contributing, understand these foundational principles:
 ```bash
 # Clone the repository
 git clone <repository-url>
-cd clipboardx
+cd clipvault
 
 # Install system dependencies (Ubuntu/Debian)
 sudo apt install python3 python3-pip python3-gi python3-gi-cairo \
@@ -69,7 +69,7 @@ pip3 install --user -r requirements.txt
 python3 -m pytest tests/ -v
 
 # Run the app in development
-python3 -m clipboardx.daemon
+python3 -m clipvault.daemon
 ```
 
 ##### Code Style
@@ -160,7 +160,7 @@ python3 -m pytest tests/test_storage.py -v
 python3 -m pytest tests/test_storage.py::TestClipboardStorage::test_add_text -v
 
 # With coverage
-python3 -m pytest tests/ --cov=clipboardx --cov-report=html
+python3 -m pytest tests/ --cov=clipvault --cov-report=html
 ```
 
 #### Test Guidelines
@@ -287,7 +287,7 @@ Before proposing a new dependency:
 
 ### License
 
-By contributing to ClipboardX, you agree that your contributions will be licensed under the GPL-3.0-or-later license.
+By contributing to ClipVault, you agree that your contributions will be licensed under the GPL-3.0-or-later license.
 
 You certify that:
 - You have the right to submit the contribution
@@ -305,4 +305,4 @@ Contributors will be recognized in:
 
 Open a GitHub Discussion or issue for any questions about contributing.
 
-Thank you for helping make ClipboardX better! 🎉
+Thank you for helping make ClipVault better! 🎉

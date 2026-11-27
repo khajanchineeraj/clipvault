@@ -1,6 +1,8 @@
-# ClipboardX
+# ClipVault
 
 A modern, security-focused clipboard history manager for Ubuntu/GNOME desktop.
+
+> **Note**: The application ID is currently set to `com.example.ClipVault` as a placeholder. When publishing to distribution channels, this should be updated to follow reverse-DNS naming (e.g., `io.github.username.ClipVault`).
 
 ## Core Principles
 
@@ -65,7 +67,7 @@ The application features a modern, clean interface that fits seamlessly into the
 This will:
 1. Install required system dependencies (GTK4, libadwaita, PyGObject)
 2. Install Python dependencies
-3. Copy application files to `~/.local/share/clipboardx`
+3. Copy application files to `~/.local/share/clipvault`
 4. Create symlinks in `~/.local/bin`
 5. Set up autostart desktop entry
 6. Create application launcher
@@ -93,8 +95,8 @@ After installation, set up a keyboard shortcut:
 1. Open **Settings** → **Keyboard** → **View and Customize Shortcuts** → **Custom Shortcuts**
 2. Click **+** to add a new shortcut
 3. Enter:
-   - **Name**: ClipboardX
-   - **Command**: `~/.local/bin/clipboardx show`
+   - **Name**: ClipVault
+   - **Command**: `~/.local/bin/clipvault show`
    - **Shortcut**: Press your desired key combination (e.g., `Super+V`)
 
 The application will generate an encryption key on first run and store it securely in GNOME Keyring.
@@ -106,7 +108,7 @@ The application will generate an encryption key on first run and store it secure
 The daemon starts automatically on login. To start it manually:
 
 ```bash
-clipboardx start
+clipvault start
 ```
 
 ### Showing Clipboard History
@@ -114,7 +116,7 @@ clipboardx start
 Use your configured keyboard shortcut (e.g., `Super+V`), click the tray icon, or run:
 
 ```bash
-clipboardx show
+clipvault show
 ```
 
 This opens the clipboard history window where you can:
@@ -132,7 +134,7 @@ This opens the clipboard history window where you can:
 
 The tray icon (AppIndicator) provides quick access to:
 - Status: "🔒 Encrypted · 🌐 Offline · 🚫 No AI"
-- Open ClipboardX window
+- Open ClipVault window
 - Pause recording (Incognito mode)
 - Clear history
 - Preferences
@@ -142,12 +144,12 @@ The tray icon (AppIndicator) provides quick access to:
 ### Command Line Interface
 
 ```bash
-clipboardx show          # Show clipboard history window
-clipboardx start         # Start the daemon
-clipboardx stop          # Stop the daemon
-clipboardx status        # Check if daemon is running
-clipboardx stats         # Show statistics (total entries, pinned, etc.)
-clipboardx clear         # Clear history (keeps pinned items)
+clipvault show          # Show clipboard history window
+clipvault start         # Start the daemon
+clipvault stop          # Stop the daemon
+clipvault status        # Check if daemon is running
+clipvault stats         # Show statistics (total entries, pinned, etc.)
+clipvault clear         # Clear history (keeps pinned items)
 ```
 
 ### Preferences
@@ -175,10 +177,10 @@ Access preferences via the tray menu or main window menu. Available settings:
 
 ### File Locations
 
-- Database: `~/.local/share/clipboardx/history.db` (encrypted)
-- Config: `~/.config/clipboardx/config.json`
-- Logs: `~/.local/share/clipboardx/daemon.log`
-- PID file: `~/.local/share/clipboardx/daemon.pid`
+- Database: `~/.local/share/clipvault/history.db` (encrypted)
+- Config: `~/.config/clipvault/config.json`
+- Logs: `~/.local/share/clipvault/daemon.log`
+- PID file: `~/.local/share/clipvault/daemon.pid`
 - Encryption key: GNOME Keyring (libsecret)
 
 ## Security & Privacy
@@ -193,7 +195,7 @@ Access preferences via the tray menu or main window menu. Available settings:
 
 ### Secret Detection
 
-ClipboardX automatically detects and masks:
+ClipVault automatically detects and masks:
 - API keys (GitHub, OpenAI, AWS, Stripe, Slack, Discord, etc.)
 - Private keys and certificates
 - JWT tokens
@@ -207,7 +209,7 @@ ClipboardX automatically detects and masks:
 
 ### Network Isolation
 
-ClipboardX is **completely offline**:
+ClipVault is **completely offline**:
 - No network code in the application
 - No telemetry or analytics
 - No update checks
@@ -226,7 +228,7 @@ ClipboardX is **completely offline**:
 
 ## Wayland Compatibility
 
-ClipboardX fully supports Wayland with these considerations:
+ClipVault fully supports Wayland with these considerations:
 
 ### Clipboard Monitoring ✅
 
@@ -244,7 +246,7 @@ AppIndicator tray icon works on GNOME with the AppIndicator extension (pre-insta
 
 ## Uninstallation
 
-To uninstall ClipboardX:
+To uninstall ClipVault:
 
 ```bash
 ./uninstall.sh
@@ -254,7 +256,7 @@ This removes the application but preserves your clipboard history database. To c
 
 ```bash
 ./uninstall.sh
-rm -rf ~/.local/share/clipboardx
+rm -rf ~/.local/share/clipvault
 ```
 
 ## Architecture
@@ -268,11 +270,11 @@ rm -rf ~/.local/share/clipboardx
 
 ### Components
 
-- **`clipboardx/storage.py`**: SQLite-based persistent storage with deduplication and search
-- **`clipboardx/monitor.py`**: GTK4-based clipboard monitoring for text and images
-- **`clipboardx/gui.py`**: libadwaita UI for history browsing and management
-- **`clipboardx/daemon.py`**: Background service that runs continuously
-- **`clipboardx/cli.py`**: Command-line interface for controlling the daemon
+- **`clipvault/storage.py`**: SQLite-based persistent storage with deduplication and search
+- **`clipvault/monitor.py`**: GTK4-based clipboard monitoring for text and images
+- **`clipvault/gui.py`**: libadwaita UI for history browsing and management
+- **`clipvault/daemon.py`**: Background service that runs continuously
+- **`clipvault/cli.py`**: Command-line interface for controlling the daemon
 
 ### Design Choices
 
@@ -295,26 +297,26 @@ rm -rf ~/.local/share/clipboardx
 
 Check the log file:
 ```bash
-tail -f ~/.local/share/clipboardx/daemon.log
+tail -f ~/.local/share/clipvault/daemon.log
 ```
 
 ### Not capturing clipboard
 
 Ensure the daemon is running:
 ```bash
-clipboardx status
+clipvault status
 ```
 
 Restart if needed:
 ```bash
-clipboardx stop
-clipboardx start
+clipvault stop
+clipvault start
 ```
 
 ### Keyboard shortcut not working
 
 1. Verify the shortcut is set correctly in GNOME Settings
-2. Ensure the command path is correct: `~/.local/bin/clipboardx show`
+2. Ensure the command path is correct: `~/.local/bin/clipvault show`
 3. Test the command manually in terminal first
 4. Check for conflicts with other shortcuts
 
@@ -322,8 +324,8 @@ clipboardx start
 
 If the database becomes large:
 ```bash
-clipboardx stats        # Check entry count
-clipboardx clear        # Clear old entries
+clipvault stats        # Check entry count
+clipvault clear        # Clear old entries
 ```
 
 Consider reducing `max_history` in the storage configuration.
@@ -345,7 +347,7 @@ python3 -m unittest discover tests/
 ### Project Structure
 
 ```
-clipboardx/
+clipvault/
 ├── __init__.py          # Package initialization
 ├── storage.py           # SQLite storage backend
 ├── monitor.py           # Clipboard monitoring
@@ -356,22 +358,16 @@ clipboardx/
 tests/
 └── test_storage.py     # Storage unit tests
 
-clipboardx-daemon       # Daemon entry point
-clipboardx-cli          # CLI entry point
+clipvault-daemon       # Daemon entry point
+clipvault-cli          # CLI entry point
 install.sh             # Installation script
 uninstall.sh           # Uninstallation script
 requirements.txt       # Python dependencies
 ```
 
-## Alternative Product Names
+## Project Name
 
-Here are 5 better product names than "ClipboardX":
-
-1. **ClipVault** - Emphasizes secure, encrypted storage of clipboard history
-2. **PasteStack** - Suggests a stack of paste-able items with layered security
-3. **SafeClip** - Direct emphasis on security and privacy
-4. **ClipForge** - Suggests a secure, crafted clipboard tool for GNOME
-5. **Sentinel Paste** - Implies guarding and protecting clipboard data
+**ClipVault** was chosen for its clear emphasis on secure, encrypted storage of clipboard history. The name communicates both the clipboard functionality and the security-focused nature of the application.
 
 ## Contributing
 

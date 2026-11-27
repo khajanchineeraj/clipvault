@@ -1,4 +1,4 @@
-"""Preferences window for ClipboardX."""
+"""Preferences window for ClipVault."""
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -25,7 +25,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         self.config = config
         self.storage_stats = storage_stats
         
-        self.set_title("ClipboardX Preferences")
+        self.set_title("ClipVault Preferences")
         self.set_default_size(700, 600)
         self.set_transient_for(parent)
         self.set_modal(True)
@@ -235,7 +235,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         shortcut_row.set_title("Show clipboard history")
         shortcut_row.set_subtitle(f"Suggested: {self.config.keyboard_shortcut}")
         
-        command_label = Gtk.Label(label="clipboardx show")
+        command_label = Gtk.Label(label="clipvault show")
         command_label.add_css_class("monospace")
         command_label.set_selectable(True)
         shortcut_row.add_suffix(command_label)
@@ -261,7 +261,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         
         # App info
         app_row = Adw.ActionRow()
-        app_row.set_title("ClipboardX")
+        app_row.set_title("ClipVault")
         app_row.set_subtitle("Version 0.1.0")
         about_group.add(app_row)
         

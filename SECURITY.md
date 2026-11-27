@@ -2,7 +2,7 @@
 
 ### Core Security Principles
 
-ClipboardX is built with security and privacy as foundational principles:
+ClipVault is built with security and privacy as foundational principles:
 
 1. **🔒 Encrypted at Rest**: All clipboard history is encrypted using AES-256-GCM
 2. **🌐 Completely Offline**: Zero network access - no telemetry, no updates, no remote resources
@@ -11,7 +11,7 @@ ClipboardX is built with security and privacy as foundational principles:
 
 ### Threat Model
 
-ClipboardX protects against:
+ClipVault protects against:
 
 - **Disk access attacks**: Encrypted storage prevents plaintext clipboard history exposure
 - **Memory dump attacks**: Keys stored in GNOME Keyring (libsecret), secure clearing on exit
@@ -19,7 +19,7 @@ ClipboardX protects against:
 - **Network exfiltration**: Enforced offline operation (no network code paths)
 - **Data retention**: Optional auto-expiry, secure deletion, pinned item protection
 
-ClipboardX does NOT protect against:
+ClipVault does NOT protect against:
 
 - **Active keyloggers**: Cannot prevent real-time clipboard monitoring by root/privileged processes
 - **Compromised desktop session**: If your user session is compromised, clipboard content is accessible
@@ -153,7 +153,7 @@ ClipboardX does NOT protect against:
 
 ### Wayland Compatibility
 
-ClipboardX fully supports Wayland with these security considerations:
+ClipVault fully supports Wayland with these security considerations:
 
 - **Clipboard Access**: Uses GTK4 clipboard API (Wayland-safe)
 - **Global Hotkeys**: Cannot be registered directly (Wayland security feature)
@@ -164,7 +164,7 @@ ClipboardX fully supports Wayland with these security considerations:
 
 ### File Permissions
 
-All ClipboardX files use restrictive permissions:
+All ClipVault files use restrictive permissions:
 
 - Database: `0600` (read/write owner only)
 - Keyring fallback file: `0600`
@@ -212,7 +212,7 @@ Instead:
 
 ### Dependencies
 
-ClipboardX minimizes dependencies to reduce attack surface:
+ClipVault minimizes dependencies to reduce attack surface:
 
 - **PyGObject**: GTK/GNOME bindings (system-provided, well-audited)
 - **cryptography**: Industry-standard Python crypto library (maintained by PyCA)
@@ -232,6 +232,6 @@ No other runtime dependencies. No transitive dependencies on network libraries.
 
 ### License
 
-ClipboardX is licensed under GPL-3.0-or-later. See LICENSE file for full terms.
+ClipVault is licensed under GPL-3.0-or-later. See LICENSE file for full terms.
 
 The GPL ensures the software remains free and open source, allowing security audits and community contributions while preventing proprietary forks.
