@@ -1,6 +1,8 @@
 PyGObject>=3.42.0
 cryptography>=41.0.0
 SecretStorage>=3.3.0
+argon2-cffi>=21.3.0
 
-# Optional for system tray (AppIndicator)
-# Installed via system packages: gir1.2-appindicator3-0.1
+# Optional dependencies
+# python-pam - for system password authentication (install via: pip install python-pam)
+# gir1.2-appindicator3-0.1 - for system tray (installed via system packages)
