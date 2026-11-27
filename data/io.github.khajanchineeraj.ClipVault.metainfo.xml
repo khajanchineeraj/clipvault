@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.khajanchineeraj.ClipVault</id>
+  <name>ClipVault</name>
+  <summary>Secure offline clipboard history for Ubuntu/GNOME</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer_name>ClipVault Contributors</developer_name>
+  <url type="homepage">https://github.com/khajanchineeraj/clipvault</url>
+  <url type="bugtracker">https://github.com/khajanchineeraj/clipvault/issues</url>
+  <description>
+    <p>
+      ClipVault keeps recent clipboard items (text and images) encrypted on disk,
+      masks secrets in the UI with deterministic detection (no AI), and never
+      phones home. The systemd user service sets IPAddressDeny=any.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.khajanchineeraj.ClipVault.desktop</launchable>
+  <provides>
+    <binary>clipvault</binary>
+    <binary>clipvault-daemon</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-11-27"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+</component>

@@ -55,7 +55,7 @@ Before contributing, understand these foundational principles:
 
 ```bash
 # Clone the repository
-git clone <repository-url>
+git clone https://github.com/khajanchineeraj/clipvault.git
 cd clipvault
 
 # Install system dependencies (Ubuntu/Debian) — prefer apt over pip for runtime deps

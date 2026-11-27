@@ -324,9 +324,15 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page.set_icon_name("help-about-symbolic")
         about_group = Adw.PreferencesGroup()
         app_row = Adw.ActionRow()
+        from . import PROJECT_URL, __version__
+
         app_row.set_title("ClipVault")
-        app_row.set_subtitle("Version 0.1.0")
+        app_row.set_subtitle(f"Version {__version__}")
         about_group.add(app_row)
+        url_row = Adw.ActionRow()
+        url_row.set_title("Project")
+        url_row.set_subtitle(PROJECT_URL)
+        about_group.add(url_row)
         principles = Adw.ActionRow()
         principles.set_title("Core Principles")
         principles.set_subtitle("Encrypted · Offline · No AI · Open Source")

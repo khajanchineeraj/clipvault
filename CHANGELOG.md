@@ -4,7 +4,9 @@ All notable changes to ClipVault are documented in this file.
 
 ## [0.1.0] — 2026-11-27
 
-Initial public release.
+Initial public release ([GitHub](https://github.com/khajanchineeraj/clipvault)).
+
+App ID: `io.github.khajanchineeraj.ClipVault` (D-Bus, desktop file, libsecret schema).
 
 ### Features
 

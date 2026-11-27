@@ -162,17 +162,18 @@ def get_keyring_manager():
 class GnomeKeyringManager:
     """Manages encryption key storage in GNOME Keyring via libsecret."""
 
-    # TODO: Update with final app ID prefix
-    SCHEMA_NAME = "com.example.ClipVault.EncryptionKey"
     SCHEMA = None
 
     def __init__(self):
         """Initialize GNOME Keyring manager."""
         import gi
 
+        from . import KEYRING_SCHEMA
+
         gi.require_version("Secret", "1")
         from gi.repository import Secret
 
+        self.SCHEMA_NAME = KEYRING_SCHEMA
         # Define schema for storing the key
         self.SCHEMA = Secret.Schema.new(
             self.SCHEMA_NAME,

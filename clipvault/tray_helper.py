@@ -15,8 +15,7 @@ import argparse
 import subprocess
 import sys
 
-APP_ID = "com.example.ClipVault"  # TODO: final app id
-APP_PATH = "/com/example/ClipVault"
+from . import APP_ID, APP_PATH
 
 
 def activate(action: str) -> None:

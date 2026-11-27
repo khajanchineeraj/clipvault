@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "ClipVault Contributors" }]
+urls = { Homepage = "https://github.com/khajanchineeraj/clipvault", Issues = "https://github.com/khajanchineeraj/clipvault/issues", Releases = "https://github.com/khajanchineeraj/clipvault/releases" }
 dependencies = [
   "PyGObject>=3.42.0",
   "cryptography>=41.0.0",

@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-gi python3-gi-cairo \
+            python3-cryptography python3-secretstorage python3-argon2 \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+            gir1.2-secret-1 \
+            libgirepository1.0-dev \
+            adwaita-icon-theme librsvg2-common \
+            dpkg-dev
+
+      - name: Install Python tooling
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install ruff bandit
+          python3 -m pip install -r requirements.txt
+
+      - name: Tests and lint
+        run: |
+          ruff check clipvault tests scripts
+          bandit -r clipvault -ll
+          python3 -m unittest discover tests -v
+
+      - name: Build .deb
+        run: ./scripts/build_deb.sh
+
+      - name: Extract CHANGELOG section for this tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          export VERSION
+          python3 scripts/changelog_excerpt.py "$VERSION" > /tmp/release-notes.md
+          echo "DEB=$(ls dist/clipvault_*_all.deb | head -1)" >> "$GITHUB_ENV"
+          cat /tmp/release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.DEB }}
+          body_path: /tmp/release-notes.md
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

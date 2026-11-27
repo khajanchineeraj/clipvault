@@ -1,34 +1,11 @@
 # ClipVault
 
-**Secure, offline clipboard history for Ubuntu/GNOME.**
+Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no network, no AI.
 
-ClipVault keeps recent clipboard items (text and images) encrypted on disk, masks secrets in the UI, and never phones home.
-
-## Principles
-
-**Encrypted · Offline · No AI · Open Source**
-
-- **No AI** — secret detection uses deterministic rules (regex, entropy, MIME hints), never ML models.
-- **No network** — no telemetry, update checks, or remote resources. The systemd user service sets `IPAddressDeny=any`.
-- **Encrypted at rest** — AES-256-GCM; key in GNOME Keyring (libsecret).
-- **GPL-3.0-or-later**
-
-> **App ID placeholder:** `com.example.ClipVault` — change before publishing (e.g. `io.github.<user>.ClipVault`).  
-> **Hosted on** [Cursor Origin](https://origin.cursor.com). CI under `.github/` is for a future GitHub mirror.
-
-## Features
-
-- Background history with dedupe and configurable size / auto-expiry
-- Search, filter chips (All / Text / Images / Pinned), pin, delete, clear
-- Secret auto-mask + click-to-reveal; password-manager MIME skip; ignore list
-- Memory-only sensitive items (default on); auto-clear sensitive clipboard (default 30s)
-- Optional app lock; panic wipe; Incognito pause
-- Wayland + X11; tray indicator; Preferences window
-
-## Screenshots
-
-### Popup (light)
 ![Popup light](docs/screenshots/popup.png)
+
+<details>
+<summary>More screenshots</summary>
 
 ### Popup (dark)
 ![Popup dark](docs/screenshots/popup-dark.png)
@@ -42,85 +19,181 @@ ClipVault keeps recent clipboard items (text and images) encrypted on disk, mask
 ### Preferences — Security
 ![Security](docs/screenshots/prefs-security.png)
 
-## Install (Ubuntu 24.04+)
+</details>
+
+## Features
+
+- Encrypted clipboard history (text and images) with dedupe, pin, search, and filters
+- Wayland (`wl-paste --watch`) and X11 capture
+- Deterministic secret detection and UI masking (`••••••••  Hidden secret`)
+- Memory-only sensitive items (optional); auto-clear of the live clipboard
+- Optional app lock (PIN / PAM); panic wipe
+- Incognito pause; Preferences UI; tray menu (GTK3 helper process)
+- Network-isolated systemd user service (`IPAddressDeny=any`)
+
+## Privacy guarantees (accurate)
+
+| Guarantee | What it means | Limits |
+|-----------|---------------|--------|
+| **Encrypted storage** | History is AES-256-GCM; key in GNOME Keyring when available | Keyring fallback is a `0600` file; memory is not encrypted |
+| **No network access** | No telemetry, updates, or remote resources; systemd unit sets `IPAddressDeny=any` | Manual CLI use outside systemd is not network-isolated; you must not add network code |
+| **No AI** | Secret detection is regex + entropy heuristics only | Heuristics can false-positive or miss novel secrets |
+| **Open source** | GPL-3.0-or-later | Audit the code; don’t trust marketing claims alone |
+
+App lock is a **UI convenience**, not a boundary against other processes running as your user. See [SECURITY.md](SECURITY.md).
+
+## Requirements
+
+- **Ubuntu 22.04 or 24.04** (GNOME recommended)
+- Wayland or X11
+- APT packages pulled in by the `.deb` / `install.sh` (GTK4, libadwaita, `python3-cryptography`, `python3-argon2`, AppIndicator, `adwaita-icon-theme`, `librsvg2-common`, `wl-clipboard`, …)
+
+## Install from .deb
+
+1. Download the latest `.deb` from  
+   **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
+   (asset name like `clipvault_0.1.0_all.deb`).
+
+2. Install:
 
 ```bash
-./install.sh
+sudo apt install ./clipvault_<version>_all.deb
 ```
 
-Installs **apt** dependencies only (GTK4, libadwaita, `python3-argon2`, wl-clipboard, AppIndicator, …) — nothing is `pip`-installed at install time. Copies ClipVault to `~/.local/share/clipvault`, links `clipvault` into `~/.local/bin`, enables a **network-isolated systemd user service**, and registers a GNOME shortcut (default **Ctrl+Alt+V**).
-
-Or install the package:
+3. Post-install:
 
 ```bash
-sudo apt install ./dist/clipvault_0.1.0_all.deb
+# Start the network-isolated user service
+systemctl --user enable --now clipvault
+
+# Register the default shortcut (Ctrl+Alt+V — Super+V is GNOME’s message tray)
+clipvault shortcut install
+
+# On GNOME: enable the AppIndicator / Ayatana extension if the tray icon is missing
+# (Ubuntu 22.04/24.04: “AppIndicator and KStatusNotifierItem Support” or similar)
 ```
 
 ```bash
 clipvault status
-clipvault show          # toggle popup via D-Bus
+clipvault show
 ```
 
-Uninstall:
+## Install from source
+
+```bash
+sudo apt update
+sudo apt install -y \
+  python3 python3-gi python3-gi-cairo \
+  python3-cryptography python3-secretstorage python3-argon2 \
+  gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+  gir1.2-ayatanaappindicator3-0.1 \
+  adwaita-icon-theme librsvg2-common wl-clipboard
+
+git clone https://github.com/khajanchineeraj/clipvault.git
+cd clipvault
+./install.sh
+```
+
+`install.sh` installs **apt** dependencies only (no `pip` at install time), copies the app to `~/.local/share/clipvault`, links `clipvault` into `~/.local/bin`, enables the systemd user service when a session bus is available, and best-effort installs the shortcut.
+
+## Build the .deb yourself
+
+```bash
+./scripts/build_deb.sh
+# → dist/clipvault_<version>_all.deb
+sudo apt install ./dist/clipvault_<version>_all.deb
+```
+
+## Usage
+
+| Action | How |
+|--------|-----|
+| Toggle popup | **Ctrl+Alt+V** or `clipvault show` |
+| Paste selected | Enter |
+| Pin / unpin | Ctrl+P |
+| Delete | Del |
+| Preferences | Popup menu → Preferences |
+| Panic wipe | Preferences → Security, tray, or `clipvault panic` |
+
+### CLI
+
+```bash
+clipvault start | stop | status | show
+clipvault stats
+clipvault shortcut install | remove | status
+clipvault panic          # destructive — confirmation via running daemon or local wipe
+```
+
+## Configuration and data paths
+
+| Path | Purpose |
+|------|---------|
+| `~/.config/clipvault/config.json` | Preferences |
+| `~/.local/share/clipvault/` | Encrypted DB, logs, PID, local install tree |
+| `~/.config/systemd/user/clipvault.service` | User unit (source install) |
+| `/usr/lib/systemd/user/clipvault.service` | User unit (`.deb` install) |
+
+Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
+
+## Uninstall
+
+**Source install:**
 
 ```bash
 ./uninstall.sh
 ```
 
-### Keyboard shortcut
-
-Ubuntu binds **Super+V** to the message tray. ClipVault defaults to **Ctrl+Alt+V**.
+**`.deb` install:**
 
 ```bash
-clipvault shortcut install
-clipvault shortcut install --binding '<Super>v' --move-super-v
-clipvault shortcut remove
+systemctl --user disable --now clipvault
+sudo apt remove clipvault
+# Optional: remove user data
+# rm -rf ~/.local/share/clipvault ~/.config/clipvault
 ```
 
-Change anytime in **Preferences → Shortcuts**.
+## Troubleshooting
 
-## Privacy & security (summary)
+**No tray icon**  
+Install `gir1.2-ayatanaappindicator3-0.1` and enable the GNOME AppIndicator/Ayatana extension. ClipVault runs the indicator in a **separate GTK3 process** (`python3 -m clipvault.tray_helper`); without a panel host it degrades gracefully.
 
-| Feature | Default | Notes |
-|--------|---------|--------|
-| Encryption at rest | On | Keyring-backed AES-256-GCM |
-| Memory-only secrets | On | Never hit the DB unless you confirm pin |
-| Auto-clear sensitive clipboard | 30s | Only if clipboard still holds that item |
-| App lock | Off | UI lock only — not protection against same-user processes |
-| Panic wipe | Manual | Destroys history + key; SSD overwrite not guaranteed |
+**Wayland: history not updating**  
+Install `wl-clipboard`. Background capture uses `wl-paste --watch` because unfocused GTK cannot read the Wayland clipboard.
 
-See [SECURITY.md](SECURITY.md) for the full threat model.
+**Keyring warnings**  
+Without GNOME Keyring/libsecret, ClipVault falls back to a `0600` key file under `~/.local/share/clipvault`. Prefer a logged-in GNOME session with the keyring unlocked.
 
-## FAQ
-
-**Does it work on Wayland?** Yes. Background capture uses `wl-paste --watch` (GTK alone cannot read the clipboard while unfocused).
-
-**Why not Super+V?** GNOME uses it for the notification tray. Use Ctrl+Alt+V or move the tray binding.
-
-**Is there telemetry?** No. Network is blocked at the systemd level.
-
-**Can the app lock stop malware running as me?** No. It only hides the UI. Encryption protects disk access.
-
-## Limitations
-
-- Wayland global hotkeys must go through GNOME Settings / gsettings (by design).
-- Python heap cannot be fully `mlock`’d; use full-disk encryption.
-- Large images grow the DB — use auto-expiry.
-- AppIndicator tray needs Ubuntu’s AppIndicator / Ayatana extension; the helper is a separate GTK3 process.
+**Shortcut does nothing**  
+Run `clipvault shortcut install`. Ubuntu binds **Super+V** to the message tray; ClipVault defaults to **Ctrl+Alt+V**.
 
 ## Development
 
-Prefer apt packages on Ubuntu (`python3-gi`, `python3-cryptography`, `python3-argon2`, …). For a venv CI-style tree:
-
 ```bash
-pip3 install --user -r requirements.txt
+# Prefer apt runtime deps (see Install from source). Dev extras:
+pip3 install --user -r requirements.txt ruff bandit
+
 python3 -m unittest discover tests -v
 ruff check clipvault tests scripts
+ruff format clipvault tests scripts
 bandit -r clipvault -ll
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Screenshots (needs `xvfb`, `scrot`, `adwaita-icon-theme`, `librsvg2-common`):
 
-## License
+```bash
+xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Use the GitHub issue and PR templates. Keep the project offline-only and free of AI/ML dependencies.
+
+## Security reporting
+
+Do **not** open a public issue for vulnerabilities. Use  
+[GitHub Security Advisories](https://github.com/khajanchineeraj/clipvault/security/advisories/new)  
+or see [SECURITY.md](SECURITY.md).
+
+## Licence
 
 [GPL-3.0-or-later](LICENSE)

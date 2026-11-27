@@ -622,9 +622,10 @@ class ClipVaultApp(Adw.Application):
         auto_clear=None,
         daemon=None,
     ):
-        # TODO: Replace with final app ID (e.g., io.github.username.ClipVault)
+        from . import APP_ID
+
         super().__init__(
-            application_id="com.example.ClipVault",
+            application_id=APP_ID,
             flags=Gio.ApplicationFlags.DEFAULT_FLAGS | Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
         )
         self.storage = storage
@@ -694,14 +695,18 @@ class ClipVaultApp(Adw.Application):
         self.quit()
 
     def _on_about(self, action, param):
+        from . import PROJECT_URL, __version__
+
         about = Adw.AboutWindow(
             application_name="ClipVault",
             application_icon="edit-paste-symbolic",
-            developer_name="ClipVault Team",
-            version="0.1.0",
-            developers=["ClipVault Team"],
-            copyright="© 2024 ClipVault",
+            developer_name="ClipVault Contributors",
+            version=__version__,
+            developers=["ClipVault Contributors"],
+            copyright="© 2024–2026 ClipVault Contributors",
             license_type=Gtk.License.GPL_3_0,
+            website=PROJECT_URL,
+            issue_url=f"{PROJECT_URL}/issues",
         )
         if self.window:
             about.set_transient_for(self.window)

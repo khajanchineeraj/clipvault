@@ -1,81 +1,41 @@
-# NOTE: This CI configuration is for a future GitHub mirror.
-# The repository currently lives on Cursor Origin.
-# CI will activate when/if the project is mirrored to GitHub.
-
 name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
-  lint-and-test:
+  test:
     runs-on: ubuntu-latest
-    
     steps:
-    - uses: actions/checkout@v3
-    
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.10'
-    
-    - name: Install system dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          python3-gi \
-          python3-gi-cairo \
-          gir1.2-gtk-4.0 \
-          gir1.2-adwaita-1 \
-          gir1.2-gdkpixbuf-2.0 \
-          gir1.2-secret-1 \
-          libgirepository1.0-dev
-    
-    - name: Install Python dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install pytest pytest-cov pylint
-        pip install -r requirements.txt
-    
-    - name: Lint with pylint
-      run: |
-        pylint clipvault/ --disable=C0111,R0903,W0511 || true
-    
-    - name: Run tests
-      run: |
-        python -m pytest tests/ -v --cov=clipvault --cov-report=term --cov-report=xml
-    
-    - name: Verify no network access
-      run: |
-        python -m pytest tests/test_no_network.py -v
-    
-    - name: Check secret detection
-      run: |
-        python -m pytest tests/test_secrets.py -v
-  
-  security-check:
-    runs-on: ubuntu-latest
-    
-    steps:
-    - uses: actions/checkout@v3
-    
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.10'
-    
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install bandit safety
-    
-    - name: Security scan with bandit
-      run: |
-        bandit -r clipvault/ -ll || true
-    
-    - name: Check dependencies for vulnerabilities
-      run: |
-        safety check --json || true
+      - uses: actions/checkout@v4
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-gi python3-gi-cairo \
+            python3-cryptography python3-secretstorage python3-argon2 \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+            gir1.2-secret-1 \
+            libgirepository1.0-dev \
+            adwaita-icon-theme librsvg2-common
+
+      - name: Install Python tooling
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install ruff bandit
+          python3 -m pip install -r requirements.txt
+
+      - name: Ruff
+        run: |
+          ruff check clipvault tests scripts
+          ruff format --check clipvault tests scripts
+
+      - name: Bandit
+        run: bandit -r clipvault -ll
+
+      - name: Unit tests
+        run: python3 -m unittest discover tests -v

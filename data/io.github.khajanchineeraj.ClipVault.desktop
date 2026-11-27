@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=ClipVault
+GenericName=Clipboard Manager
+Comment=Secure offline clipboard history for GNOME
+Exec=clipvault show
+Icon=edit-paste-symbolic
+Terminal=false
+Categories=Utility;GTK;
+Keywords=clipboard;history;paste;secure;
+StartupNotify=true
+DBusActivatable=false
+X-GNOME-UsesNotifications=false

@@ -5,7 +5,7 @@ set -euo pipefail
 echo "Installing ClipVault..."
 
 if [[ "${OSTYPE:-}" != "linux-gnu"* ]]; then
-    echo "Error: ClipVault only supports Linux (Ubuntu 24.04+ / GNOME recommended)." >&2
+    echo "Error: ClipVault only supports Linux (Ubuntu 22.04/24.04 / GNOME recommended)." >&2
     exit 1
 fi
 
@@ -140,17 +140,26 @@ EOF
 
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"
-cat > "$APPS_DIR/clipvault.desktop" << EOF
+APP_ID="io.github.khajanchineeraj.ClipVault"
+cat > "$APPS_DIR/${APP_ID}.desktop" << EOF
 [Desktop Entry]
 Type=Application
 Name=ClipVault
-Comment=Secure offline clipboard history
+GenericName=Clipboard Manager
+Comment=Secure offline clipboard history for GNOME
 Exec=$BIN_DIR/clipvault show
 Icon=edit-paste-symbolic
 Terminal=false
-Categories=Utility;
-Keywords=clipboard;history;paste;
+Categories=Utility;GTK;
+Keywords=clipboard;history;paste;secure;
+StartupNotify=true
 EOF
+ln -sfn "${APP_ID}.desktop" "$APPS_DIR/clipvault.desktop"
+if [[ -f "$SCRIPT_DIR/data/${APP_ID}.metainfo.xml" ]]; then
+    META_DIR="$HOME/.local/share/metainfo"
+    mkdir -p "$META_DIR"
+    cp -f "$SCRIPT_DIR/data/${APP_ID}.metainfo.xml" "$META_DIR/"
+fi
 
 # GNOME shortcut (best-effort; needs session bus)
 echo "Registering GNOME keyboard shortcut..."

@@ -246,14 +246,14 @@ All ClipVault files use restrictive permissions:
 
 Instead:
 
-1. Email security concerns to: [contact email TBD]
+1. Open a private report via
+   [GitHub Security Advisories](https://github.com/khajanchineeraj/clipvault/security/advisories/new)
 2. Include:
    - Vulnerability description
    - Steps to reproduce
    - Impact assessment
    - Suggested fix (if any)
-3. We will respond within 48 hours
-4. We will work with you on responsible disclosure timeline
+3. We will acknowledge as soon as practical and coordinate disclosure
 
 ### Security Checklist for Users
 

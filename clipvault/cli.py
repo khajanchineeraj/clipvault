@@ -6,8 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-APP_ID = "com.example.ClipVault"  # TODO: Update with final app ID
-APP_PATH = "/com/example/ClipVault"
+from . import APP_ID, APP_PATH
 
 
 def _dbus_activate(action: str) -> bool:
