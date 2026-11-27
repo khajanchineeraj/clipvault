@@ -1,0 +1,172 @@
+"""In-memory store for sensitive clipboard items (never written to disk)."""
+
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from typing import List, Optional
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+# Try to lock memory pages to reduce swap risk (best-effort on Linux)
+_HAS_MLOCK = False
+try:
+    import ctypes
+    import ctypes.util
+
+    _libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    _HAS_MLOCK = hasattr(_libc, "mlock")
+except Exception:
+    _libc = None
+    _HAS_MLOCK = False
+
+
+def _secure_zero(buf: bytearray):
+    """Best-effort zero a mutable buffer."""
+    for i in range(len(buf)):
+        buf[i] = 0
+
+
+@dataclass
+class MemoryEntry:
+    """A sensitive clipboard entry held only in process memory."""
+
+    id: str  # "mem-<n>"
+    content_type: str  # "text" or "image/png"
+    text: Optional[str] = None
+    data: Optional[bytearray] = None  # mutable so we can zero it
+    timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
+    pinned: bool = False
+    marked_sensitive: bool = True
+    content_hash: str = ""
+
+    def to_dict(self) -> dict:
+        """Convert to dict matching storage entry shape."""
+        d = {
+            "id": self.id,
+            "type": self.content_type,
+            "timestamp": self.timestamp,
+            "pinned": self.pinned,
+            "marked_sensitive": True,
+            "in_memory": True,
+        }
+        if self.content_type == "text":
+            d["text"] = self.text or ""
+        else:
+            d["data"] = bytes(self.data) if self.data else b""
+        return d
+
+    def wipe(self):
+        """Zero sensitive buffers."""
+        if self.data is not None:
+            _secure_zero(self.data)
+            self.data = None
+        if self.text is not None:
+            # Python strings are immutable; replace reference and hope GC collects
+            self.text = None
+
+
+class MemorySensitiveStore:
+    """Holds sensitive clipboard items in RAM only.
+
+    Items vanish on daemon restart/logout/reboot. Pinning requires explicit
+    confirmation before persistence (handled by caller).
+    """
+
+    def __init__(self, max_items: int = 50):
+        self.max_items = max_items
+        self._entries: List[MemoryEntry] = []
+        self._next_id = 1
+        self._mlock_attempted = False
+
+    def add_text(self, text: str, content_hash: str) -> MemoryEntry:
+        """Add a sensitive text item to memory only."""
+        entry = MemoryEntry(
+            id=f"mem-{self._next_id}",
+            content_type="text",
+            text=text,
+            content_hash=content_hash,
+        )
+        self._next_id += 1
+        self._entries.insert(0, entry)
+        self._trim()
+        self._try_mlock()
+        logger.info(f"Sensitive text kept in memory only ({entry.id})")
+        return entry
+
+    def add_image(self, image_data: bytes, content_hash: str, fmt: str = "png") -> MemoryEntry:
+        """Add a sensitive image item to memory only."""
+        buf = bytearray(image_data)
+        entry = MemoryEntry(
+            id=f"mem-{self._next_id}",
+            content_type=f"image/{fmt}",
+            data=buf,
+            content_hash=content_hash,
+        )
+        self._next_id += 1
+        self._entries.insert(0, entry)
+        self._trim()
+        self._try_mlock()
+        logger.info(f"Sensitive image kept in memory only ({entry.id})")
+        return entry
+
+    def get_all(self) -> List[dict]:
+        """Return all in-memory entries as dicts (newest first)."""
+        return [e.to_dict() for e in self._entries]
+
+    def get(self, entry_id: str) -> Optional[dict]:
+        """Get a single entry by id."""
+        for e in self._entries:
+            if e.id == entry_id:
+                return e.to_dict()
+        return None
+
+    def remove(self, entry_id: str) -> bool:
+        """Remove and wipe an entry."""
+        for i, e in enumerate(self._entries):
+            if e.id == entry_id:
+                e.wipe()
+                del self._entries[i]
+                return True
+        return False
+
+    def pop_for_persist(self, entry_id: str) -> Optional[MemoryEntry]:
+        """Remove entry from memory so caller can persist it (after confirmation).
+
+        Returns the MemoryEntry (caller owns wipe responsibility after encrypt).
+        """
+        for i, e in enumerate(self._entries):
+            if e.id == entry_id:
+                del self._entries[i]
+                return e
+        return None
+
+    def clear(self):
+        """Wipe and remove all in-memory entries."""
+        for e in self._entries:
+            e.wipe()
+        self._entries.clear()
+        logger.info("All in-memory sensitive items wiped")
+
+    def count(self) -> int:
+        return len(self._entries)
+
+    def has_hash(self, content_hash: str) -> bool:
+        return any(e.content_hash == content_hash for e in self._entries)
+
+    def _trim(self):
+        while len(self._entries) > self.max_items:
+            old = self._entries.pop()
+            old.wipe()
+
+    def _try_mlock(self):
+        """Best-effort mlock to reduce swap risk. Not guaranteed on all systems."""
+        if not _HAS_MLOCK or self._mlock_attempted:
+            return
+        self._mlock_attempted = True
+        # We cannot reliably mlock Python heap objects; log the limitation.
+        logger.info(
+            "mlock available but Python heap cannot be fully locked; "
+            "sensitive items are memory-only but may still be swapped"
+        )
