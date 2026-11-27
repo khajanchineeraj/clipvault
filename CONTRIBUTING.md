@@ -1,0 +1,308 @@
+## Contributing to ClipboardX
+
+Thank you for your interest in contributing to ClipboardX! This document provides guidelines for contributing to the project.
+
+### Code of Conduct
+
+- Be respectful and inclusive
+- Focus on constructive feedback
+- Help maintain a welcoming community
+- Security and privacy are paramount
+
+### Core Principles (Non-Negotiable)
+
+Before contributing, understand these foundational principles:
+
+1. **🔒 Security First**: All features must maintain encryption and security
+2. **🌐 Offline Only**: No network code, no exceptions
+3. **🚫 No AI/ML**: Only deterministic algorithms and rules
+4. **🔓 Open Source**: GPL-3.0 licensed, full transparency
+5. **Privacy by Design**: User data stays local and encrypted
+
+### How to Contribute
+
+#### Reporting Bugs
+
+1. Check existing issues first
+2. Use the bug report template
+3. Include:
+   - ClipboardX version
+   - Ubuntu version and desktop environment
+   - Steps to reproduce
+   - Expected vs actual behavior
+   - Relevant logs (`~/.local/share/clipboardx/daemon.log`)
+4. **Do NOT include sensitive data in bug reports**
+
+#### Suggesting Features
+
+1. Check existing feature requests
+2. Explain the use case
+3. Consider:
+   - Does it maintain offline-only operation?
+   - Does it preserve encryption?
+   - Does it fit the GNOME design language?
+   - Is it broadly useful?
+
+#### Pull Requests
+
+##### Before Starting
+
+1. Open an issue to discuss major changes
+2. Check that your idea aligns with core principles
+3. Look for existing work-in-progress
+
+##### Development Setup
+
+```bash
+# Clone the repository
+git clone <repository-url>
+cd clipboardx
+
+# Install system dependencies (Ubuntu/Debian)
+sudo apt install python3 python3-pip python3-gi python3-gi-cairo \
+                 gir1.2-gtk-4.0 gir1.2-adwaita-1 gir1.2-gdkpixbuf-2.0
+
+# Install Python dependencies
+pip3 install --user -r requirements.txt
+
+# Run tests
+python3 -m pytest tests/ -v
+
+# Run the app in development
+python3 -m clipboardx.daemon
+```
+
+##### Code Style
+
+- Follow PEP 8 (Python style guide)
+- Use type hints where appropriate
+- Write docstrings for all public functions/classes
+- Keep functions focused and testable
+- Use meaningful variable names
+
+##### Testing Requirements
+
+- Add unit tests for new features
+- Ensure all tests pass before submitting
+- Test on actual Ubuntu/GNOME environment
+- Check both X11 and Wayland sessions
+- Verify no network access (run tests with network disabled)
+
+##### Commit Guidelines
+
+- Write clear, descriptive commit messages
+- Use present tense ("Add feature" not "Added feature")
+- Reference issue numbers when applicable
+- Keep commits focused and atomic
+
+Example:
+```
+Add OTP detection to secret patterns (#42)
+
+- Detect 6-8 digit numeric codes
+- Add test cases for OTP strings
+- Update documentation
+```
+
+##### Pull Request Process
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Make your changes
+4. Add/update tests
+5. Update documentation (README, SECURITY.md if relevant)
+6. Ensure all tests pass
+7. Commit your changes
+8. Push to your fork
+9. Open a Pull Request
+
+PR Checklist:
+- [ ] Tests pass
+- [ ] Code follows style guidelines
+- [ ] Documentation updated
+- [ ] No network dependencies added
+- [ ] Encryption/security maintained
+- [ ] Wayland compatibility verified
+- [ ] Commits are clean and logical
+
+### Code Areas
+
+#### Easy First Issues
+
+Good for newcomers:
+- UI polish and icon improvements
+- Additional secret detection patterns
+- Documentation improvements
+- Test coverage expansion
+- Bug fixes with clear reproduction steps
+
+#### Advanced Areas
+
+Requires more context:
+- Encryption system changes
+- Storage/database schema modifications
+- GTK/Wayland integration
+- Performance optimization
+- Security-critical code
+
+### Testing
+
+#### Running Tests
+
+```bash
+# All tests
+python3 -m pytest tests/ -v
+
+# Specific test file
+python3 -m pytest tests/test_storage.py -v
+
+# Specific test
+python3 -m pytest tests/test_storage.py::TestClipboardStorage::test_add_text -v
+
+# With coverage
+python3 -m pytest tests/ --cov=clipboardx --cov-report=html
+```
+
+#### Test Guidelines
+
+- Test both success and error cases
+- Use temporary files/databases for tests
+- Clean up resources after tests
+- Mock external dependencies (Gtk, keyring) when appropriate
+- Test encryption/decryption thoroughly
+- Verify no network calls in test suite
+
+### Security Contributions
+
+#### Reporting Vulnerabilities
+
+**Do NOT open public issues for security vulnerabilities.**
+
+See SECURITY.md for responsible disclosure process.
+
+#### Security-Related PRs
+
+- Require extra scrutiny and testing
+- May need security review before merge
+- Document threat model impact
+- Provide test coverage for security features
+- Consider backward compatibility carefully
+
+### Documentation
+
+#### What to Document
+
+- New features and options
+- Configuration changes
+- Breaking changes
+- Security implications
+- Wayland-specific behavior
+
+#### Where to Document
+
+- **README.md**: User-facing features and setup
+- **SECURITY.md**: Threat model and encryption details
+- **CONTRIBUTING.md**: Development process
+- **Code docstrings**: Implementation details
+- **Commit messages**: Why changes were made
+
+### Dependencies
+
+#### Adding Dependencies
+
+**Requires strong justification** because:
+- Increases attack surface
+- May introduce network capabilities
+- Affects offline guarantee
+- Increases maintenance burden
+
+Before proposing a new dependency:
+1. Can it be implemented with existing deps?
+2. Is it actively maintained?
+3. Is it security-audited?
+4. Does it have network capabilities? (If yes, **rejected**)
+5. Is it available in Ubuntu repositories?
+
+#### Acceptable Dependencies
+
+- System libraries (GTK, GLib, etc.)
+- Pure Python libraries with no network code
+- Cryptography libraries (with justification)
+- Testing/development tools (not runtime)
+
+#### Forbidden Dependencies
+
+- Anything with network capabilities
+- AI/ML libraries or model files
+- Cloud service SDKs
+- Analytics or telemetry libraries
+- Unmaintained or abandoned packages
+
+### Design Guidelines
+
+#### UI/UX Principles
+
+- Follow GNOME Human Interface Guidelines
+- Use libadwaita widgets
+- Support both light and dark themes
+- Keyboard navigation for all features
+- Clear visual feedback for actions
+- Respect system font sizes and scaling
+
+#### Accessibility
+
+- Proper ARIA labels
+- Keyboard shortcuts documented
+- High contrast support
+- Screen reader compatibility
+- No critical information in color alone
+
+### Release Process
+
+(Maintainers only)
+
+1. Update version in `__init__.py`
+2. Update CHANGELOG.md
+3. Run full test suite
+4. Test install/uninstall scripts
+5. Build .deb package (if applicable)
+6. Tag release in git
+7. Create GitHub release with notes
+8. Update documentation
+
+### Community
+
+#### Where to Ask Questions
+
+- GitHub Discussions for general questions
+- GitHub Issues for bugs and features
+- Matrix/IRC channel (TBD)
+
+#### Getting Help
+
+- Read documentation first
+- Search existing issues
+- Provide context when asking
+- Be patient and respectful
+
+### License
+
+By contributing to ClipboardX, you agree that your contributions will be licensed under the GPL-3.0-or-later license.
+
+You certify that:
+- You have the right to submit the contribution
+- You understand it will be publicly available
+- You agree to the GPL-3.0-or-later license terms
+
+### Recognition
+
+Contributors will be recognized in:
+- GitHub contributors page
+- CHANGELOG.md for significant contributions
+- README.md credits section
+
+### Questions?
+
+Open a GitHub Discussion or issue for any questions about contributing.
+
+Thank you for helping make ClipboardX better! 🎉

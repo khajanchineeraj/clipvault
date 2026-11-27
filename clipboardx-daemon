@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""ClipboardX daemon entry point."""
+
+from clipboardx.daemon import main
+
+if __name__ == "__main__":
+    main()

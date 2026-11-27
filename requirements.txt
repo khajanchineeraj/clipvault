@@ -1,0 +1,6 @@
+PyGObject>=3.42.0
+cryptography>=41.0.0
+SecretStorage>=3.3.0
+
+# Optional for system tray (AppIndicator)
+# Installed via system packages: gir1.2-appindicator3-0.1
