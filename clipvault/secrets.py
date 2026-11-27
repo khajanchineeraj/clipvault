@@ -217,36 +217,17 @@ class SecretDetector:
 
         return False
 
-    def get_masked_preview(self, text: str, preview_chars: int = 4) -> str:
-        """Get masked preview of sensitive text.
+    def get_masked_preview(self, text: str, preview_chars: int = 0) -> str:
+        """Return a fully opaque mask that reveals neither content nor length.
 
         Args:
-            text: Text to mask
-            preview_chars: Number of characters to show at start (0 = fully masked)
+            text: Text to mask (unused for display; kept for API compatibility)
+            preview_chars: Ignored. Secrets are always fully hidden.
 
         Returns:
-            Masked preview string
+            Fixed-length mask plus a short label, e.g. ``••••••••  Hidden secret``.
         """
-        if not text:
-            return "••••••••"
-
-        length = len(text)
-
-        if preview_chars > 0 and length > preview_chars:
-            # Show first few chars + masked
-            visible = text[:preview_chars]
-            mask_length = min(length - preview_chars, 20)  # Cap visual length
-            return f"{visible}{'•' * mask_length}"
-        else:
-            # Fully masked, but indicate approximate length
-            if length <= 10:
-                return "•" * 8
-            elif length <= 30:
-                return "•" * 12
-            elif length <= 60:
-                return "•" * 16
-            else:
-                return "•" * 20
+        return "••••••••  Hidden secret"
 
     def get_safe_notification_text(self, text: str, is_sensitive: bool = False) -> str:
         """Get safe text for notifications (never show sensitive content).

@@ -115,22 +115,24 @@ class TestSecretDetector(unittest.TestCase):
         is_sensitive, reason = self.detector.is_sensitive(text)
         self.assertFalse(is_sensitive)
 
-    def test_masked_preview(self):
-        """Test masked preview generation."""
+    def test_masked_preview_hides_all_content(self):
+        """Masked preview must not reveal leading characters or length."""
         text = "sk-1234567890abcdefghijklmnop"
-        preview = self.detector.get_masked_preview(text, preview_chars=4)
+        preview = self.detector.get_masked_preview(text)
+        self.assertEqual(preview, "••••••••  Hidden secret")
+        self.assertNotIn("sk-", preview)
+        self.assertNotIn("1234", preview)
 
-        self.assertIn("sk-1", preview)
-        self.assertIn("•", preview)
-        self.assertNotIn("234567890", preview)
-
-    def test_fully_masked_preview(self):
-        """Test fully masked preview."""
-        text = "secret_password_123"
-        preview = self.detector.get_masked_preview(text, preview_chars=0)
-
-        self.assertNotIn("secret", preview)
-        self.assertTrue(all(c == "•" for c in preview))
+    def test_masked_preview_fixed_length(self):
+        """Short and long secrets use the same fixed mask (no length leak)."""
+        short = self.detector.get_masked_preview("abcd")
+        long = self.detector.get_masked_preview("x" * 200)
+        self.assertEqual(short, long)
+        self.assertEqual(short, "••••••••  Hidden secret")
+        self.assertEqual(
+            self.detector.get_masked_preview("secret", preview_chars=4),
+            "••••••••  Hidden secret",
+        )
 
     def test_safe_notification_text(self):
         """Test safe notification text for sensitive content."""

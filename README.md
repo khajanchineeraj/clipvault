@@ -48,7 +48,13 @@ ClipVault keeps recent clipboard items (text and images) encrypted on disk, mask
 ./install.sh
 ```
 
-This installs system packages (GTK4, libadwaita, wl-clipboard, …), copies ClipVault to `~/.local/share/clipvault`, links `clipvault` into `~/.local/bin`, enables a **network-isolated systemd user service**, and registers a GNOME shortcut (default **Ctrl+Alt+V**).
+Installs **apt** dependencies only (GTK4, libadwaita, `python3-argon2`, wl-clipboard, AppIndicator, …) — nothing is `pip`-installed at install time. Copies ClipVault to `~/.local/share/clipvault`, links `clipvault` into `~/.local/bin`, enables a **network-isolated systemd user service**, and registers a GNOME shortcut (default **Ctrl+Alt+V**).
+
+Or install the package:
+
+```bash
+sudo apt install ./dist/clipvault_0.1.0_all.deb
+```
 
 ```bash
 clipvault status
@@ -100,14 +106,17 @@ See [SECURITY.md](SECURITY.md) for the full threat model.
 - Wayland global hotkeys must go through GNOME Settings / gsettings (by design).
 - Python heap cannot be fully `mlock`’d; use full-disk encryption.
 - Large images grow the DB — use auto-expiry.
-- AppIndicator tray needs Ubuntu’s AppIndicator support.
+- AppIndicator tray needs Ubuntu’s AppIndicator / Ayatana extension; the helper is a separate GTK3 process.
 
 ## Development
+
+Prefer apt packages on Ubuntu (`python3-gi`, `python3-cryptography`, `python3-argon2`, …). For a venv CI-style tree:
 
 ```bash
 pip3 install --user -r requirements.txt
 python3 -m unittest discover tests -v
 ruff check clipvault tests scripts
+bandit -r clipvault -ll
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -312,6 +312,9 @@ class ClipVaultDaemon:
     def stop(self):
         logger.info("Stopping daemon...")
         with contextlib.suppress(Exception):
+            if getattr(self, "tray", None):
+                self.tray.stop()
+        with contextlib.suppress(Exception):
             self.monitor.stop()
         with contextlib.suppress(Exception):
             self.memory_store.clear()

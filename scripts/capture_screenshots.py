@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Capture ClipVault UI screenshots under a virtual display.
 
-  xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
-  ADW_COLOR_SCHEME=prefer-dark xvfb-run ...  # dark variant for popup-dark.png
+xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
+ADW_COLOR_SCHEME=prefer-dark xvfb-run ...  # dark variant for popup-dark.png
 """
 
 from __future__ import annotations
@@ -127,9 +127,7 @@ def main() -> None:
             state["step"] = 4
             return True
         if s == 4:
-            prefs = PreferencesWindow(
-                app.window, config, storage.get_stats(), lock_mgr=lock_mgr
-            )
+            prefs = PreferencesWindow(app.window, config, storage.get_stats(), lock_mgr=lock_mgr)
             prefs.present()
             app._prefs = prefs
             state["step"] = 5
@@ -152,7 +150,7 @@ def main() -> None:
             return False
         return False
 
-    GLib.timeout_add(600, step)
+    GLib.timeout_add(900, step)
     app.run(None)
     print("Done:", OUT)
 

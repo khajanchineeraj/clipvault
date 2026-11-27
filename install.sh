@@ -27,8 +27,11 @@ check_pkg() {
 
 if command -v apt >/dev/null; then
     echo "Checking system dependencies..."
-    for pkg in python3 python3-pip python3-gi python3-gi-cairo \
-               gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 wl-clipboard; do
+    for pkg in python3 python3-gi python3-gi-cairo \
+               python3-cryptography python3-secretstorage python3-argon2 \
+               gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+               gir1.2-ayatanaappindicator3-0.1 \
+               adwaita-icon-theme librsvg2-common wl-clipboard; do
         check_pkg "$pkg"
     done
     if ((${#need_pkgs[@]})); then
@@ -46,25 +49,32 @@ if command -v apt >/dev/null; then
         echo "System dependencies already present."
     fi
 elif command -v dnf >/dev/null; then
-    sudo dnf install -y python3 python3-pip python3-gobject gtk4 libadwaita python3-cairo wl-clipboard || {
+    sudo dnf install -y python3 python3-gobject python3-cryptography \
+        gtk4 libadwaita python3-cairo wl-clipboard adwaita-icon-theme || {
         echo "Error: dnf install failed." >&2
         exit 1
     }
 else
-    echo "Error: Unsupported package manager. Install manually:" >&2
-    echo "  python3, python3-gi, GTK 4, libadwaita, GdkPixbuf, wl-clipboard" >&2
+    echo "Error: Unsupported package manager. Install manually via apt:" >&2
+    echo "  python3 python3-gi python3-cryptography python3-secretstorage python3-argon2" >&2
+    echo "  gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-ayatanaappindicator3-0.1 adwaita-icon-theme wl-clipboard" >&2
     exit 1
 fi
 
-# Verify GI imports early
+# Verify GI + crypto imports early (no pip — apt packages only)
 if ! python3 -c "import gi; gi.require_version('Gtk','4.0'); gi.require_version('Adw','1'); from gi.repository import Gtk, Adw" 2>/dev/null; then
     echo "Error: GTK4/libadwaita Python bindings unavailable after install." >&2
     echo "Try: sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1" >&2
     exit 1
 fi
-
-echo "Installing Python dependencies..."
-pip3 install --user -r requirements.txt
+if ! python3 -c "from cryptography.hazmat.primitives.ciphers.aead import AESGCM" 2>/dev/null; then
+    echo "Error: python3-cryptography missing. sudo apt install python3-cryptography" >&2
+    exit 1
+fi
+# argon2 is preferred; scrypt fallback exists if absent
+if ! python3 -c "import argon2" 2>/dev/null; then
+    echo "Warning: python3-argon2 not importable; PIN hashing will use scrypt fallback."
+fi
 
 INSTALL_DIR="$HOME/.local/share/clipvault"
 BIN_DIR="$HOME/.local/bin"

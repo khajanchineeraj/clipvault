@@ -58,15 +58,18 @@ Before contributing, understand these foundational principles:
 git clone <repository-url>
 cd clipvault
 
-# Install system dependencies (Ubuntu/Debian)
-sudo apt install python3 python3-pip python3-gi python3-gi-cairo \
-                 gir1.2-gtk-4.0 gir1.2-adwaita-1 gir1.2-gdkpixbuf-2.0
+# Install system dependencies (Ubuntu/Debian) — prefer apt over pip for runtime deps
+sudo apt install python3 python3-gi python3-gi-cairo python3-cryptography \
+                 python3-secretstorage python3-argon2 \
+                 gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+                 gir1.2-ayatanaappindicator3-0.1 adwaita-icon-theme \
+                 librsvg2-common wl-clipboard
 
-# Install Python dependencies
+# Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip)
 pip3 install --user -r requirements.txt
 
 # Run tests
-python3 -m pytest tests/ -v
+python3 -m unittest discover tests -v
 
 # Run the app in development
 python3 -m clipvault.daemon

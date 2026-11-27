@@ -1,8 +1,9 @@
+# Runtime Python deps available as Ubuntu apt packages (preferred):
+#   python3-gi, python3-cryptography, python3-secretstorage, python3-argon2
+#
+# This file is for development / type checkers only.
+# install.sh and the .deb MUST NOT pip-install anything at runtime.
 PyGObject>=3.42.0
 cryptography>=41.0.0
 SecretStorage>=3.3.0
 argon2-cffi>=21.3.0
-
-# Optional dependencies
-# python-pam - for system password authentication (install via: pip install python-pam)
-# gir1.2-appindicator3-0.1 - for system tray (installed via system packages)

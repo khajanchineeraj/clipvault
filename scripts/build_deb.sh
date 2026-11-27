@@ -62,7 +62,7 @@ Version: $VERSION
 Section: utils
 Priority: optional
 Architecture: all
-Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gdkpixbuf-2.0, wl-clipboard, python3-cryptography
+Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, python3-cryptography, python3-secretstorage, python3-argon2, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gdkpixbuf-2.0, gir1.2-ayatanaappindicator3-0.1, adwaita-icon-theme, librsvg2-common, wl-clipboard
 Maintainer: ClipVault Contributors <clipvault@localhost>
 Description: Secure offline clipboard history for GNOME
  ClipVault stores encrypted clipboard history locally with no network
@@ -73,9 +73,8 @@ cat > "$DIST/DEBIAN/postinst" << 'EOF'
 #!/bin/bash
 set -e
 if [ "$1" = "configure" ]; then
-  # Soft deps installed via pip for argon2 when available
-  python3 -m pip install --user 'argon2-cffi>=21.3.0' >/dev/null 2>&1 || true
-  echo "ClipVault installed. Enable with: systemctl --user enable --now clipvault"
+  echo "ClipVault installed (offline apt packages only — no pip)."
+  echo "Enable with: systemctl --user enable --now clipvault"
   echo "Then: clipvault shortcut install"
 fi
 EOF

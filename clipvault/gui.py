@@ -11,6 +11,7 @@ from datetime import datetime
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from .autoclear import AutoClearManager
+from .icons import install_icon_theme, make_image, set_button_icon
 from .secrets import SecretDetector
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             should_mask = secret_detector.should_mask_in_ui(text, marked, enable_masking)
 
             if should_mask and not self.revealed:
-                preview = secret_detector.get_masked_preview(text, preview_chars=4)
+                preview = secret_detector.get_masked_preview(text)
             else:
                 preview = text.replace("\n", " ")[:100]
                 if len(text) > 100:
@@ -119,14 +120,14 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         if entry["type"] == "text":
             marked = entry.get("marked_sensitive", False)
             sens_btn = Gtk.Button()
-            sens_btn.set_icon_name("view-conceal-symbolic" if marked else "view-reveal-symbolic")
+            set_button_icon(sens_btn, "conceal" if marked else "reveal")
             sens_btn.set_tooltip_text("Unmark sensitive" if marked else "Mark sensitive")
             sens_btn.add_css_class("flat")
             sens_btn.connect("clicked", self._on_sensitive_clicked)
             action_box.append(sens_btn)
 
         pin_btn = Gtk.Button()
-        pin_btn.set_icon_name("view-pin-symbolic")
+        set_button_icon(pin_btn, "pin")
         pin_btn.set_tooltip_text("Unpin" if entry.get("pinned") else "Pin")
         pin_btn.add_css_class("flat")
         if entry.get("pinned"):
@@ -135,7 +136,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         action_box.append(pin_btn)
 
         del_btn = Gtk.Button()
-        del_btn.set_icon_name("user-trash-symbolic")
+        set_button_icon(del_btn, "trash")
         del_btn.set_tooltip_text("Delete")
         del_btn.add_css_class("flat")
         del_btn.connect("clicked", self._on_delete_clicked)
@@ -152,9 +153,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             self.text_label.set_label(preview)
             self.text_label.set_tooltip_text("Click to hide")
         else:
-            self.text_label.set_label(
-                self.secret_detector.get_masked_preview(text, preview_chars=4)
-            )
+            self.text_label.set_label(self.secret_detector.get_masked_preview(text))
             self.text_label.set_tooltip_text("Click to reveal")
 
     def _on_sensitive_clicked(self, button):
@@ -240,7 +239,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.unlock_box.set_margin_start(48)
         self.unlock_box.set_margin_end(48)
 
-        icon = Gtk.Image.new_from_icon_name("system-lock-screen-symbolic")
+        icon = make_image("lock", size=64)
         icon.set_pixel_size(64)
         self.unlock_box.append(icon)
 
@@ -275,13 +274,13 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 
         header = Adw.HeaderBar()
         clear_button = Gtk.Button()
-        clear_button.set_icon_name("edit-clear-all-symbolic")
+        set_button_icon(clear_button, "clear")
         clear_button.set_tooltip_text("Clear History")
         clear_button.connect("clicked", self._on_clear_clicked)
         header.pack_end(clear_button)
 
         menu_button = Gtk.MenuButton()
-        menu_button.set_icon_name("open-menu-symbolic")
+        set_button_icon(menu_button, "menu")
         menu = Gio.Menu()
         menu.append("Preferences", "app.preferences")
         menu.append("About", "app.about")
@@ -304,7 +303,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 
         incognito_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         incognito_box.set_valign(Gtk.Align.CENTER)
-        lock_icon = Gtk.Image.new_from_icon_name("security-medium-symbolic")
+        lock_icon = make_image("security-medium", size=16)
         incognito_box.append(lock_icon)
         self.incognito_switch = Gtk.Switch()
         self.incognito_switch.set_active(bool(self.config and self.config.incognito_mode))
@@ -483,7 +482,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             empty.set_margin_top(48)
             empty.set_margin_bottom(48)
-            icon = Gtk.Image.new_from_icon_name("edit-paste-symbolic")
+            icon = make_image("app", size=48)
             icon.set_pixel_size(48)
             icon.add_css_class("dim-label")
             empty.append(icon)
@@ -647,12 +646,14 @@ class ClipVaultApp(Adw.Application):
             ("preferences", self._on_preferences),
             ("clear-history", self._on_clear_history),
             ("panic", self._on_panic),
+            ("toggle-incognito", self._on_toggle_incognito),
         ]:
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", handler)
             self.add_action(action)
 
     def do_activate(self):
+        install_icon_theme()
         self._ensure_window()
         if self.lock_mgr:
             self.lock_mgr.check_auto_lock()
@@ -725,6 +726,16 @@ class ClipVaultApp(Adw.Application):
             self.memory_store.clear()
         if self.window:
             self.window.refresh_history()
+
+    def _on_toggle_incognito(self, action, param):
+        if not self.config:
+            return
+        new_val = not self.config.incognito_mode
+        self.config.set("incognito_mode", new_val)
+        if self.daemon and getattr(self.daemon, "monitor", None):
+            self.daemon.monitor.set_paused(new_val)
+        if self.window and hasattr(self.window, "incognito_switch"):
+            self.window.incognito_switch.set_active(new_val)
 
     def _on_panic(self, action, param):
         dialog = Adw.MessageDialog.new(self.window)

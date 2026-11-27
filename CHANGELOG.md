@@ -20,6 +20,14 @@ Initial public release.
 - Preferences: Privacy, General, Security, Shortcuts, About
 - Tray menu: Encrypted · Offline · No AI
 
+### Privacy / install polish
+
+- **Secret masking** uses a fixed-length mask (`••••••••  Hidden secret`) — no leading characters and no length leak
+- **Offline install**: `install.sh` and the `.deb` Depend on Ubuntu’s `python3-argon2` apt package; no `pip install` at install time (scrypt fallback remains if argon2 is absent)
+- **Tray**: GTK3 AppIndicator runs in a separate `clipvault.tray_helper` process (GTK4 cannot host AppIndicator in-process); degrades gracefully when libraries/display are missing
+- **Security prefs**: Panic Wipe is a prominent destructive row at the top of the Security page (still confirmation-gated)
+- **Icons**: Adwaita symbolic names only, with bundled SVG fallbacks + `librsvg2-common` so UI never shows blank placeholders (theme SVG paint can fail under headless Xvfb without the loader)
+
 ### Principles
 
 - No AI / ML

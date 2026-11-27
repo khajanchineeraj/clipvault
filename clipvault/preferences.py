@@ -9,6 +9,7 @@ import logging
 from gi.repository import Adw, Gtk
 
 from .config import Config
+from .icons import install_icon_theme, make_image
 from .shortcuts import DEFAULT_BINDING, ShortcutManager
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,8 @@ class PreferencesWindow(Adw.PreferencesWindow):
         if parent:
             self.set_transient_for(parent)
         self.set_modal(True)
+
+        install_icon_theme()
 
         self._add_privacy_page()
         self._add_general_page()
@@ -192,13 +195,32 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page.set_title("Security")
         page.set_icon_name("security-high-symbolic")
 
+        # Panic wipe first — always visible without scrolling
+        panic_group = Adw.PreferencesGroup()
+        panic_group.set_title("Panic wipe")
+        panic_group.set_description(
+            "Destroys all history, memory items, and the encryption key. "
+            "SSD wear-levelling means overwrite isn't guaranteed — destroying the key "
+            "is the real protection."
+        )
+        panic_row = Adw.ActionRow()
+        panic_row.set_title("Securely wipe everything")
+        panic_row.set_subtitle("Requires confirmation. Cannot be undone.")
+        panic_btn = Gtk.Button(label="Panic Wipe")
+        panic_btn.add_css_class("destructive-action")
+        panic_btn.set_valign(Gtk.Align.CENTER)
+        panic_btn.connect("clicked", self._on_panic_clicked)
+        panic_row.add_suffix(panic_btn)
+        panic_group.add(panic_row)
+        page.add(panic_group)
+
         security_group = Adw.PreferencesGroup()
         security_group.set_title("Protect your clipboard history")
 
         encrypt_row = Adw.ActionRow()
         encrypt_row.set_title("Encrypt history (keyring key)")
         encrypt_row.set_subtitle("Clipboard history is encrypted with your keyring key")
-        encrypt_row.add_prefix(Gtk.Image.new_from_icon_name("security-high-symbolic"))
+        encrypt_row.add_prefix(make_image("security", size=16))
         enabled_label = Gtk.Label(label="Enabled")
         enabled_label.add_css_class("success")
         encrypt_row.add_suffix(enabled_label)
@@ -207,11 +229,21 @@ class PreferencesWindow(Adw.PreferencesWindow):
         network_row = Adw.ActionRow()
         network_row.set_title("Network access")
         network_row.set_subtitle("No internet connection, telemetry, or remote resources")
-        network_row.add_prefix(Gtk.Image.new_from_icon_name("network-offline-symbolic"))
+        network_row.add_prefix(make_image("network-offline", size=16))
         blocked = Gtk.Label(label="Blocked")
         blocked.add_css_class("error")
         network_row.add_suffix(blocked)
         security_group.add(network_row)
+
+        clear_row = Adw.ActionRow()
+        clear_row.set_title("Clear history (keep pinned)")
+        clear_btn = Gtk.Button(label="Clear History")
+        clear_btn.set_valign(Gtk.Align.CENTER)
+        clear_btn.add_css_class("destructive-action")
+        clear_btn.connect("clicked", self._on_secure_clear)
+        clear_row.add_suffix(clear_btn)
+        security_group.add(clear_row)
+        page.add(security_group)
 
         # App lock
         lock_group = Adw.PreferencesGroup()
@@ -242,35 +274,8 @@ class PreferencesWindow(Adw.PreferencesWindow):
         auto_lock_row.set_value(mins)
         auto_lock_row.connect("notify::value", self._on_auto_lock_changed)
         lock_group.add(auto_lock_row)
-
-        # Panic wipe
-        panic_group = Adw.PreferencesGroup()
-        panic_group.set_title("Panic wipe")
-        panic_group.set_description(
-            "Destroys all history, memory items, and the encryption key. "
-            "SSD wear-levelling means overwrite isn't guaranteed — destroying the key is the real protection."
-        )
-        panic_row = Adw.ActionRow()
-        panic_row.set_title("Securely wipe everything")
-        panic_btn = Gtk.Button(label="Panic Wipe")
-        panic_btn.add_css_class("destructive-action")
-        panic_btn.set_valign(Gtk.Align.CENTER)
-        panic_btn.connect("clicked", self._on_panic_clicked)
-        panic_row.add_suffix(panic_btn)
-        panic_group.add(panic_row)
-
-        clear_row = Adw.ActionRow()
-        clear_row.set_title("Clear history (keep pinned)")
-        clear_btn = Gtk.Button(label="Clear History")
-        clear_btn.set_valign(Gtk.Align.CENTER)
-        clear_btn.add_css_class("destructive-action")
-        clear_btn.connect("clicked", self._on_secure_clear)
-        clear_row.add_suffix(clear_btn)
-        security_group.add(clear_row)
-
-        page.add(security_group)
         page.add(lock_group)
-        page.add(panic_group)
+
         self._security_page = page
         self.add(page)
 

@@ -1,29 +1,41 @@
-"""System tray indicator for ClipVault."""
+"""Tray integration for the GTK4 daemon.
 
-import gi
+GTK4 cannot host a GTK3 AppIndicator in the same process. We spawn
+``python3 -m clipvault.tray_helper`` (GTK3 + Ayatana/AppIndicator3) as a
+child process. If the helper cannot start (no display, no library), ClipVault
+continues without a tray.
 
-gi.require_version("Gtk", "4.0")
+Verified in this environment: helper imports/library detection and spawn path.
+Real panel appearance needs Ubuntu GNOME + AppIndicator/Ayatana extension.
+"""
+
+from __future__ import annotations
+
 import logging
-
-from gi.repository import Gtk
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
 
 class TrayIndicator:
-    """System tray indicator using AppIndicator."""
+    """Spawn and supervise the GTK3 tray helper process."""
 
     def __init__(
         self,
-        app,
-        on_toggle_pause=None,
-        on_show_window=None,
-        on_clear_history=None,
-        on_show_preferences=None,
-        on_quit=None,
-        on_panic=None,
+        app=None,
+        on_toggle_pause: Callable | None = None,
+        on_show_window: Callable | None = None,
+        on_clear_history: Callable | None = None,
+        on_show_preferences: Callable | None = None,
+        on_quit: Callable | None = None,
+        on_panic: Callable | None = None,
         lock_mgr=None,
     ):
+        # Callbacks kept for API compatibility; actions go through D-Bus from helper.
         self.app = app
         self.on_toggle_pause = on_toggle_pause
         self.on_show_window = on_show_window
@@ -33,86 +45,72 @@ class TrayIndicator:
         self.on_panic = on_panic
         self.lock_mgr = lock_mgr
         self.paused = False
-        self.indicator = None
-        self.pause_item = None
+        self._proc: subprocess.Popen | None = None
+
+        self._start_helper()
+
+    def _indicator_libs_available(self) -> bool:
+        """True if a GTK3 AppIndicator typelib can be loaded in a subprocess."""
+        probe = (
+            "import gi\n"
+            "ok=False\n"
+            "for ns in ('AyatanaAppIndicator3','AppIndicator3'):\n"
+            "  try:\n"
+            "    gi.require_version(ns,'0.1')\n"
+            "    __import__('gi.repository.'+ns)\n"
+            "    ok=True\n"
+            "    break\n"
+            "  except Exception:\n"
+            "    pass\n"
+            "raise SystemExit(0 if ok else 1)\n"
+        )
+        try:
+            r = subprocess.run(
+                [sys.executable, "-c", probe],
+                capture_output=True,
+                timeout=5,
+                env={**os.environ, "GDK_BACKEND": os.environ.get("GDK_BACKEND", "x11")},
+            )
+            return r.returncode == 0
+        except Exception as e:
+            logger.debug("Tray probe failed: %s", e)
+            return False
+
+    def _start_helper(self) -> None:
+        if not self._indicator_libs_available():
+            logger.info(
+                "Tray helper unavailable (install gir1.2-ayatanaappindicator3-0.1 "
+                "or gir1.2-appindicator3-0.1). Continuing without tray."
+            )
+            return
+
+        if not shutil.which("gdbus"):
+            logger.info("gdbus not found; tray helper disabled")
+            return
 
         try:
-            gi.require_version("AppIndicator3", "0.1")
-            from gi.repository import AppIndicator3
-
-            self.indicator = AppIndicator3.Indicator.new(
-                "clipvault",
-                "edit-paste-symbolic",
-                AppIndicator3.IndicatorCategory.APPLICATION_STATUS,
+            self._proc = subprocess.Popen(
+                [sys.executable, "-m", "clipvault.tray_helper"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
             )
-            self.indicator.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
-            self.indicator.set_title("ClipVault")
-            self.menu = self._build_menu()
-            self.indicator.set_menu(self.menu)
-            logger.info("Tray indicator initialized")
-        except (ImportError, ValueError) as e:
-            logger.warning(f"AppIndicator not available: {e}")
-            self.indicator = None
+            logger.info("Tray helper started (pid %s)", self._proc.pid)
+        except Exception as e:
+            logger.warning("Could not start tray helper: %s", e)
+            self._proc = None
 
-    def _build_menu(self):
-        menu = Gtk.Menu()
-
-        status_item = Gtk.MenuItem(label="Encrypted · Offline · No AI")
-        status_item.set_sensitive(False)
-        menu.append(status_item)
-        menu.append(Gtk.SeparatorMenuItem())
-
-        open_item = Gtk.MenuItem(label="Open ClipVault")
-        open_item.connect("activate", lambda *_: self.on_show_window and self.on_show_window())
-        menu.append(open_item)
-
-        menu.append(Gtk.SeparatorMenuItem())
-
-        self.pause_item = Gtk.CheckMenuItem(label="Pause recording (Incognito)")
-        self.pause_item.set_active(self.paused)
-        self.pause_item.connect("toggled", self._on_pause_toggled)
-        menu.append(self.pause_item)
-
-        menu.append(Gtk.SeparatorMenuItem())
-
-        clear_item = Gtk.MenuItem(label="Clear history...")
-        clear_item.connect("activate", lambda *_: self.on_clear_history and self.on_clear_history())
-        menu.append(clear_item)
-
-        panic_item = Gtk.MenuItem(label="Panic wipe...")
-        panic_item.connect("activate", lambda *_: self.on_panic and self.on_panic())
-        menu.append(panic_item)
-
-        menu.append(Gtk.SeparatorMenuItem())
-
-        prefs_item = Gtk.MenuItem(label="Preferences")
-        prefs_item.connect(
-            "activate", lambda *_: self.on_show_preferences and self.on_show_preferences()
-        )
-        menu.append(prefs_item)
-
-        about_item = Gtk.MenuItem(label="About")
-        about_item.connect("activate", lambda *_: self.app.activate_action("about", None))
-        menu.append(about_item)
-
-        menu.append(Gtk.SeparatorMenuItem())
-
-        quit_item = Gtk.MenuItem(label="Quit")
-        quit_item.connect("activate", lambda *_: self.on_quit and self.on_quit())
-        menu.append(quit_item)
-
-        menu.show_all()
-        return menu
-
-    def _on_pause_toggled(self, item):
-        self.paused = item.get_active()
-        if self.on_toggle_pause:
-            self.on_toggle_pause(self.paused)
-
-    def set_paused(self, paused: bool):
+    def set_paused(self, paused: bool) -> None:
         self.paused = paused
-        if self.pause_item:
-            self.pause_item.set_active(paused)
 
     def is_available(self) -> bool:
-        return self.indicator is not None
+        return self._proc is not None and self._proc.poll() is None
+
+    def stop(self) -> None:
+        if self._proc and self._proc.poll() is None:
+            self._proc.terminate()
+            try:
+                self._proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self._proc.kill()
+        self._proc = None
