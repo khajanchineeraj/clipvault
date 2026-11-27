@@ -2,7 +2,9 @@
 
 A modern, security-focused clipboard history manager for Ubuntu/GNOME desktop.
 
-> **Note**: The application ID is currently set to `com.example.ClipVault` as a placeholder. When publishing to distribution channels, this should be updated to follow reverse-DNS naming (e.g., `io.github.username.ClipVault`).
+> **Repository**: This project is hosted on [Cursor Origin](https://origin.cursor.com). CI configuration is prepared for a potential GitHub mirror.
+>
+> **App ID**: Currently set to `com.example.ClipVault` as a placeholder. When publishing, update to follow reverse-DNS naming (e.g., `io.github.username.ClipVault`).
 
 ## Core Principles
 
@@ -209,13 +211,21 @@ ClipVault automatically detects and masks:
 
 ### Network Isolation
 
-ClipVault is **completely offline**:
+ClipVault is **completely offline** with enforced isolation:
+- **Systemd Network Restrictions**: Default installation uses systemd user service with `IPAddressDeny=any` and `RestrictAddressFamilies=AF_UNIX`
 - No network code in the application
 - No telemetry or analytics
 - No update checks
 - No remote resources (fonts, icons, APIs)
 - Automated tests verify no network imports
-- Can be deployed with systemd network restrictions
+- OS-level enforcement prevents any network access
+
+**Verification**:
+```bash
+# Check systemd service status and restrictions
+systemctl --user status clipvault
+systemctl --user show clipvault | grep -E "IPAddressDeny|RestrictAddressFamilies"
+```
 
 ### Privacy Features
 
@@ -230,9 +240,21 @@ ClipVault is **completely offline**:
 
 ClipVault fully supports Wayland with these considerations:
 
-### Clipboard Monitoring ✅
+### Background Clipboard Monitoring ✅ (with wl-clipboard)
 
-Works seamlessly on both X11 and Wayland using GTK4's clipboard API.
+**Wayland Limitation**: GTK4 applications cannot read the clipboard while unfocused (Wayland security model).
+
+**Solution**: ClipVault uses `wl-paste --watch` from the `wl-clipboard` package for background monitoring on Wayland. This runs as a separate process that can monitor clipboard changes even when ClipVault's window is closed.
+
+**On X11**: Uses GTK4 clipboard API (works in background natively).
+
+**Installation**: The `wl-clipboard` package is automatically installed by the install script. If you're on Wayland and background capture isn't working, verify:
+```bash
+which wl-paste  # Should show /usr/bin/wl-paste
+systemctl --user status clipvault  # Check if daemon is running
+```
+
+**Limitation**: On some Wayland compositors (non-GNOME), clipboard monitoring may have restrictions. GNOME Shell/Mutter on Ubuntu 24.04+ is fully supported.
 
 ### Global Hotkeys ⚠️
 

@@ -3,11 +3,20 @@ set -e
 
 echo "Uninstalling ClipVault..."
 
-# Stop daemon if running
-if command -v clipvault &> /dev/null; then
-    echo "Stopping daemon..."
-    clipvault stop 2>/dev/null || true
+# Stop and disable systemd service
+if systemctl --user is-active clipvault.service &> /dev/null; then
+    echo "Stopping systemd service..."
+    systemctl --user stop clipvault.service
 fi
+
+if systemctl --user is-enabled clipvault.service &> /dev/null; then
+    echo "Disabling systemd service..."
+    systemctl --user disable clipvault.service
+fi
+
+# Remove systemd service file
+rm -f "$HOME/.config/systemd/user/clipvault.service"
+systemctl --user daemon-reload
 
 # Remove files
 echo "Removing files..."

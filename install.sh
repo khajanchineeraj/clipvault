@@ -13,7 +13,7 @@ fi
 echo "Installing system dependencies..."
 if command -v apt &> /dev/null; then
     sudo apt update
-    sudo apt install -y python3 python3-pip python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adwaita-1 gir1.2-gdkpixbuf-2.0
+    sudo apt install -y python3 python3-pip python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adwaita-1 gir1.2-gdkpixbuf-2.0 wl-clipboard
 elif command -v dnf &> /dev/null; then
     sudo dnf install -y python3 python3-pip python3-gobject gtk4 libadwaita python3-cairo
 else
@@ -55,8 +55,57 @@ if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
     echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
 fi
 
-# Create autostart desktop entry
-echo "Creating autostart entry..."
+# Install systemd user service (network-isolated)
+echo "Installing systemd user service..."
+SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
+mkdir -p "$SYSTEMD_USER_DIR"
+
+cat > "$SYSTEMD_USER_DIR/clipvault.service" << 'SYSTEMD_EOF'
+[Unit]
+Description=ClipVault - Secure Clipboard History Manager
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/clipvault-daemon
+Restart=on-failure
+RestartSec=5
+
+# Network isolation - completely offline
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+
+# Additional hardening
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+
+# Allow D-Bus access for GTK/GNOME Keyring
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=default.target
+SYSTEMD_EOF
+
+# Enable and start the service
+systemctl --user daemon-reload
+systemctl --user enable clipvault.service
+systemctl --user start clipvault.service
+
+# Create autostart desktop entry as fallback (for systems without systemd user services)
+echo "Creating autostart entry (fallback)..."
 AUTOSTART_DIR="$HOME/.config/autostart"
 mkdir -p "$AUTOSTART_DIR"
 
@@ -68,9 +117,12 @@ Comment=Clipboard history manager
 Exec=$BIN_DIR/clipvault-daemon
 Terminal=false
 Hidden=false
-X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-enabled=false
 StartupNotify=false
+X-GNOME-Autostart-Delay=5
 EOF
+
+echo "Note: Autostart entry disabled by default (using systemd service instead)"
 
 # Create desktop entry for manual launch
 APPS_DIR="$HOME/.local/share/applications"
@@ -94,8 +146,9 @@ echo ""
 echo "Setup Instructions:"
 echo "===================="
 echo ""
-echo "1. Start the daemon now (or it will start automatically on next login):"
-echo "   clipvault start"
+echo "1. The daemon is now running via systemd (network-isolated)"
+echo "   Check status: systemctl --user status clipvault"
+echo "   View logs: journalctl --user -u clipvault -f"
 echo ""
 echo "2. Set up a keyboard shortcut to show the clipboard history:"
 echo "   - Open Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts"

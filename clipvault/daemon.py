@@ -13,6 +13,7 @@ from .monitor import ClipboardMonitor
 from .gui import ClipVaultApp
 from .crypto import CryptoManager, get_keyring_manager
 from .secrets import SecretDetector
+from .wayland_monitor import WaylandClipboardMonitor, is_wayland
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +45,30 @@ class ClipVaultDaemon:
         # Initialize secret detector
         self.secret_detector = SecretDetector()
         
-        # Initialize monitor
-        self.monitor = ClipboardMonitor(
-            on_text=self._on_text_captured,
-            on_image=self._on_image_captured
-        )
+        # Initialize appropriate clipboard monitor based on session type
+        if is_wayland():
+            logger.info("Detected Wayland session, using wl-clipboard monitor")
+            try:
+                self.monitor = WaylandClipboardMonitor(
+                    on_text=self._on_text_captured,
+                    on_image=self._on_image_captured
+                )
+                self.monitor_type = "wayland"
+            except RuntimeError as e:
+                logger.warning(f"Wayland monitor unavailable: {e}")
+                logger.info("Falling back to GTK monitor (limited background capture)")
+                self.monitor = ClipboardMonitor(
+                    on_text=self._on_text_captured,
+                    on_image=self._on_image_captured
+                )
+                self.monitor_type = "gtk-fallback"
+        else:
+            logger.info("Detected X11 session, using GTK monitor")
+            self.monitor = ClipboardMonitor(
+                on_text=self._on_text_captured,
+                on_image=self._on_image_captured
+            )
+            self.monitor_type = "x11"
         
         # Initialize GUI
         self.app = ClipVaultApp(self.storage, self.monitor, self.secret_detector)

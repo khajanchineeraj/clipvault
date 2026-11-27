@@ -1,3 +1,7 @@
+# NOTE: This CI configuration is for a future GitHub mirror.
+# The repository currently lives on Cursor Origin.
+# CI will activate when/if the project is mirrored to GitHub.
+
 name: CI
 
 on:

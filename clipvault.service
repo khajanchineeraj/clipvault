@@ -1,0 +1,37 @@
+[Unit]
+Description=ClipVault - Secure Clipboard History Manager
+Documentation=https://github.com/REPO_URL_HERE
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/clipvault-daemon
+Restart=on-failure
+RestartSec=5
+
+# Network isolation - completely offline
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+
+# Additional hardening
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+
+# Allow D-Bus access for GTK/GNOME Keyring
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=default.target

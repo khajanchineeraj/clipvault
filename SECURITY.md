@@ -13,18 +13,31 @@ ClipVault is built with security and privacy as foundational principles:
 
 ClipVault protects against:
 
-- **Disk access attacks**: Encrypted storage prevents plaintext clipboard history exposure
-- **Memory dump attacks**: Keys stored in GNOME Keyring (libsecret), secure clearing on exit
-- **Malicious applications**: Password manager hint detection, app ignore list
-- **Network exfiltration**: Enforced offline operation (no network code paths)
+- **Disk access attacks**: Encrypted storage prevents plaintext clipboard history exposure if someone gains filesystem access
+- **Network exfiltration**: Enforced offline operation via systemd restrictions (`IPAddressDeny=any`)
 - **Data retention**: Optional auto-expiry, secure deletion, pinned item protection
+- **Password manager leakage**: MIME hint detection, app ignore list
 
 ClipVault does NOT protect against:
 
-- **Active keyloggers**: Cannot prevent real-time clipboard monitoring by root/privileged processes
-- **Compromised desktop session**: If your user session is compromised, clipboard content is accessible
-- **Physical access attacks**: Full-disk encryption (LUKS) is recommended for device theft scenarios
-- **Wayland protocol limitations**: Clipboard monitoring uses standard GTK APIs with Wayland restrictions
+- **Memory dump attacks by root**: Root/privileged processes can read application memory including decrypted clipboard content and encryption keys
+- **Malicious applications running as your user**: Any process running as your user can access the same GNOME Keyring, read clipboard via standard APIs, and read decrypted content from ClipVault's memory
+- **Active keyloggers**: Cannot prevent real-time clipboard monitoring by other processes (Wayland helps but doesn't eliminate this)
+- **Compromised desktop session**: If your X11/Wayland session is compromised, all clipboard content is accessible to the attacker
+- **Physical access with user logged in**: If someone has physical access while you're logged in, they can access clipboard and ClipVault data
+- **Cold boot attacks**: RAM contents may persist briefly after power-off (mitigation: full-disk encryption)
+
+**Threat Model Summary**: ClipVault protects your clipboard history from:
+1. Attackers who gain read-only filesystem access (encrypted database)
+2. Network exfiltration (systemd enforcement)
+3. Accidental exposure (auto-expiry, manual deletion)
+4. Cross-user access (file permissions)
+
+ClipVault **cannot** protect against attackers who:
+1. Have root/sudo access
+2. Run malicious code as your user
+3. Have physical access while you're logged in
+4. Compromise your GNOME session
 
 ### Encryption Design
 
@@ -126,22 +139,35 @@ ClipVault does NOT protect against:
 
 #### Enforcement Mechanisms
 
-1. **Code Design**: No network libraries imported or used
-   - No `requests`, `urllib3`, `httpx`, `aiohttp`
-   - No `socket` module usage
-   - GTK and system libraries only
-
-2. **Systemd Service** (optional deployment):
+1. **Systemd Service** (default, OS-level enforcement):
+   ClipVault runs as a systemd user service with strict network isolation:
    ```ini
    [Service]
-   IPAddressDeny=any
-   RestrictAddressFamilies=AF_UNIX
+   IPAddressDeny=any                    # Block all IP networking
+   RestrictAddressFamilies=AF_UNIX      # Only Unix domain sockets (D-Bus)
+   PrivateTmp=true                      # Isolated /tmp
+   ProtectSystem=strict                 # Read-only system directories
+   ProtectHome=read-only                # Read-only home except data dirs
+   NoNewPrivileges=true                 # Cannot escalate privileges
+   RestrictRealtime=true                # No realtime scheduling
+   RestrictNamespaces=true              # No namespace creation
+   MemoryDenyWriteExecute=true          # No executable memory pages
+   SystemCallFilter=@system-service     # Limited syscalls
    ```
+   
+   This runs on every installation by default. Even if the application code were modified, the OS would block network access.
+
+2. **Code Design**: No network libraries imported or used
+   - No `requests`, `urllib3`, `httpx`, `aiohttp`
+   - No `socket` module usage (except AF_UNIX for D-Bus)
+   - GTK and system libraries only
+   - `wl-paste` subprocess inherits systemd restrictions
 
 3. **Verification**:
    - Automated tests check for network import usage
    - CI pipeline verifies no network capabilities
    - Static analysis in test suite
+   - Runtime: `systemctl --user show clipvault | grep IPAddressDeny`
 
 #### No Remote Resources
 
