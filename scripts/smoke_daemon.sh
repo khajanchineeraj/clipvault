@@ -97,6 +97,9 @@ python3 -m clipvault.cli status
 # D-Bus activate must succeed — do not wrap in || true
 python3 -m clipvault.cli show
 
+# launch should work against an already-running daemon (single-instance)
+python3 -m clipvault.cli launch
+
 fail_on_traceback() {
   if grep -E 'Traceback \(most recent call last\)|PermissionError' \
       "$HOME/daemon.err" "$HOME/daemon.out" \

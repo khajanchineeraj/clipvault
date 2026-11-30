@@ -60,7 +60,7 @@ Preferred when Actions minutes are limited:
 
 ```bash
 ./scripts/ci_local.sh
-./scripts/release_local.sh 0.2.7
+./scripts/release_local.sh 0.2.8
 ```
 
 `release_local.sh` requires `ci_local.sh` green on the exact HEAD, builds

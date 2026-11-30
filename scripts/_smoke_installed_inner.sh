@@ -129,6 +129,43 @@ if ! gdbus call --session --dest org.freedesktop.DBus \
   exit 1
 fi
 
+# Exactly one visible ClipVault launcher entry in the package
+# clipvault.desktop must not exist; only the reverse-DNS name
+if [[ -e /usr/share/applications/clipvault.desktop ]]; then
+  echo "ERROR: legacy /usr/share/applications/clipvault.desktop still present"
+  ls -la /usr/share/applications/ 2>/dev/null | grep -i clip || true
+  exit 1
+fi
+if [[ ! -f /usr/share/applications/io.github.khajanchineeraj.ClipVault.desktop ]]; then
+  echo "ERROR: canonical desktop file missing"
+  exit 1
+fi
+if ! grep -q 'Exec=clipvault launch' /usr/share/applications/io.github.khajanchineeraj.ClipVault.desktop; then
+  echo "ERROR: desktop Exec must be clipvault launch"
+  exit 1
+fi
+# Autostart helper must be NoDisplay
+if [[ -f /etc/xdg/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop ]]; then
+  grep -q 'NoDisplay=true' /etc/xdg/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop \
+    || { echo "ERROR: autostart desktop missing NoDisplay=true"; exit 1; }
+fi
+echo "DESKTOP ENTRIES OK (single visible launcher)"
+
+# Simulate legacy ~/.local duplicate; daemon start already ran — clean via module
+mkdir -p "$HOME/.local/share/applications"
+ln -sfn io.github.khajanchineeraj.ClipVault.desktop \
+  "$HOME/.local/share/applications/clipvault.desktop"
+python3 - <<'PY'
+import sys
+sys.path.insert(0, "/usr/lib/clipvault")
+from clipvault.desktop_cleanup import cleanup_legacy_desktop_files
+removed = cleanup_legacy_desktop_files()
+assert removed, "expected legacy clipvault.desktop removal"
+import os
+assert not os.path.exists(os.path.expanduser("~/.local/share/applications/clipvault.desktop"))
+print("LEGACY LOCAL DESKTOP CLEANUP OK")
+PY
+
 # Trigger do_activate (icon theme path) — must succeed via D-Bus
 if ! clipvault show; then
   echo "ERROR: clipvault show failed"
@@ -137,6 +174,13 @@ if ! clipvault show; then
 fi
 sleep 1
 fail_on_traceback
+
+# launch against already-running daemon
+if ! clipvault launch; then
+  echo "ERROR: clipvault launch failed while daemon running"
+  dump_daemon
+  exit 1
+fi
 
 printf '%s' "clipvault-installed-smoke-text" | xclip -selection clipboard -i
 sleep 2
@@ -201,6 +245,39 @@ if kill -0 "$DAEMON_PID" 2>/dev/null; then
   echo "ERROR: daemon still alive after stop"
   exit 1
 fi
+
+# launch must start a fresh daemon and show (no terminal clipvault start)
+if ! clipvault launch; then
+  echo "ERROR: clipvault launch failed to start daemon"
+  exit 1
+fi
+for _ in $(seq 1 50); do
+  if [[ -f "${XDG_RUNTIME_DIR}/clipvault.pid" ]]; then
+    break
+  fi
+  sleep 0.2
+done
+if [[ ! -f "${XDG_RUNTIME_DIR}/clipvault.pid" ]]; then
+  echo "ERROR: launch did not create PID file"
+  exit 1
+fi
+clipvault status
+clipvault stop
+for _ in $(seq 1 30); do
+  pid="$(tr -d '[:space:]' <"${XDG_RUNTIME_DIR}/clipvault.pid" 2>/dev/null || true)"
+  [[ -z "${pid:-}" ]] && break
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.2
+done
+echo "LAUNCH-STARTS-DAEMON OK"
+
+# Autostart CLI round-trip (XDG path in container without user unit enable)
+clipvault autostart on
+clipvault autostart status
+test -f "$HOME/.config/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop" \
+  || test -f /usr/lib/systemd/user/clipvault.service
+clipvault autostart off
+echo "AUTOSTART CLI OK"
 
 fail_on_traceback
 echo "USER SMOKE OK"

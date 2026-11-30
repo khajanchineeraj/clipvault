@@ -84,8 +84,17 @@ chmod 644 "$DIST/usr/lib/systemd/user/clipvault.service"
 
 install -m 644 "$ROOT/data/${APP_ID}.desktop" \
   "$DIST/usr/share/applications/${APP_ID}.desktop"
-# Compatibility symlink name some menus expect
-ln -sfn "${APP_ID}.desktop" "$DIST/usr/share/applications/clipvault.desktop"
+# Do NOT ship a second clipvault.desktop — that duplicated the launcher icon.
+# Legacy clipvault.desktop is removed in postinst on upgrade.
+
+mkdir -p "$DIST/usr/share/dbus-1/services"
+install -m 644 "$ROOT/data/${APP_ID}.service" \
+  "$DIST/usr/share/dbus-1/services/${APP_ID}.service"
+
+# XDG autostart helper (NoDisplay) — systemd user unit is primary
+mkdir -p "$DIST/etc/xdg/autostart"
+install -m 644 "$ROOT/data/${APP_ID}-autostart.desktop" \
+  "$DIST/etc/xdg/autostart/${APP_ID}-autostart.desktop"
 
 install -m 644 "$ROOT/data/${APP_ID}.metainfo.xml" \
   "$DIST/usr/share/metainfo/${APP_ID}.metainfo.xml"
@@ -115,10 +124,28 @@ cat > "$DIST/DEBIAN/postinst" << 'EOF'
 #!/bin/bash
 set -e
 if [ "$1" = "configure" ]; then
+  # Remove legacy duplicate launcher name shipped in <=0.2.7
+  rm -f /usr/share/applications/clipvault.desktop
+  # Best-effort cleanup of user-local duplicates from install.sh / old packages
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    SUDO_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
+    if [ -n "$SUDO_HOME" ]; then
+      rm -f "$SUDO_HOME/.local/share/applications/clipvault.desktop"
+      # Old autostart entry used Name=ClipVault without NoDisplay — hide/remove it
+      if [ -f "$SUDO_HOME/.config/autostart/clipvault.desktop" ]; then
+        rm -f "$SUDO_HOME/.config/autostart/clipvault.desktop"
+      fi
+    fi
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+  fi
   echo "ClipVault installed (offline apt packages only — no pip)."
   echo "Enable with: systemctl --user enable --now clipvault"
+  echo "  or:        clipvault autostart on"
+  echo "Launcher:    clipvault launch  (also used by the app-grid icon)"
   echo "Then: clipvault shortcut install"
-  echo "Tray: enable the GNOME AppIndicator / Ayatana extension if needed."
+  echo "Tray: Ubuntu AppIndicator extension (ubuntu-appindicators@ubuntu.com) must be on."
 fi
 EOF
 chmod 755 "$DIST/DEBIAN/postinst"

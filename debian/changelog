@@ -1,3 +1,13 @@
+clipvault (0.2.8-1) UNRELEASED; urgency=medium
+
+  * New upstream release.
+  * Launcher starts daemon then shows UI (clipvault launch).
+  * Preferences/CLI start-at-login (systemd or XDG autostart).
+  * Single visible .desktop; remove legacy clipvault.desktop on upgrade.
+  * Tray: absolute icon path, stderr logging, SNI registration smoke.
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 30 Nov 2026 16:30:00 +0000
+
 clipvault (0.2.7-1) UNRELEASED; urgency=medium
 
   * New upstream release.

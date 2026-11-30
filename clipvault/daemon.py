@@ -340,6 +340,11 @@ class ClipVaultDaemon:
                 sys.exit(1)
             self._pid_claimed = True
             logger.info(msg)
+            # Drop stale clipvault.desktop that made a second app-grid icon.
+            with contextlib.suppress(Exception):
+                from .desktop_cleanup import cleanup_legacy_desktop_files
+
+                cleanup_legacy_desktop_files()
             # Keep GtkApplication alive with no visible windows (tray/daemon mode).
             self.app.hold()
             self._holding_app = True

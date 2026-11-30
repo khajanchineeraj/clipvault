@@ -68,6 +68,7 @@ run_required "ruff-format" ruff format --check clipvault tests scripts
 run_required "bandit" bandit -r clipvault -ll
 run_required "unit+coverage" ./scripts/run_unit_tests.sh
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
+run_required "sni-tray" ./scripts/smoke_sni.sh
 run_required "x11-clipboard" ./scripts/smoke_x11_clipboard.sh
 run_required "wayland-clipboard" ./scripts/smoke_wayland.sh
 run_required "network-isolation" ./scripts/smoke_network_isolation.sh

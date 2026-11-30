@@ -82,6 +82,85 @@ def _resolve_daemon_pid() -> int | None:
     return None
 
 
+def _dbus_name_has_owner() -> bool:
+    """True if the ClipVault application owns its session-bus name."""
+    try:
+        r = subprocess.run(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.DBus",
+                "--object-path",
+                "/org/freedesktop/DBus",
+                "--method",
+                "org.freedesktop.DBus.NameHasOwner",
+                APP_ID,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return False
+    return r.returncode == 0 and "true" in (r.stdout or "").lower()
+
+
+def _systemd_start() -> bool:
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "start", "clipvault.service"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return False
+    return r.returncode == 0
+
+
+def _wait_for_daemon(timeout: float = 8.0) -> bool:
+    """Wait until the daemon owns its D-Bus name or a live PID appears."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _dbus_name_has_owner():
+            return True
+        if _resolve_daemon_pid() is not None and _dbus_name_has_owner():
+            return True
+        # NameHasOwner can lag the PID file by a beat
+        if _resolve_daemon_pid() is not None:
+            time.sleep(0.15)
+            if _dbus_name_has_owner() or _dbus_activate("show"):
+                return True
+        time.sleep(0.15)
+    return _dbus_name_has_owner()
+
+
+def _spawn_daemon_background() -> None:
+    """Start the daemon out-of-process (non-systemd fallback)."""
+    import os
+    import shutil
+
+    path = shutil.which("clipvault-daemon")
+    if path:
+        subprocess.Popen(
+            [path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return
+    env = os.environ.copy()
+    subprocess.Popen(
+        [sys.executable, "-m", "clipvault.daemon"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=env,
+    )
+
+
 def show_window():
     """Toggle the ClipVault popup via D-Bus (fast path)."""
     # Prefer toggle so repeated Super+V / Ctrl+Alt+V closes the window
@@ -89,8 +168,66 @@ def show_window():
         return 0
     if _dbus_activate("show"):
         return 0
-    print("ClipVault daemon is not running. Start it with: clipvault start")
+    print("ClipVault daemon is not running. Start it with: clipvault launch")
     print("Or: systemctl --user start clipvault")
+    return 1
+
+
+def launch_app():
+    """Ensure the daemon is running (single-instance), then show the popup.
+
+    Used by the .desktop launcher so clicking ClipVault in the app grid
+    starts the service when needed and presents the history window.
+    """
+    if _dbus_name_has_owner() or _resolve_daemon_pid() is not None:
+        if _dbus_activate("toggle") or _dbus_activate("show"):
+            return 0
+        # PID exists but D-Bus not ready yet
+        if _wait_for_daemon(4.0) and (_dbus_activate("toggle") or _dbus_activate("show")):
+            return 0
+
+    started = _systemd_start()
+    if not started and _resolve_daemon_pid() is None:
+        try:
+            _spawn_daemon_background()
+        except OSError as e:
+            print(f"Failed to start ClipVault: {e}")
+            return 1
+
+    if not _wait_for_daemon(8.0):
+        print("ClipVault started but did not become ready on D-Bus in time.")
+        print("Try: systemctl --user status clipvault")
+        return 1
+
+    if _dbus_activate("toggle") or _dbus_activate("show"):
+        return 0
+    print("ClipVault is running but the popup could not be shown.")
+    return 1
+
+
+def autostart_cmd(action: str) -> int:
+    """CLI: clipvault autostart on|off|status."""
+    from . import autostart as autostart_mod
+
+    if action == "status":
+        enabled = autostart_mod.is_enabled()
+        print("on" if enabled else "off")
+        return 0 if enabled else 1
+    if action in ("on", "enable"):
+        result = autostart_mod.set_enabled(True)
+        if not result["ok"]:
+            print(f"Failed ({result['method']}): {result['detail']}")
+            return 1
+        print(f"Start at login enabled ({result['method']})")
+        return 0
+    if action in ("off", "disable"):
+        result = autostart_mod.set_enabled(False)
+        if not result["ok"]:
+            print(f"Failed ({result['method']}): {result['detail']}")
+            return 1
+        print(f"Start at login disabled ({result['method']})")
+        return 0
+    print(f"Unknown autostart action: {action}")
     return 1
 
 
@@ -270,11 +407,18 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("start", help="Start the daemon")
+    sub.add_parser(
+        "launch",
+        help="Start the daemon if needed (single-instance), then show the popup",
+    )
     sub.add_parser("show", help="Toggle clipboard history window (via D-Bus)")
     sub.add_parser("stop", help="Stop the daemon")
     sub.add_parser("status", help="Check daemon status")
     sub.add_parser("clear", help="Clear clipboard history")
     sub.add_parser("stats", help="Show statistics")
+
+    as_p = sub.add_parser("autostart", help="Enable/disable start at login")
+    as_p.add_argument("action", choices=["on", "off", "status", "enable", "disable"])
 
     panic_p = sub.add_parser("panic", help="Panic wipe all history and encryption key")
     panic_p.add_argument("--yes", action="store_true", help="Skip confirmation")
@@ -296,6 +440,8 @@ def main():
         from .daemon import main as daemon_main
 
         return daemon_main()
+    if args.command == "launch":
+        return launch_app()
     if args.command == "show":
         return show_window()
     if args.command == "stop":
@@ -306,6 +452,8 @@ def main():
         return clear_history()
     if args.command == "stats":
         return stats()
+    if args.command == "autostart":
+        return autostart_cmd(args.action)
     if args.command == "panic":
         return panic_cmd(yes=args.yes)
     if args.command == "shortcut":

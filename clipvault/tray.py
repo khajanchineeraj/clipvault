@@ -16,9 +16,25 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+def _tray_helper_log_path() -> Path:
+    # Prefer share/clipvault (already ReadWritePaths in the systemd unit).
+    base = os.environ.get("XDG_DATA_HOME")
+    root = Path(base) if base else Path.home() / ".local" / "share"
+    path = root / "clipvault"
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        cache = os.environ.get("XDG_CACHE_HOME")
+        path = (Path(cache) if cache else Path.home() / ".cache") / "clipvault"
+        path.mkdir(parents=True, exist_ok=True)
+    return path / "tray-helper.log"
 
 
 class TrayIndicator:
@@ -46,6 +62,7 @@ class TrayIndicator:
         self.lock_mgr = lock_mgr
         self.paused = False
         self._proc: subprocess.Popen | None = None
+        self._stderr_thread: threading.Thread | None = None
 
         self._start_helper()
 
@@ -76,6 +93,21 @@ class TrayIndicator:
             logger.debug("Tray probe failed: %s", e)
             return False
 
+    def _drain_stderr(self, proc: subprocess.Popen, log_path: Path) -> None:
+        """Forward helper stderr to the daemon log and a dedicated file."""
+        assert proc.stderr is not None
+        try:
+            with log_path.open("a", encoding="utf-8") as fh:
+                for raw in iter(proc.stderr.readline, b""):
+                    line = raw.decode("utf-8", errors="replace").rstrip()
+                    if not line:
+                        continue
+                    fh.write(line + "\n")
+                    fh.flush()
+                    logger.warning("tray-helper: %s", line)
+        except Exception as e:
+            logger.debug("tray-helper stderr drain ended: %s", e)
+
     def _start_helper(self) -> None:
         from .sandbox import detect_sandbox
 
@@ -98,6 +130,7 @@ class TrayIndicator:
             logger.info("gdbus not found; tray helper disabled")
             return
 
+        log_path = _tray_helper_log_path()
         try:
             self._proc = subprocess.Popen(
                 [sys.executable, "-m", "clipvault.tray_helper"],
@@ -105,7 +138,18 @@ class TrayIndicator:
                 stderr=subprocess.PIPE,
                 start_new_session=True,
             )
-            logger.info("Tray helper started (pid %s)", self._proc.pid)
+            self._stderr_thread = threading.Thread(
+                target=self._drain_stderr,
+                args=(self._proc, log_path),
+                name="clipvault-tray-stderr",
+                daemon=True,
+            )
+            self._stderr_thread.start()
+            logger.info(
+                "Tray helper started (pid %s); stderr → %s",
+                self._proc.pid,
+                log_path,
+            )
         except Exception as e:
             logger.warning("Could not start tray helper: %s", e)
             self._proc = None

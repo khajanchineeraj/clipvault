@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+  # <=0.2.7 shipped a second launcher name that duplicated the app-grid icon.
+  rm -f /usr/share/applications/clipvault.desktop
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+  fi
+fi
+
+#DEBHELPER#
+
+exit 0

@@ -167,6 +167,32 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page.set_title("General")
         page.set_icon_name("preferences-other-symbolic")
 
+        startup_group = Adw.PreferencesGroup()
+        startup_group.set_title("Startup")
+        startup_group.set_description(
+            "Start ClipVault when you log in (systemd user unit, or XDG autostart)."
+        )
+        autostart_row = Adw.SwitchRow()
+        autostart_row.set_title("Start at login")
+        try:
+            from .autostart import is_enabled as autostart_is_enabled
+            from .autostart import set_enabled as autostart_set_enabled
+
+            autostart_row.set_active(autostart_is_enabled())
+
+            def _on_autostart_toggled(row, _pspec):
+                result = autostart_set_enabled(row.get_active())
+                if not result.get("ok"):
+                    # Revert UI to actual state on failure
+                    row.set_active(autostart_is_enabled())
+
+            autostart_row.connect("notify::active", _on_autostart_toggled)
+        except Exception:
+            autostart_row.set_sensitive(False)
+            autostart_row.set_subtitle("Autostart unavailable in this environment")
+        startup_group.add(autostart_row)
+        page.add(startup_group)
+
         history_group = Adw.PreferencesGroup()
         history_group.set_title("History")
 

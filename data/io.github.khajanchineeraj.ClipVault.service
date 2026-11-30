@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.khajanchineeraj.ClipVault
+Exec=/usr/bin/clipvault-daemon
+SystemdService=clipvault.service

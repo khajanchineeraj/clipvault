@@ -1,4 +1,4 @@
-.TH CLIPVAULT 1 "November 2026" "clipvault 0.2.7" "User Commands"
+.TH CLIPVAULT 1 "November 2026" "clipvault 0.2.8" "User Commands"
 .SH NAME
 clipvault \- secure offline clipboard history manager
 .SH SYNOPSIS
@@ -8,11 +8,17 @@ clipvault \- secure offline clipboard history manager
 ClipVault stores encrypted clipboard history locally for GNOME desktops.
 It does not use the network. Start the user service with
 .B systemctl --user enable --now clipvault
+or
+.B clipvault autostart on
 then use this command to show the UI or manage the daemon.
 .SH COMMANDS
 .TP
+.B launch
+Start the daemon if it is not running (single-instance), then show the popup.
+This is what the application launcher runs.
+.TP
 .B start
-Start the ClipVault daemon.
+Start the ClipVault daemon (headless).
 .TP
 .B stop
 Stop the ClipVault daemon.
@@ -21,7 +27,10 @@ Stop the ClipVault daemon.
 Show whether the daemon is running.
 .TP
 .B show
-Open the history UI (default when no command is given).
+Toggle the history UI via D-Bus (daemon must already be running).
+.TP
+.B autostart on|off|status
+Enable or disable start at login (systemd user unit, or XDG autostart).
 .TP
 .B panic
 Trigger a panic wipe of stored history.

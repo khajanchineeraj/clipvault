@@ -628,6 +628,7 @@ class ClipVaultApp(Adw.Application):
 
         super().__init__(
             application_id=APP_ID,
+            # DEFAULT_FLAGS includes UNIQUE (single-instance on the session bus).
             flags=Gio.ApplicationFlags.DEFAULT_FLAGS | Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
         )
         self.storage = storage
@@ -669,7 +670,8 @@ class ClipVaultApp(Adw.Application):
             self.lock_mgr.update_activity()
 
     def do_command_line(self, command_line):
-        self.activate()
+        # Daemon / service start must stay headless; use clipvault launch|show
+        # (or D-Bus Activate) to present the popup.
         return 0
 
     def _ensure_window(self):

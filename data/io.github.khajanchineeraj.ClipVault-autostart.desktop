@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ClipVault (Autostart)
+Comment=Start ClipVault clipboard daemon at login
+Exec=clipvault launch
+Terminal=false
+NoDisplay=true
+Hidden=false
+X-GNOME-Autostart-enabled=true
+StartupNotify=false
+X-GNOME-Autostart-Phase=Application

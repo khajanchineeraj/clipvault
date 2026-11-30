@@ -30,10 +30,11 @@ Depends:
  python3-argon2,
  libsecret-1-0,
  wl-clipboard,
-Recommends:
  gir1.2-ayatanaappindicator3-0.1,
  adwaita-icon-theme,
  librsvg2-common,
+Recommends:
+ gir1.2-appindicator3-0.1,
 Description: secure offline clipboard history manager for GNOME
  ClipVault is a privacy-focused clipboard history manager for GNOME
  desktops. Clipboard contents are encrypted at rest (AES-GCM) with the

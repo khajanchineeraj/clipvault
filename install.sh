@@ -128,38 +128,43 @@ else
     echo "  Or start manually: clipvault start"
 fi
 
-# Autostart fallback (disabled — systemd is primary)
+# Autostart fallback (NoDisplay — systemd is primary; avoid a second launcher icon)
 AUTOSTART_DIR="$HOME/.config/autostart"
 mkdir -p "$AUTOSTART_DIR"
-cat > "$AUTOSTART_DIR/clipvault.desktop" << EOF
+APP_ID="io.github.khajanchineeraj.ClipVault"
+rm -f "$AUTOSTART_DIR/clipvault.desktop" "$AUTOSTART_DIR/${APP_ID}.desktop"
+cat > "$AUTOSTART_DIR/${APP_ID}-autostart.desktop" << EOF
 [Desktop Entry]
 Type=Application
-Name=ClipVault
-Comment=Secure offline clipboard history
-Exec=$BIN_DIR/clipvault-daemon
+Name=ClipVault (Autostart)
+Comment=Start ClipVault clipboard daemon at login
+Exec=$BIN_DIR/clipvault launch
 Terminal=false
+NoDisplay=true
 Hidden=false
-X-GNOME-Autostart-enabled=false
+X-GNOME-Autostart-enabled=true
 StartupNotify=false
 EOF
 
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"
-APP_ID="io.github.khajanchineeraj.ClipVault"
+# Exactly one visible launcher entry (remove legacy clipvault.desktop symlink/name)
+rm -f "$APPS_DIR/clipvault.desktop"
 cat > "$APPS_DIR/${APP_ID}.desktop" << EOF
 [Desktop Entry]
 Type=Application
 Name=ClipVault
 GenericName=Clipboard Manager
 Comment=Secure offline clipboard history for GNOME
-Exec=$BIN_DIR/clipvault show
+Exec=$BIN_DIR/clipvault launch
 Icon=edit-paste-symbolic
 Terminal=false
 Categories=Utility;GTK;
 Keywords=clipboard;history;paste;secure;
 StartupNotify=true
+DBusActivatable=true
+SingleMainWindow=true
 EOF
-ln -sfn "${APP_ID}.desktop" "$APPS_DIR/clipvault.desktop"
 if [[ -f "$SCRIPT_DIR/data/${APP_ID}.metainfo.xml" ]]; then
     META_DIR="$HOME/.local/share/metainfo"
     mkdir -p "$META_DIR"

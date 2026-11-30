@@ -46,7 +46,7 @@ exit; prints a summary table.
 Release without GHA:
 
 ```bash
-./scripts/release_local.sh 0.2.7
+./scripts/release_local.sh 0.2.8
 ```
 
 GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend

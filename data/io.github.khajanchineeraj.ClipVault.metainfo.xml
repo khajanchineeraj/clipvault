@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.8" date="2026-11-30">
+      <description>
+        <p>Launcher starts daemon and shows UI; start-at-login preference; single app-grid icon; tray icon fix for Ubuntu GNOME AppIndicator.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.2.8</url>
+    </release>
     <release version="0.2.7" date="2026-11-30">
       <description>
         <p>Fix read-only install crash in icon theme setup; ship prebuilt icons; installed-package CI smoke.</p>

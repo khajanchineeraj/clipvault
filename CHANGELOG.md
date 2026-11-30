@@ -4,6 +4,21 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-11-30
+
+### Fixed
+
+- App-grid launcher now starts the daemon if needed and shows the popup (`clipvault launch`; `.desktop` `Exec=` + D-Bus service file)
+- Duplicate ClipVault icons: stop shipping `clipvault.desktop` symlink next to `io.github.khajanchineeraj.ClipVault.desktop`; remove it in `postinst` and on first daemon start under `~/.local`
+- Tray icon missing on Ubuntu GNOME: use absolute SVG + `set_icon_theme_path`, log tray-helper stderr, keep `gir1.2-ayatanaappindicator3-0.1` in Depends
+- Autostart helper entries use `NoDisplay=true` so they never appear in the launcher
+
+### Added
+
+- Preferences toggle **Start at login** + CLI `clipvault autostart on|off|status` (systemd user unit when present, else XDG autostart)
+- D-Bus activation service `io.github.khajanchineeraj.ClipVault.service`
+- Tests: desktop dedupe, autostart round-trip, launch-starts-daemon, mock StatusNotifierWatcher SNI registration (`scripts/smoke_sni.sh`)
+
 ## [0.2.7] — 2026-11-30
 
 ### Fixed

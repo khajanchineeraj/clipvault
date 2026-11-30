@@ -1,2 +1,4 @@
 data/io.github.khajanchineeraj.ClipVault.desktop usr/share/applications/
+data/io.github.khajanchineeraj.ClipVault-autostart.desktop etc/xdg/autostart/
+data/io.github.khajanchineeraj.ClipVault.service usr/share/dbus-1/services/
 data/io.github.khajanchineeraj.ClipVault.metainfo.xml usr/share/metainfo/
