@@ -110,4 +110,4 @@ modules:
         url: https://github.com/khajanchineeraj/clipvault.git
         tag: v0.2.4
         # Annotated tag peels to this commit (do not rewrite the tag).
-        commit: REPLACE_WITH_V0_2_4_TAG_SHA
+        commit: 9be6851b6072e31f069c259391afac3fe4be5e91
