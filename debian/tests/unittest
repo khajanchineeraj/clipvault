@@ -1,17 +1,21 @@
 #!/bin/sh
 set -eu
-# Autopkgtest starts this script in the unpacked source tree. Copy enough of
-# that tree into AUTOPKGTEST_TMP for tests that read sibling paths
-# (scripts/, packaging/, snap/, CHANGELOG.md, requirements.txt, clipvault/*.py
-# as text), but force imports to use the installed binary package.
+# Autopkgtest starts this script in the unpacked source tree. Copy the tree
+# into AUTOPKGTEST_TMP so relative-path tests (scripts/, packaging/, snap/,
+# CHANGELOG.md, requirements.txt, clipvault/*.py as text) work.
+#
+# cwd is normally prepended to sys.path and would shadow the installed
+# package; use -P / PYTHONSAFEPATH plus PYTHONPATH so imports resolve to
+# the binary package under /usr.
 SRC="$PWD"
 TMP="${AUTOPKGTEST_TMP:?}"
 
 cp -a "$SRC"/. "$TMP"/
 cd "$TMP"
 
-DIST_PACKAGES="$(python3 -c 'import clipvault, pathlib; print(pathlib.Path(clipvault.__file__).resolve().parents[1])')"
+DIST_PACKAGES="$(python3 -P -c 'import clipvault, pathlib; print(pathlib.Path(clipvault.__file__).resolve().parents[1])')"
 export PYTHONPATH="$DIST_PACKAGES"
-python3 -c 'import clipvault; p=clipvault.__file__; assert "/usr/" in p, p'
+export PYTHONSAFEPATH=1
 
-python3 -m unittest discover -s tests -v
+python3 -P -c 'import clipvault; p=clipvault.__file__; assert "/usr/" in p, p'
+python3 -P -m unittest discover -s tests -v
