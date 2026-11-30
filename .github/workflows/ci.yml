@@ -232,13 +232,11 @@ jobs:
         run: |
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
-          # Satisfy runtime Depends so autopkgtest can install the binary.
-          apt-get install -y --no-install-recommends \
-            python3-gi python3-gi-cairo python3-cryptography \
-            python3-secretstorage python3-argon2 libsecret-1-0 \
-            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 gir1.2-secret-1 \
-            wl-clipboard
-          # null virt server is enough for Architecture: all + unit tests.
-          autopkgtest --output-dir="${RUNNER_TEMP:-/tmp}/autopkgtest-clipvault" \
-            ../*.changes -- null
+          # null has no revert capability, so local .changes binaries cannot be
+          # installed by autopkgtest itself. Install the .deb first, then run
+          # tests with -B (use already-installed binaries).
+          apt-get install -y --no-install-recommends ../clipvault_*.deb
+          autopkgtest -B \
+            --output-dir="${RUNNER_TEMP:-/tmp}/autopkgtest-clipvault" \
+            ../clipvault_*.dsc -- null
 
