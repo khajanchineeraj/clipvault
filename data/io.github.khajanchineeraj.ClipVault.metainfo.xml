@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.1" date="2026-11-30">
+      <description>
+        <p>Fix Flatpak/Snap packaging builds (setuptools package discovery; Snap dump+stage-packages).</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.2.1</url>
+    </release>
     <release version="0.2.0" date="2026-11-30">
       <description>
         <p>Sandboxed Flatpak and Snap packages with no network access, sandbox detection, and graceful desktop fallbacks.</p>

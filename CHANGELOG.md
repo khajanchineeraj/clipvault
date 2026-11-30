@@ -4,6 +4,14 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-11-30
+
+### Packaging fixes
+
+- Constrain setuptools package discovery to `clipvault*` (Flatpak `pip install .` no longer picks up `snap/`/`data/`/`flathub/`)
+- Snap build: replace `python` plugin with `dump` + Ubuntu stage-packages to avoid gnome-extension pip/venv conflict
+- Release workflow re-cut as **v0.2.1** (v0.2.0 tag kept; do not rewrite history)
+
 ## [0.2.0] — 2026-11-30
 
 ### Packaging / sandbox (Phase 3)

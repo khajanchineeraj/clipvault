@@ -1,11 +1,14 @@
 # ClipVault Snap — strict confinement, no network plugs.
 #
+# Custom install + Ubuntu stage-packages (not the python plugin) to avoid a
+# known pip/venv conflict with the gnome extension SDK.
+#
 # Network isolation comes from Snap confinement (not systemd IPAddressDeny).
 # Tray, wl-paste --watch, and keyring are best-effort inside the sandbox and
 # are not verified on a real GNOME desktop in CI.
 name: clipvault
 base: core24
-version: "0.2.0"
+version: "0.2.1"
 summary: Secure offline clipboard history for Ubuntu/GNOME
 description: |
   ClipVault keeps recent clipboard items (text and images) encrypted on disk,
@@ -31,6 +34,8 @@ apps:
     extensions: [gnome]
     command: bin/clipvault
     desktop: share/applications/io.github.khajanchineeraj.ClipVault.desktop
+    environment:
+      PYTHONPATH: $SNAP/lib/python3/dist-packages:$SNAP/usr/lib/python3/dist-packages
     plugs:
       - wayland
       - x11
@@ -46,6 +51,8 @@ apps:
     command: bin/clipvault-daemon
     daemon: simple
     daemon-scope: user
+    environment:
+      PYTHONPATH: $SNAP/lib/python3/dist-packages:$SNAP/usr/lib/python3/dist-packages
     plugs:
       - wayland
       - x11
@@ -56,7 +63,6 @@ apps:
       - opengl
     # Explicitly NO network / network-bind.
 
-
 parts:
   wl-clipboard:
     plugin: nil
@@ -64,14 +70,16 @@ parts:
       - wl-clipboard
 
   clipvault:
-    plugin: python
+    plugin: nil
     source: .
     source-type: local
-    python-requirements:
-      - requirements-snap.txt
     stage-packages:
+      - python3
       - python3-gi
       - python3-gi-cairo
+      - python3-cryptography
+      - python3-secretstorage
+      - python3-argon2
       - gir1.2-gtk-4.0
       - gir1.2-adw-1
       - gir1.2-gdkpixbuf-2.0
@@ -79,10 +87,18 @@ parts:
       - gir1.2-ayatanaappindicator3-0.1
     override-build: |
       craftctl default
+      mkdir -p "$CRAFT_PART_INSTALL/lib/python3/dist-packages"
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+      mkdir -p "$CRAFT_PART_INSTALL/share/applications"
+      mkdir -p "$CRAFT_PART_INSTALL/share/metainfo"
+      cp -a clipvault "$CRAFT_PART_INSTALL/lib/python3/dist-packages/"
+      install -Dm755 clipvault-cli "$CRAFT_PART_INSTALL/bin/clipvault"
       install -Dm755 clipvault-daemon "$CRAFT_PART_INSTALL/bin/clipvault-daemon"
       install -Dm644 data/io.github.khajanchineeraj.ClipVault.desktop \
         "$CRAFT_PART_INSTALL/share/applications/io.github.khajanchineeraj.ClipVault.desktop"
       install -Dm644 data/io.github.khajanchineeraj.ClipVault.metainfo.xml \
         "$CRAFT_PART_INSTALL/share/metainfo/io.github.khajanchineeraj.ClipVault.metainfo.xml"
-    organize:
-      bin/clipvault: bin/clipvault
+    prime:
+      - -usr/share/doc
+      - -usr/share/man
+      - -usr/include
