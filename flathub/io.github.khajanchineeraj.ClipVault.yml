@@ -1,5 +1,5 @@
 # Flathub submission copy. Keep finish-args identical to packaging/flatpak/.
-# After tagging v0.2.3, set modules→clipvault→sources commit to that tag's SHA.
+# Annotated tag peels to commit below (do not rewrite the tag).
 # See docs/FLATHUB_SUBMISSION.md.
 app-id: io.github.khajanchineeraj.ClipVault
 runtime: org.gnome.Platform
@@ -110,4 +110,4 @@ modules:
         url: https://github.com/khajanchineeraj/clipvault.git
         tag: v0.2.3
         # Annotated tag peels to this commit (do not rewrite the tag).
-        commit: REPLACE_WITH_V0_2_3_TAG_SHA
+        commit: 8680631ce37b9428da2fadf7835276cfbfcd72b4
