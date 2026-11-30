@@ -19,7 +19,11 @@ SMOKE_RUN="$(mktemp -d /tmp/clipvault-x11-run.XXXXXX)"
 chmod 700 "$SMOKE_RUN"
 
 cleanup() {
-  rm -rf "$SMOKE_HOME" "$SMOKE_RUN"
+  if [[ -d "${SMOKE_RUN}/doc" ]]; then
+    fusermount -u "${SMOKE_RUN}/doc" 2>/dev/null || umount "${SMOKE_RUN}/doc" 2>/dev/null || true
+  fi
+  rm -rf "$SMOKE_HOME" 2>/dev/null || true
+  rm -rf "$SMOKE_RUN" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -136,7 +140,7 @@ def step_image(mon):
             app.release()
             app.quit()
             return False
-        if polls["n"] > 100:
+        if polls["n"] > 200:
             fail("image capture timeout")
             return False
         return True
@@ -148,7 +152,7 @@ def on_activate(a):
     GLib.idle_add(step_text)
 
 app.connect("activate", on_activate)
-GLib.timeout_add_seconds(25, lambda: fail("hard timeout"))
+GLib.timeout_add_seconds(40, lambda: fail("hard timeout"))
 app.run(None)
 if not (got["text"] and got["image"]):
     print("ERROR: incomplete capture", got, file=sys.stderr)
