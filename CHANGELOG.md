@@ -14,6 +14,7 @@ All notable changes to ClipVault are documented in this file.
 - Installed-`.deb` smoke: set `PYTHONPATH=/usr/lib/clipvault` so bare `import clipvault` works
 - Lintian `debian-changelog-line-too-long` on 0.2.7 changelog entries
 - Daemon smoke no longer soft-fails `clipvault show`; fails on tracebacks in logs
+- X11/GTK monitor: prefer `image/*` clipboard MIME and reject PNG-looking “text” so images are not stored as text
 
 ### Added
 

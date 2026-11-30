@@ -169,12 +169,16 @@ crypto.set_key(key)
 storage = ClipboardStorage(crypto_manager=crypto)
 hist = storage.get_history(limit=50)
 texts = [e.get("text") for e in hist if e.get("type") == "text"]
-images = [e for e in hist if e.get("type") == "image"]
+# storage uses content_type "image/png" (not bare "image")
+images = [e for e in hist if str(e.get("type", "")).startswith("image/")]
 print("history texts:", texts)
-print("image entries:", len(images))
+print("image entries:", len(images), [e.get("type") for e in images])
 assert any(t and "clipvault-installed-smoke-text" in t for t in texts), hist
+# PNG must not be stored as text
+assert not any(t and t.startswith("\x89PNG") for t in texts if t), texts
 print("TEXT CAPTURE OK")
-assert images, "expected at least one image history entry"
+assert images, f"expected at least one image/* history entry, got {hist!r}"
+assert any(e.get("data", b"").startswith(b"\x89PNG") for e in images), images
 print("IMAGE CAPTURE OK")
 PY
 

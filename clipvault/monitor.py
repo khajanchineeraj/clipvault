@@ -83,8 +83,25 @@ class ClipboardMonitor:
             logger.info("Skipping password manager content")
             return
 
-        # Check for text content
+        # Prefer image MIME when present so PNG is not ingested as text
+        # (GDK/X11 can sometimes synthesize a text offer for image/png).
+        if self._has_image_offer(clipboard):
+            clipboard.read_texture_async(None, self._on_texture_read)
+            return
+
         clipboard.read_text_async(None, self._on_text_read)
+
+    def _has_image_offer(self, clipboard) -> bool:
+        """True if the clipboard advertises an image MIME type."""
+        try:
+            formats = clipboard.get_formats()
+            if not formats:
+                return False
+            mime_types = formats.get_mime_types() or []
+            return any(m.startswith("image/") or m in ("pixbuf", "texture") for m in mime_types)
+        except Exception as e:
+            logger.debug(f"Could not check image MIME types: {e}")
+            return False
 
     def _has_password_hint(self, clipboard) -> bool:
         """Check if clipboard has password manager hints.
@@ -117,22 +134,39 @@ class ClipboardMonitor:
         else:
             logger.info("Clipboard monitoring resumed")
 
+    @staticmethod
+    def _looks_like_binary_text(text: str) -> bool:
+        """Reject PNG/NUL-heavy payloads that should be image captures."""
+        if not text:
+            return False
+        if text.startswith("\x89PNG") or text.startswith("PNG\r\n"):
+            return True
+        sample = text[:256]
+        if "\x00" in sample:
+            return True
+        # High ratio of non-text bytes after latin-1 round-trip heuristics
+        non_text = sum(1 for ch in sample if ord(ch) < 9 or (13 < ord(ch) < 32))
+        return non_text > max(8, len(sample) // 8)
+
     def _on_text_read(self, clipboard, result):
         """Handle text read result."""
         try:
             text = clipboard.read_text_finish(result)
 
             if text and text != self.last_text:
-                self.last_text = text
-                if self.on_text:
-                    self.on_text(text)
-                logger.debug("Text clipboard change detected")
-                return
+                if self._looks_like_binary_text(text):
+                    logger.debug("Ignoring binary-looking clipboard text; trying image")
+                else:
+                    self.last_text = text
+                    if self.on_text:
+                        self.on_text(text)
+                    logger.debug("Text clipboard change detected")
+                    return
 
         except Exception as e:
             logger.debug(f"No text content or error: {e}")
 
-        # If no text, check for image
+        # If no usable text, check for image
         clipboard.read_texture_async(None, self._on_texture_read)
 
     def _on_texture_read(self, clipboard, result):

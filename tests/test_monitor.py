@@ -69,6 +69,35 @@ class TestClipboardMonitorHelpers(unittest.TestCase):
         mon._on_text_read(clipboard, mock.Mock())
         clipboard.read_texture_async.assert_called_once()
 
+    def test_png_magic_text_falls_through_to_texture(self):
+        seen = []
+        mon = ClipboardMonitor(on_text=seen.append)
+        clipboard = mock.Mock()
+        clipboard.read_text_finish.return_value = "\x89PNG\r\n\x1a\n"
+        mon._on_text_read(clipboard, mock.Mock())
+        self.assertEqual(seen, [])
+        clipboard.read_texture_async.assert_called_once()
+
+    def test_has_image_offer(self):
+        mon = ClipboardMonitor()
+        formats = mock.Mock()
+        formats.get_mime_types.return_value = ["image/png", "text/plain"]
+        clipboard = mock.Mock()
+        clipboard.get_formats.return_value = formats
+        self.assertTrue(mon._has_image_offer(clipboard))
+
+    def test_clipboard_changed_prefers_image_mime(self):
+        mon = ClipboardMonitor()
+        mon._monitoring = True
+        clipboard = mock.Mock()
+        with (
+            mock.patch.object(mon, "_has_password_hint", return_value=False),
+            mock.patch.object(mon, "_has_image_offer", return_value=True),
+        ):
+            mon._on_clipboard_changed(clipboard)
+        clipboard.read_texture_async.assert_called_once()
+        clipboard.read_text_async.assert_not_called()
+
     def test_on_texture_read_uses_save_to_png_bytes(self):
         seen = []
         mon = ClipboardMonitor(on_image=lambda d, f: seen.append((d, f)))
