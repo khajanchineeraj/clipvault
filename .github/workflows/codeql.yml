@@ -42,3 +42,13 @@ jobs:
         uses: github/codeql-action/analyze@2d92b76c45b91eb80fc44c74ce3fce0ee94e8f9d # v3.30.0
         with:
           category: "/language:python"
+          # Analysis is the gate; SARIF upload needs Code scanning enabled (owner setting).
+          upload: false
+          output: ${{ runner.temp }}/codeql-results
+
+      - name: Upload CodeQL SARIF to code scanning
+        uses: github/codeql-action/upload-sarif@2d92b76c45b91eb80fc44c74ce3fce0ee94e8f9d # v3.30.0
+        continue-on-error: true
+        with:
+          sarif_file: ${{ runner.temp }}/codeql-results
+          category: "/language:python"
