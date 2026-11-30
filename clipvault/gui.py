@@ -291,6 +291,12 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         header.pack_end(menu_button)
         self.main_box.append(header)
 
+        # One-time GNOME Wayland capture hint (re-login / extensions disabled)
+        self._ext_banner = Adw.Banner()
+        self._ext_banner.set_revealed(False)
+        self._ext_banner.connect("button-clicked", self._on_ext_banner_dismiss)
+        self.main_box.append(self._ext_banner)
+
         # Search + Incognito row
         search_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         search_row.set_margin_start(12)
@@ -384,8 +390,50 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 
     def _on_map(self, *_):
         self._update_lock_visibility()
+        self._update_extension_banner()
         if self.lock_mgr:
             self.lock_mgr.update_activity()
+
+    def _on_ext_banner_dismiss(self, *_args):
+        self._ext_banner.set_revealed(False)
+        if not self.config:
+            return
+        hint = {}
+        if self.daemon and hasattr(self.daemon, "extension_ui_hint"):
+            hint = self.daemon.extension_ui_hint() or {}
+        if hint.get("blocked"):
+            self.config.set("extensions_disabled_banner_dismissed", True)
+        else:
+            self.config.set("relogin_banner_dismissed", True)
+
+    def _update_extension_banner(self):
+        """Show a one-time banner when capture needs a re-login (or extensions off)."""
+        if not hasattr(self, "_ext_banner"):
+            return
+        hint = {}
+        if self.daemon and hasattr(self.daemon, "extension_ui_hint"):
+            hint = self.daemon.extension_ui_hint() or {}
+        message = hint.get("message")
+        if not message:
+            self._ext_banner.set_revealed(False)
+            return
+        if hint.get("blocked"):
+            if self.config and self.config.get("extensions_disabled_banner_dismissed"):
+                self._ext_banner.set_revealed(False)
+                return
+            self._ext_banner.set_title(message)
+            self._ext_banner.set_button_label("Dismiss")
+            self._ext_banner.set_revealed(True)
+            return
+        if hint.get("needs_relogin"):
+            if self.config and self.config.get("relogin_banner_dismissed"):
+                self._ext_banner.set_revealed(False)
+                return
+            self._ext_banner.set_title(message)
+            self._ext_banner.set_button_label("Got it")
+            self._ext_banner.set_revealed(True)
+            return
+        self._ext_banner.set_revealed(False)
 
     def _update_lock_visibility(self):
         locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)

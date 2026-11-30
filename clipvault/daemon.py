@@ -52,7 +52,13 @@ class ClipVaultDaemon:
             logger.info("Generating new encryption key")
             key = self.crypto.generate_key()
             if not self.keyring.store_key(key):
-                raise RuntimeError("Could not initialize secure key storage")
+                # Headless / broken Secret Service: fall back to file keyring
+                from .crypto import FallbackKeyringManager
+
+                logger.warning("GNOME Keyring store failed; falling back to file key storage")
+                self.keyring = FallbackKeyringManager()
+                if not self.keyring.store_key(key):
+                    raise RuntimeError("Could not initialize secure key storage")
         self.crypto.set_key(key)
 
         self.storage = ClipboardStorage(
@@ -83,13 +89,35 @@ class ClipVaultDaemon:
                 on_image=self._on_image_captured,
             )
             self.monitor_type = "gnome-shell"
-            # Best-effort: install extension files for the user
+            self._extension_status = {
+                "needs_relogin": False,
+                "blocked": False,
+                "message": None,
+            }
             try:
-                from .extension import enable as enable_extension
+                from . import extension as ext_mod
 
-                GLib.idle_add(lambda: enable_extension() and False)
+                def _auto_enable_extension():
+                    status = ext_mod.ensure_enabled(allow_user_copy=False)
+                    self._extension_status = status
+                    if status.get("blocked"):
+                        logger.warning("%s", status.get("message") or status.get("detail"))
+                    elif status.get("needs_relogin"):
+                        logger.info("%s", status.get("message"))
+                    else:
+                        logger.info(
+                            "Shell extension: enabled=%s active=%s",
+                            status.get("enabled"),
+                            status.get("active"),
+                        )
+                    win = getattr(self.app, "window", None) if self.app else None
+                    if win is not None and hasattr(win, "_update_extension_banner"):
+                        win._update_extension_banner()
+                    return False
+
+                GLib.idle_add(_auto_enable_extension)
             except Exception as e:
-                logger.warning("Could not auto-install Shell extension: %s", e)
+                logger.warning("Could not auto-enable Shell extension: %s", e)
         elif backend == "wl-clipboard":
             logger.info("Using wl-clipboard monitor (data-control compositor)")
             try:
@@ -156,6 +184,12 @@ class ClipVaultDaemon:
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
 
+        if not hasattr(self, "_extension_status"):
+            self._extension_status = {
+                "needs_relogin": False,
+                "blocked": False,
+                "message": None,
+            }
         self.pid_file = pid_file_path()
         self._stopped = False
         self._holding_app = False
@@ -342,6 +376,27 @@ class ClipVaultDaemon:
 
     # ---- lifecycle ----
 
+    def extension_ui_hint(self) -> dict:
+        """Status for the one-time re-login / extensions-disabled banner."""
+        return getattr(
+            self,
+            "_extension_status",
+            {"needs_relogin": False, "blocked": False, "message": None},
+        )
+
+    def _ensure_login_autostart(self):
+        """Enable the user unit when Start-at-login is preferred (default True)."""
+        prefer = True
+        if self.config is not None:
+            prefer = bool(self.config.get("start_at_login", True))
+        from . import autostart as autostart_mod
+
+        if prefer:
+            if not autostart_mod.is_enabled():
+                result = autostart_mod.set_enabled(True)
+                logger.info("Start-at-login ensure: %s", result)
+        # If the user turned it off in Preferences, leave it disabled.
+
     def _handle_signal(self, signum, frame):
         logger.info(f"Received signal {signum}, shutting down...")
         self.stop()
@@ -366,6 +421,9 @@ class ClipVaultDaemon:
             if self.tray is not None:
                 with contextlib.suppress(Exception):
                     self.tray.start()
+            # Honor Start-at-login preference (default on after package install).
+            with contextlib.suppress(Exception):
+                self._ensure_login_autostart()
             # Keep GtkApplication alive with no visible windows (tray/daemon mode).
             self.app.hold()
             self._holding_app = True

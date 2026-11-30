@@ -3,3 +3,4 @@ data/io.github.khajanchineeraj.ClipVault-autostart.desktop etc/xdg/autostart/
 data/io.github.khajanchineeraj.ClipVault.service usr/share/dbus-1/services/
 data/io.github.khajanchineeraj.ClipVault.metainfo.xml usr/share/metainfo/
 gnome-shell-extension/clipvault@khajanchineeraj.github.io usr/share/gnome-shell/extensions/clipvault@khajanchineeraj.github.io/
+debian/90-clipvault.preset usr/lib/systemd/user-preset/

@@ -7,6 +7,12 @@ if [ "$1" = "configure" ]; then
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
   fi
+
+  # Enable the user unit for all accounts (Start at login). Users can turn it
+  # off in Preferences → Start at login. Prefer --global; fall back to preset.
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --global enable clipvault.service >/dev/null 2>&1 || true
+  fi
 fi
 
 #DEBHELPER#

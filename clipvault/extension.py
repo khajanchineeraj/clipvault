@@ -1,4 +1,11 @@
-"""Install / enable the ClipVault GNOME Shell extension."""
+"""GNOME Shell extension: system package + per-user enablement.
+
+The .deb ships the extension at
+``/usr/share/gnome-shell/extensions/clipvault@…/``. On daemon start we
+append the UUID to ``org.gnome.shell enabled-extensions`` via Gio.Settings
+(without clobbering other extensions). Wayland sessions need one log
+out/in before Shell loads a newly enabled extension.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +18,14 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 EXTENSION_UUID = "clipvault@khajanchineeraj.github.io"
+EXTENSION_BUS_NAME = "org.gnome.Shell.Extensions.clipvault"
 EXTENSION_FILES = ("metadata.json", "extension.js")
+
+RELOGIN_MESSAGE = "Log out and back in once to enable clipboard capture"
+EXTENSIONS_DISABLED_MESSAGE = (
+    "GNOME user extensions are disabled — turn them on in Settings → Extensions "
+    "so ClipVault can capture the clipboard"
+)
 
 
 def _user_extensions_dir() -> Path:
@@ -33,15 +47,20 @@ def _packaged_extension_dir() -> Path | None:
 
 
 def is_installed() -> bool:
-    user = _user_extensions_dir()
-    if (user / "metadata.json").is_file():
-        return True
+    """True when the extension files are available (system or user copy)."""
     packaged = _packaged_extension_dir()
-    return packaged is not None and packaged.as_posix().startswith("/usr/")
+    if packaged is not None:
+        return True
+    user = _user_extensions_dir()
+    return (user / "metadata.json").is_file()
 
 
 def install_user_copy() -> Path:
-    """Copy the extension into ~/.local/share/gnome-shell/extensions/."""
+    """Fallback: copy into ``~/.local/share/gnome-shell/extensions/``.
+
+    Prefer the system package path from the .deb; this is only for
+    ``clipvault extension install`` when the package files are missing.
+    """
     src = _packaged_extension_dir()
     if src is None:
         raise FileNotFoundError(f"ClipVault Shell extension sources not found ({EXTENSION_UUID})")
@@ -54,67 +73,206 @@ def install_user_copy() -> Path:
     return dest
 
 
-def enable() -> dict:
-    """Install (user copy) and enable via gnome-extensions when available."""
-    result: dict = {"ok": False, "installed": None, "enabled": False, "detail": ""}
+def _shell_settings():
+    """Return Gio.Settings for org.gnome.shell, or None."""
     try:
-        path = install_user_copy()
-        result["installed"] = str(path)
+        import gi
+
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+
+        if not Gio.Settings.list_schemas() and hasattr(Gio.Settings, "list_relocatable_schemas"):
+            pass
+        # Schema may be missing in minimal CI images
+        source = Gio.SettingsSchemaSource.get_default()
+        if source is None or source.lookup("org.gnome.shell", True) is None:
+            return None
+        return Gio.Settings.new("org.gnome.shell")
     except Exception as e:
-        result["detail"] = str(e)
-        return result
+        logger.debug("Gio.Settings unavailable: %s", e)
+        return None
 
-    # Prefer gnome-extensions (talks to Shell); fall back to gsettings so
-    # enable works even when org.gnome.Shell.Extensions / gjs is unavailable.
+
+def _dbus_name_has_owner(name: str) -> bool:
+    if not shutil.which("gdbus"):
+        return False
+    try:
+        r = subprocess.run(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.DBus",
+                "--object-path",
+                "/org/freedesktop/DBus",
+                "--method",
+                "org.freedesktop.DBus.NameHasOwner",
+                name,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return False
+    return r.returncode == 0 and "true" in (r.stdout or "").lower()
+
+
+def is_extension_active() -> bool:
+    """True when the running Shell has loaded our extension (D-Bus name up)."""
+    if _dbus_name_has_owner(EXTENSION_BUS_NAME):
+        return True
     gnome_ext = shutil.which("gnome-extensions")
-    if gnome_ext:
+    if not gnome_ext:
+        return False
+    try:
+        r = subprocess.run(
+            [gnome_ext, "info", EXTENSION_UUID],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        out = (r.stdout or "") + (r.stderr or "")
+        # ACTIVE = loaded in this session; ENABLED = listed but may need re-login
+        return "State: ACTIVE" in out
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def is_listed_enabled() -> bool:
+    """True when UUID is in org.gnome.shell enabled-extensions."""
+    settings = _shell_settings()
+    if settings is not None:
         try:
-            r = subprocess.run(
-                [gnome_ext, "enable", EXTENSION_UUID],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            if r.returncode == 0:
-                result["enabled"] = True
-                result["detail"] = (r.stderr or r.stdout or "enabled").strip()
-                result["ok"] = True
-                return result
-            result["detail"] = (r.stderr or r.stdout or "enable failed").strip()
-        except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
-            result["detail"] = str(e)
-
-    if _enable_via_gsettings():
-        result["enabled"] = True
-        result["detail"] = (
-            result.get("detail") or "enabled via gsettings"
-        ) + "; log out/in if Shell was already running"
-        result["ok"] = True
-        return result
-
-    result["detail"] = (
-        (result.get("detail") + "; " if result.get("detail") else "")
-        + f"Extension files installed; enable with: "
-        f"gnome-extensions enable {EXTENSION_UUID} "
-        "(or Extensions app), then log out/in"
-    )
-    result["ok"] = True
-    return result
-
-
-def _enable_via_gsettings() -> bool:
-    """Append UUID to org.gnome.shell enabled-extensions (dconf)."""
+            return EXTENSION_UUID in list(settings.get_strv("enabled-extensions"))
+        except Exception:
+            pass
     gsettings = shutil.which("gsettings")
     if not gsettings:
         return False
     try:
-        subprocess.run(
-            [gsettings, "set", "org.gnome.shell", "disable-user-extensions", "false"],
+        r = subprocess.run(
+            [gsettings, "get", "org.gnome.shell", "enabled-extensions"],
             capture_output=True,
             text=True,
             timeout=5,
             check=False,
         )
+        return EXTENSION_UUID in (r.stdout or "")
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def user_extensions_disabled() -> bool:
+    settings = _shell_settings()
+    if settings is not None:
+        try:
+            return bool(settings.get_boolean("disable-user-extensions"))
+        except Exception:
+            return False
+    gsettings = shutil.which("gsettings")
+    if not gsettings:
+        return False
+    try:
+        r = subprocess.run(
+            [gsettings, "get", "org.gnome.shell", "disable-user-extensions"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        return "true" in (r.stdout or "").lower()
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def ensure_enabled(*, allow_user_copy: bool = False) -> dict:
+    """Ensure the extension is listed in enabled-extensions (auto path).
+
+    Does not clobber other UUIDs. If ``disable-user-extensions`` is true,
+    leaves settings alone and returns ``blocked=True`` so the UI can notify.
+
+    Returns keys: ok, enabled, active, needs_relogin, blocked, detail, installed.
+    """
+    result: dict = {
+        "ok": False,
+        "enabled": False,
+        "active": False,
+        "needs_relogin": False,
+        "blocked": False,
+        "detail": "",
+        "installed": None,
+        "message": None,
+    }
+
+    packaged = _packaged_extension_dir()
+    if packaged is not None:
+        result["installed"] = str(packaged)
+    elif allow_user_copy:
+        try:
+            result["installed"] = str(install_user_copy())
+        except Exception as e:
+            result["detail"] = str(e)
+            return result
+    else:
+        # System package missing — try user copy as last resort for daemon
+        try:
+            result["installed"] = str(install_user_copy())
+        except Exception as e:
+            result["detail"] = f"Extension not packaged and user install failed: {e}"
+            return result
+
+    if user_extensions_disabled():
+        result["blocked"] = True
+        result["ok"] = True  # files are present; policy blocks enable
+        result["detail"] = "disable-user-extensions=true"
+        result["message"] = EXTENSIONS_DISABLED_MESSAGE
+        return result
+
+    settings = _shell_settings()
+    if settings is not None:
+        try:
+            current = list(settings.get_strv("enabled-extensions"))
+            if EXTENSION_UUID not in current:
+                current.append(EXTENSION_UUID)
+                settings.set_strv("enabled-extensions", current)
+                try:
+                    from gi.repository import Gio as _Gio
+
+                    _Gio.Settings.sync()
+                except Exception:
+                    pass
+                logger.info("Added %s to org.gnome.shell enabled-extensions", EXTENSION_UUID)
+            result["enabled"] = True
+        except Exception as e:
+            result["detail"] = f"Gio.Settings enable failed: {e}"
+            logger.warning(result["detail"])
+    else:
+        # Subprocess fallback (headless / no typelib schema)
+        if _enable_via_gsettings_cli():
+            result["enabled"] = True
+        else:
+            result["detail"] = "Could not write enabled-extensions"
+            return result
+
+    result["active"] = is_extension_active()
+    result["needs_relogin"] = bool(result["enabled"] and not result["active"])
+    if result["needs_relogin"]:
+        result["message"] = RELOGIN_MESSAGE
+        result["detail"] = result["detail"] or "enabled; waiting for Shell reload"
+    else:
+        result["detail"] = result["detail"] or ("active" if result["active"] else "enabled")
+    result["ok"] = True
+    return result
+
+
+def _enable_via_gsettings_cli() -> bool:
+    """Append UUID via gsettings CLI without clearing other entries."""
+    gsettings = shutil.which("gsettings")
+    if not gsettings:
+        return False
+    try:
         cur = subprocess.run(
             [gsettings, "get", "org.gnome.shell", "enabled-extensions"],
             capture_output=True,
@@ -123,7 +281,6 @@ def _enable_via_gsettings() -> bool:
             check=False,
         )
         raw = (cur.stdout or "").strip()
-        # gsettings prints @as [] or ['uuid', ...]
         existing: list[str] = []
         if "[" in raw and "]" in raw:
             inner = raw[raw.index("[") + 1 : raw.rindex("]")]
@@ -147,40 +304,22 @@ def _enable_via_gsettings() -> bool:
         return False
 
 
+def enable() -> dict:
+    """CLI / fallback: ensure files exist (user copy if needed) and enable."""
+    return ensure_enabled(allow_user_copy=True)
+
+
 def status() -> dict:
-    enabled = False
-    gnome_ext = shutil.which("gnome-extensions")
-    if gnome_ext:
-        try:
-            r = subprocess.run(
-                [gnome_ext, "info", EXTENSION_UUID],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-            out = (r.stdout or "") + (r.stderr or "")
-            enabled = "State: ENABLED" in out or (
-                "ENABLED" in out.upper() and "DISABLED" not in out.upper()
-            )
-        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-            pass
-    if not enabled:
-        gsettings = shutil.which("gsettings")
-        if gsettings:
-            try:
-                r = subprocess.run(
-                    [gsettings, "get", "org.gnome.shell", "enabled-extensions"],
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                    check=False,
-                )
-                enabled = EXTENSION_UUID in (r.stdout or "")
-            except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-                pass
+    active = is_extension_active()
+    listed = is_listed_enabled()
+    packaged = _packaged_extension_dir()
     return {
         "uuid": EXTENSION_UUID,
-        "installed": is_installed() or _user_extensions_dir().is_dir(),
-        "enabled": enabled,
-        "path": str(_user_extensions_dir()),
+        "installed": is_installed(),
+        "enabled": listed or active,
+        "active": active,
+        "needs_relogin": listed and not active,
+        "blocked": user_extensions_disabled(),
+        "path": str(packaged or _user_extensions_dir()),
+        "system_path": str(packaged) if packaged else None,
     }

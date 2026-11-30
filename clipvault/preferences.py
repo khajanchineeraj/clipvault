@@ -181,10 +181,13 @@ class PreferencesWindow(Adw.PreferencesWindow):
             autostart_row.set_active(autostart_is_enabled())
 
             def _on_autostart_toggled(row, _pspec):
-                result = autostart_set_enabled(row.get_active())
+                want = row.get_active()
+                result = autostart_set_enabled(want)
                 if not result.get("ok"):
                     # Revert UI to actual state on failure
                     row.set_active(autostart_is_enabled())
+                elif self.config is not None:
+                    self.config.set("start_at_login", want)
 
             autostart_row.connect("notify::active", _on_autostart_toggled)
         except Exception:

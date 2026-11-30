@@ -1,0 +1,71 @@
+"""Auto-enable Shell extension via Gio.Settings without clobbering."""
+
+from __future__ import annotations
+
+import unittest
+from unittest import mock
+
+
+class TestEnsureEnabled(unittest.TestCase):
+    def test_appends_uuid_without_clobbering(self):
+        from clipvault import extension as ext
+
+        settings = mock.Mock()
+        settings.get_boolean.return_value = False
+        settings.get_strv.return_value = ["other@example.com"]
+        with (
+            mock.patch.object(ext, "_shell_settings", return_value=settings),
+            mock.patch.object(ext, "_packaged_extension_dir", return_value=mock.Mock()),
+            mock.patch.object(ext, "is_extension_active", return_value=False),
+            mock.patch.object(ext, "user_extensions_disabled", return_value=False),
+        ):
+            result = ext.ensure_enabled(allow_user_copy=False)
+
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["enabled"])
+        self.assertTrue(result["needs_relogin"])
+        settings.set_strv.assert_called_once()
+        args = settings.set_strv.call_args[0]
+        self.assertEqual(args[0], "enabled-extensions")
+        self.assertEqual(
+            args[1],
+            ["other@example.com", ext.EXTENSION_UUID],
+        )
+
+    def test_respects_disable_user_extensions(self):
+        from clipvault import extension as ext
+
+        with (
+            mock.patch.object(ext, "_packaged_extension_dir", return_value=mock.Mock()),
+            mock.patch.object(ext, "user_extensions_disabled", return_value=True),
+            mock.patch.object(ext, "_shell_settings") as settings_fn,
+        ):
+            result = ext.ensure_enabled(allow_user_copy=False)
+
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["blocked"])
+        self.assertIn("disabled", (result.get("message") or "").lower())
+        settings_fn.assert_not_called()
+
+    def test_idempotent_when_already_listed(self):
+        from clipvault import extension as ext
+
+        settings = mock.Mock()
+        settings.get_boolean.return_value = False
+        settings.get_strv.return_value = [ext.EXTENSION_UUID]
+        with (
+            mock.patch.object(ext, "_shell_settings", return_value=settings),
+            mock.patch.object(ext, "_packaged_extension_dir", return_value=mock.Mock()),
+            mock.patch.object(ext, "is_extension_active", return_value=True),
+            mock.patch.object(ext, "user_extensions_disabled", return_value=False),
+        ):
+            result = ext.ensure_enabled(allow_user_copy=False)
+
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["active"])
+        self.assertFalse(result["needs_relogin"])
+        settings.set_strv.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

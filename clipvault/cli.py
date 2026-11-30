@@ -487,18 +487,21 @@ def main():
         from . import extension as ext_mod
 
         if args.action == "install":
+            # Fallback only — the .deb ships the extension system-wide and the
+            # daemon auto-enables it on start.
             result = ext_mod.enable()
             print(result.get("detail") or result)
-            print(
-                "On GNOME Wayland you must enable the ClipVault extension "
-                "(Extensions app or: gnome-extensions enable "
-                f"{ext_mod.EXTENSION_UUID}), then log out/in once."
-            )
+            if result.get("message"):
+                print(result["message"])
+            elif result.get("needs_relogin"):
+                print(ext_mod.RELOGIN_MESSAGE)
             return 0 if result.get("ok") else 1
         st = ext_mod.status()
         print(f"uuid: {st['uuid']}")
         print(f"installed: {st['installed']}")
         print(f"enabled: {st['enabled']}")
+        print(f"active: {st.get('active')}")
+        print(f"needs_relogin: {st.get('needs_relogin')}")
         print(f"path: {st['path']}")
         return 0 if st["installed"] else 1
     if args.command == "panic":

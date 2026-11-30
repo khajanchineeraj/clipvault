@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Real GNOME Shell Wayland smoke: headless Mutter + ClipVault Shell extension
-# + daemon. Asserts launcher/D-Bus Activate, clipboard capture, and SNI.
+# Real GNOME Shell Wayland smoke — zero manual steps:
+#   1. Build + install the .deb (sudo)
+#   2. Start headless Shell (no pre-enabled extension)
+#   3. gtk-launch / D-Bus Activate → daemon auto-enables extension
+#   4. Restart Shell (simulate log out/in)
+#   5. Clipboard capture → history
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,20 +12,33 @@ cd "$ROOT"
 chmod +x "$ROOT/scripts/smoke_gnome_wayland.sh" \
          "$ROOT/scripts/smoke_gnome_wayland_inner.py" \
          "$ROOT/scripts/fake_logind.py" \
-         "$ROOT/scripts/sni_mock_watcher_probe.py"
+         "$ROOT/scripts/sni_mock_watcher_probe.py" \
+         "$ROOT/scripts/smoke_set_clipboard_gtk.py"
 
-for cmd in gnome-shell wl-copy dbus-run-session gtk-launch; do
+for cmd in gnome-shell wl-copy dbus-run-session gtk-launch gsettings; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "ERROR: $cmd required for GNOME Wayland smoke"
     exit 1
   fi
 done
 
+echo "=== Building .deb ==="
+./scripts/build_deb.sh
+DEB="$(ls -1t "$ROOT"/dist/clipvault_*_all.deb | head -1)"
+test -f "$DEB"
+echo "Installing $DEB (sudo)…"
+sudo -n dpkg -i "$DEB" || sudo -n apt-get install -y -f
+# Ensure extension is only the system copy for this smoke
+test -f /usr/share/gnome-shell/extensions/clipvault@khajanchineeraj.github.io/extension.js
+test -x /usr/bin/clipvault
+test -x /usr/bin/clipvault-daemon
+test -f /usr/lib/systemd/user/clipvault.service
+test -f /usr/lib/systemd/user-preset/90-clipvault.preset
+
 SMOKE_HOME="$(mktemp -d /tmp/clipvault-gnome-home.XXXXXX)"
 SMOKE_RUN="$(mktemp -d /tmp/clipvault-gnome-run.XXXXXX)"
 chmod 700 "$SMOKE_RUN"
 EXT_UUID="clipvault@khajanchineeraj.github.io"
-EXT_SRC="$ROOT/gnome-shell-extension/${EXT_UUID}"
 WAYLAND_DISPLAY_NAME="wayland-0"
 FAKE_LOGIND_PID=""
 
@@ -33,27 +50,24 @@ cleanup() {
     echo "KEEP_SMOKE HOME=$SMOKE_HOME RUN=$SMOKE_RUN" >&2
     return 0
   fi
-  # Avoid sticky doc/ mount noise
   rm -rf "$SMOKE_HOME" 2>/dev/null || true
   rm -rf "$SMOKE_RUN" 2>/dev/null || true
 }
 trap cleanup EXIT
 
-mkdir -p "$SMOKE_HOME/.local/share/gnome-shell/extensions" \
-  "$SMOKE_HOME/.config" "$SMOKE_HOME/.cache"
-cp -a "$EXT_SRC" "$SMOKE_HOME/.local/share/gnome-shell/extensions/${EXT_UUID}"
+mkdir -p "$SMOKE_HOME/.config" "$SMOKE_HOME/.cache" "$SMOKE_HOME/.local/share"
+# Do NOT pre-seed enabled-extensions or copy the extension into ~/.local —
+# the .deb + daemon must do that alone.
 
 export HOME="$SMOKE_HOME"
 export XDG_RUNTIME_DIR="$SMOKE_RUN"
 export XDG_CONFIG_HOME="$SMOKE_HOME/.config"
 export XDG_DATA_HOME="$SMOKE_HOME/.local/share"
 export XDG_CACHE_HOME="$SMOKE_HOME/.cache"
-# NOTE: gsettings needs a session bus; enablement is done inside
-# smoke_gnome_wayland_inner.py under dbus-run-session.
 
-# Headless gnome-shell needs org.freedesktop.login1; provide a mock when logind is broken
+# Headless gnome-shell needs org.freedesktop.login1
 if ! busctl status org.freedesktop.login1 >/dev/null 2>&1; then
-  echo "Starting fake org.freedesktop.login1 (logind unavailable)…"
+  echo "Starting fake org.freedesktop.login1…"
   sudo -n python3 "$ROOT/scripts/fake_logind.py" >/tmp/clipvault-fake-logind.out 2>/tmp/clipvault-fake-logind.err &
   FAKE_LOGIND_PID=$!
   sleep 1
@@ -64,7 +78,7 @@ if ! busctl status org.freedesktop.login1 >/dev/null 2>&1; then
   fi
 fi
 
-echo "Running under dbus-run-session…"
+echo "Running under dbus-run-session (fresh install path)…"
 dbus-run-session -- env \
   ROOT="$ROOT" \
   EXT_UUID="$EXT_UUID" \
@@ -78,6 +92,7 @@ dbus-run-session -- env \
   WAYLAND_DISPLAY="$WAYLAND_DISPLAY_NAME" \
   CLIPVAULT_FORCE_FILE_KEYRING=1 \
   NO_AT_BRIDGE=1 \
+  PATH="/usr/bin:/bin:${PATH}" \
   python3 "$ROOT/scripts/smoke_gnome_wayland_inner.py"
 
 echo "OUTER: GNOME WAYLAND SMOKE DONE"

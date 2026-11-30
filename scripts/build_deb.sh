@@ -81,6 +81,9 @@ chmod 755 "$DIST/usr/bin/clipvault-daemon"
 sed 's|%h/.local/bin/clipvault-daemon|/usr/bin/clipvault-daemon|;s|Environment=PYTHONPATH=%h/.local/share/clipvault|Environment=PYTHONPATH=/usr/lib/clipvault|' \
   "$ROOT/clipvault.service" > "$DIST/usr/lib/systemd/user/clipvault.service"
 chmod 644 "$DIST/usr/lib/systemd/user/clipvault.service"
+mkdir -p "$DIST/usr/lib/systemd/user-preset"
+cp "$ROOT/debian/90-clipvault.preset" "$DIST/usr/lib/systemd/user-preset/90-clipvault.preset"
+chmod 644 "$DIST/usr/lib/systemd/user-preset/90-clipvault.preset"
 
 install -m 644 "$ROOT/data/${APP_ID}.desktop" \
   "$DIST/usr/share/applications/${APP_ID}.desktop"
@@ -139,7 +142,6 @@ if [ "$1" = "configure" ]; then
     SUDO_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
     if [ -n "$SUDO_HOME" ]; then
       rm -f "$SUDO_HOME/.local/share/applications/clipvault.desktop"
-      # Old autostart entry used Name=ClipVault without NoDisplay — hide/remove it
       if [ -f "$SUDO_HOME/.config/autostart/clipvault.desktop" ]; then
         rm -f "$SUDO_HOME/.config/autostart/clipvault.desktop"
       fi
@@ -148,14 +150,13 @@ if [ "$1" = "configure" ]; then
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
   fi
-  echo "ClipVault installed (offline apt packages only — no pip)."
-  echo "Enable with: systemctl --user enable --now clipvault"
-  echo "  or:        clipvault autostart on"
-  echo "Launcher:    clipvault launch  (also used by the app-grid icon)"
-  echo "GNOME Wayland: clipvault extension install  # then enable in Extensions + log out/in"
-  echo "  (Mutter has no data-control — wl-paste --watch cannot capture clipboard)"
-  echo "Then: clipvault shortcut install"
-  echo "Tray: Ubuntu AppIndicator extension (ubuntu-appindicators@ubuntu.com) must be on."
+  # Start at login for all users (Preferences can disable per-user)
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --global enable clipvault.service >/dev/null 2>&1 || true
+  fi
+  echo "ClipVault installed."
+  echo "On GNOME Wayland: open ClipVault once, then log out and back in once"
+  echo "  so the clipboard-capture extension can load (no terminal steps)."
 fi
 EOF
 chmod 755 "$DIST/DEBIAN/postinst"

@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.0" date="2026-11-30">
+      <description>
+        <p>Zero-setup GNOME Wayland: system Shell extension, auto-enable on first launch, one-time re-login banner; systemd Start at login by default.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.0</url>
+    </release>
     <release version="0.2.9" date="2026-11-30">
       <description>
         <p>GNOME Wayland clipboard capture via Shell extension; fix app-grid launcher D-Bus activation.</p>

@@ -24,6 +24,11 @@ class Config:
         "auto_clear_seconds": 30,  # 0=off, 10/30/60/120
         # Security / lock (detailed lock state lives in lock.json)
         "lock_enabled": False,
+        # Start daemon at login (systemd user unit / XDG); package enables by default
+        "start_at_login": True,
+        # One-time GNOME Wayland re-login banner after enabling the Shell extension
+        "relogin_banner_dismissed": False,
+        "extensions_disabled_banner_dismissed": False,
     }
 
     def __init__(self, config_path: Path | None = None):

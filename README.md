@@ -114,7 +114,7 @@ Install Cosign from [sigstore/cosign](https://docs.sigstore.dev/cosign/system_co
 
 ```bash
 # Start the network-isolated user service
-systemctl --user enable --now clipvault
+systemctl --user start clipvault  # already enabled at login by the package
 
 # Register the default shortcut (Ctrl+Alt+V — Super+V is GNOME’s message tray)
 clipvault shortcut install
@@ -227,14 +227,7 @@ Install `gir1.2-ayatanaappindicator3-0.1` and enable the GNOME AppIndicator/Ayat
 
 **Wayland: history not updating**  
 **Empty clipboard history on Ubuntu GNOME (Wayland)**  
-Mutter has no wlr/ext-data-control, so `wl-paste --watch` never fires. Install/enable the bundled Shell extension, then log out/in (or restart GNOME Shell):
-
-```bash
-clipvault extension install
-gnome-extensions enable clipvault@khajanchineeraj.github.io
-# then: log out/in, or Alt+F2 → r (X11) / restart session (Wayland)
-systemctl --user restart clipvault
-```
+Mutter has no wlr/ext-data-control. The .deb ships a Shell extension and ClipVault enables it automatically on first launch. If history is empty, **log out and back in once** (the in-app banner says the same). Fallback only: `clipvault extension install`.
 
 On non-GNOME Wayland compositors with data-control, install `wl-clipboard` (`wl-paste --watch`).
 

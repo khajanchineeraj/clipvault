@@ -1,0 +1,2 @@
+# ClipVault — start the clipboard daemon with the graphical session.
+enable clipvault.service

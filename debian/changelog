@@ -1,3 +1,12 @@
+clipvault (0.3.0-1) UNRELEASED; urgency=medium
+
+  * New upstream release.
+  * Ship Shell extension system-wide; auto-enable via Gio.Settings on start.
+  * One-time in-app banner when a log out/in is needed for capture.
+  * systemctl --global enable + user-preset for Start at login by default.
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 30 Nov 2026 17:30:00 +0000
+
 clipvault (0.2.9-1) UNRELEASED; urgency=medium
 
   * New upstream release.

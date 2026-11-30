@@ -4,6 +4,17 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-11-30
+
+### Changed
+
+- **Zero manual setup on GNOME Wayland**: .deb ships the Shell extension system-wide; daemon auto-enables it via Gio.Settings (no clobber); one-time in-app banner asks for a single log out/in when needed
+- **Start at login on by default**: `systemctl --global enable` + user preset in postinst (Preferences can still disable)
+
+### Fixed
+
+- Fresh installs no longer require `clipvault extension install` or terminal enable steps
+
 ## [0.2.9] — 2026-11-30
 
 ### Fixed
