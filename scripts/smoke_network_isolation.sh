@@ -1,46 +1,76 @@
 #!/usr/bin/env bash
-# Prove the running daemon makes no TCP/UDP under a network namespace
-# and that static analysis already forbids network imports (unit tests).
-# Failures exit non-zero. Do not wrap assertions in || true.
+# Prove the ClipVault daemon performs no IPv4/IPv6 networking.
+#
+# Enforcement (never skipped; hard-fail if none of these work):
+#   1. Empty network namespace via:
+#        a) unprivileged userns + netns, or
+#        b) after `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or
+#        c) `sudo unshare --net`, or
+#        d) `docker run --network none` wrapping the same probe
+#   2. Under that isolation, `strace -f -e trace=connect,socket,sendto,sendmsg`
+#      must contain zero AF_INET / AF_INET6 events.
+#   3. Static unit tests (test_no_network.py) separately forbid network imports.
+#
+# Do not wrap assertions in `|| true`. set -euo pipefail throughout.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 
-if ! command -v unshare >/dev/null 2>&1; then
-  echo "ERROR: unshare required (util-linux)"
-  exit 1
-fi
-if ! command -v strace >/dev/null 2>&1; then
-  echo "ERROR: strace required for network isolation smoke"
-  exit 1
-fi
-if ! command -v xvfb-run >/dev/null 2>&1; then
-  echo "ERROR: xvfb-run required"
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "ERROR: $1 is required for network isolation smoke"
+    exit 1
+  fi
+}
+need unshare
+need strace
+need xvfb-run
+
+ISOLATION_MODE=""
+UNSHARE_PREFIX=()
+
+try_userns() {
+  unshare --user --map-root-user --net true 2>/dev/null
+}
+
+if try_userns; then
+  ISOLATION_MODE="userns+netns"
+  UNSHARE_PREFIX=(unshare --user --map-root-user --net)
+elif sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 \
+  && try_userns; then
+  ISOLATION_MODE="sysctl-userns+netns"
+  UNSHARE_PREFIX=(unshare --user --map-root-user --net)
+elif sudo -n unshare --net true 2>/dev/null; then
+  # Enter an empty netns as root, then drop back to the smoke user so
+  # clipvault stop / PID file ownership still work (GHA blocks userns).
+  ISOLATION_MODE="sudo-unshare-net"
+  if command -v setpriv >/dev/null 2>&1; then
+    UNSHARE_PREFIX=(
+      sudo -n unshare --net --
+      setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --
+    )
+  elif command -v runuser >/dev/null 2>&1; then
+    UNSHARE_PREFIX=(sudo -n unshare --net -- runuser -u "$(id -un)" --)
+  else
+    echo "ERROR: sudo unshare --net needs setpriv or runuser to drop root"
+    exit 1
+  fi
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  ISOLATION_MODE="docker-network-none"
+else
+  echo "ERROR: cannot isolate networking — tried userns, sysctl+userns, sudo unshare --net, docker"
   exit 1
 fi
 
-# GitHub-hosted runners often block unprivileged user namespaces.
-# Prefer unprivileged userns when available; else sudo netns (still hard-fail).
-UNSHARE_PREFIX=()
-if unshare --user --map-root-user --net true 2>/dev/null; then
-  UNSHARE_PREFIX=(unshare --user --map-root-user --net)
-  echo "Using unprivileged userns + netns"
-elif sudo -n unshare --net true 2>/dev/null; then
-  UNSHARE_PREFIX=(sudo -n unshare --net)
-  echo "Using sudo unshare --net (userns unavailable)"
-else
-  echo "ERROR: cannot create a network namespace (tried userns and sudo unshare --net)"
-  exit 1
-fi
+echo "Network isolation mode: $ISOLATION_MODE"
 
 SMOKE_HOME="$(mktemp -d /tmp/clipvault-net-home.XXXXXX)"
 SMOKE_RUN="$(mktemp -d /tmp/clipvault-net-run.XXXXXX)"
 chmod 700 "$SMOKE_RUN"
 STRACE_LOG="$SMOKE_HOME/strace.log"
-UNSHARE_FILE="$SMOKE_HOME/unshare_prefix"
-printf '%s\0' "${UNSHARE_PREFIX[@]}" >"$UNSHARE_FILE"
+PROBE="$SMOKE_HOME/probe.sh"
 
 cleanup() {
   if [[ -n "${DAEMON_PID:-}" ]] && kill -0 "$DAEMON_PID" 2>/dev/null; then
@@ -61,33 +91,42 @@ export NO_AT_BRIDGE=1
 export CLIPVAULT_FORCE_FILE_KEYRING=1
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
-INNER="$(mktemp /tmp/clipvault-net-inner.XXXXXX)"
-cat >"$INNER" <<'INNER_EOF'
+cat >"$PROBE" <<'PROBE_EOF'
 set -euo pipefail
 ROOT="$1"
 STRACE_LOG="$2"
-# Reconstruct unshare prefix from null-delimited args after $3...
 shift 2
-UNSHARE_PREFIX=("$@")
+ISOLATION=("$@")
 
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 
-# Network namespace: no routing. Daemon must still start (offline-only).
-# When using sudo unshare, force env so the daemon does not pick up root's HOME.
-"${UNSHARE_PREFIX[@]}" -- env \
-  HOME="$HOME" \
-  XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-  XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
-  XDG_DATA_HOME="$XDG_DATA_HOME" \
-  XDG_CACHE_HOME="$XDG_CACHE_HOME" \
-  GDK_BACKEND=x11 \
-  NO_AT_BRIDGE=1 \
-  CLIPVAULT_FORCE_FILE_KEYRING=1 \
-  PYTHONPATH="$PYTHONPATH" \
-  DISPLAY="${DISPLAY:-}" \
-  DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}" \
-  strace -f -e trace=network -o "$STRACE_LOG" \
-  python3 -m clipvault.daemon >"$HOME/daemon.out" 2>"$HOME/daemon.err" &
+# strace always runs as the smoke user (outside sudo) so the log is readable.
+# Isolation wraps only the daemon; -f follows into the netns child.
+# ISOLATION args already include any required "--" before the command.
+DAEMON_CMD=(
+  env
+  HOME="$HOME"
+  XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+  XDG_CONFIG_HOME="$XDG_CONFIG_HOME"
+  XDG_DATA_HOME="$XDG_DATA_HOME"
+  XDG_CACHE_HOME="$XDG_CACHE_HOME"
+  GDK_BACKEND=x11
+  NO_AT_BRIDGE=1
+  CLIPVAULT_FORCE_FILE_KEYRING=1
+  PYTHONPATH="$PYTHONPATH"
+  DISPLAY="${DISPLAY:-}"
+  DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}"
+  python3 -m clipvault.daemon
+)
+if [[ "${#ISOLATION[@]}" -gt 0 ]]; then
+  strace -f -e trace=connect,socket,sendto,sendmsg -o "$STRACE_LOG" \
+    "${ISOLATION[@]}" "${DAEMON_CMD[@]}" \
+    >"$HOME/daemon.out" 2>"$HOME/daemon.err" &
+else
+  strace -f -e trace=connect,socket,sendto,sendmsg -o "$STRACE_LOG" \
+    "${DAEMON_CMD[@]}" \
+    >"$HOME/daemon.out" 2>"$HOME/daemon.err" &
+fi
 DAEMON_PID=$!
 echo "$DAEMON_PID" >"$HOME/daemon.pid"
 
@@ -96,7 +135,7 @@ for _ in $(seq 1 50); do
     break
   fi
   if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
-    echo "ERROR: daemon exited early under network namespace"
+    echo "ERROR: daemon exited early under network isolation"
     cat "$HOME/daemon.err" || true
     cat "$HOME/daemon.out" || true
     exit 1
@@ -122,19 +161,22 @@ if kill -0 "$DAEMON_PID" 2>/dev/null; then
 fi
 wait "$DAEMON_PID" 2>/dev/null || true
 
-if grep -E 'connect\([0-9]+, \{sa_family=AF_INET' "$STRACE_LOG"; then
-  echo "ERROR: IPv4 connect observed under network namespace"
-  exit 1
-fi
-if grep -E 'connect\([0-9]+, \{sa_family=AF_INET6' "$STRACE_LOG"; then
-  echo "ERROR: IPv6 connect observed"
+if [[ ! -s "$STRACE_LOG" ]]; then
+  echo "ERROR: strace log missing or empty — cannot assert no-network"
+  ls -la "$HOME" || true
   exit 1
 fi
 
-echo "NETWORK ISOLATION SMOKE OK"
-INNER_EOF
+if grep -E 'AF_INET6?' "$STRACE_LOG"; then
+  echo "ERROR: AF_INET/AF_INET6 observed in strace (connect/socket/send) — network use detected"
+  exit 1
+fi
 
-run_inner() {
+echo "NETWORK ISOLATION SMOKE OK (strace: no AF_INET/AF_INET6)"
+PROBE_EOF
+chmod +x "$PROBE"
+
+run_under_display() {
   if command -v dbus-run-session >/dev/null 2>&1; then
     dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' "$@"
   else
@@ -142,12 +184,47 @@ run_inner() {
   fi
 }
 
-run_inner \
-  env HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-      XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \
-      XDG_CACHE_HOME="$XDG_CACHE_HOME" GDK_BACKEND=x11 NO_AT_BRIDGE=1 \
-      CLIPVAULT_FORCE_FILE_KEYRING=1 \
-  bash "$INNER" "$ROOT" "$STRACE_LOG" "${UNSHARE_PREFIX[@]}"
+if [[ "$ISOLATION_MODE" == "docker-network-none" ]]; then
+  docker run --rm --network none \
+    -v "$ROOT:$ROOT:ro" \
+    -v "$SMOKE_HOME:$SMOKE_HOME" \
+    -v "$SMOKE_RUN:$SMOKE_RUN" \
+    -e HOME="$SMOKE_HOME" \
+    -e XDG_RUNTIME_DIR="$SMOKE_RUN" \
+    -e XDG_CONFIG_HOME="$SMOKE_HOME/.config" \
+    -e XDG_DATA_HOME="$SMOKE_HOME/.local/share" \
+    -e XDG_CACHE_HOME="$SMOKE_HOME/.cache" \
+    -e GDK_BACKEND=x11 \
+    -e NO_AT_BRIDGE=1 \
+    -e CLIPVAULT_FORCE_FILE_KEYRING=1 \
+    -e PYTHONPATH="$ROOT" \
+    -w "$ROOT" \
+    ubuntu:24.04 \
+    bash -c "
+      set -euo pipefail
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends \
+        python3 python3-gi python3-gi-cairo \
+        python3-cryptography python3-secretstorage python3-argon2 \
+        gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+        xvfb dbus-x11 strace >/dev/null
+      mkdir -p \"\$HOME/.config\" \"\$HOME/.local/share\" \"\$HOME/.cache\"
+      if command -v dbus-run-session >/dev/null; then
+        dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+          bash '$PROBE' '$ROOT' '$STRACE_LOG'
+      else
+        xvfb-run -a -s '-screen 0 1280x800x24' \
+          bash '$PROBE' '$ROOT' '$STRACE_LOG'
+      fi
+    "
+else
+  run_under_display \
+    env HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+        XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \
+        XDG_CACHE_HOME="$XDG_CACHE_HOME" GDK_BACKEND=x11 NO_AT_BRIDGE=1 \
+        CLIPVAULT_FORCE_FILE_KEYRING=1 \
+    bash "$PROBE" "$ROOT" "$STRACE_LOG" "${UNSHARE_PREFIX[@]}"
+fi
 
-rm -f "$INNER"
-echo "SMOKE NETWORK OK"
+echo "SMOKE NETWORK OK (mode=$ISOLATION_MODE)"

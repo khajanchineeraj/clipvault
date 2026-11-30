@@ -47,9 +47,12 @@ sudo apt install sway wl-clipboard
 # Installed .deb as non-root user (needs Docker)
 ./scripts/smoke_installed_deb.sh ubuntu:24.04
 
-# Offline / no TCP under network namespace
+# Offline / no IPv4/IPv6 (never skipped)
 sudo apt install strace
 ./scripts/smoke_network_isolation.sh
+# Enforcement: empty netns (userns, or sysctl+userns, or sudo unshare --net,
+# or docker --network none) + strace -e connect,socket,sendto,sendmsg must show
+# zero AF_INET/AF_INET6 lines. See “Network isolation enforcement” below.
 ```
 
 ## Coverage
@@ -97,6 +100,26 @@ Jobs:
 | `installed-deb` | Ubuntu 24.04 + 25.10 container smoke |
 | `debian` | `dpkg-buildpackage` + lintian + autopkgtest |
 | `flatpak` / `flatpak-lint` / `snap` | sandbox packaging gates |
+
+## Network isolation enforcement
+
+`scripts/smoke_network_isolation.sh` is a hard-fail CI step. It is **not**
+skipped when userns is blocked. Order of isolation backends:
+
+1. `unshare --user --map-root-user --net` (unprivileged)
+2. `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0` then retry (1)
+3. `sudo unshare --net` then `setpriv`/`runuser` back to the smoke UID
+   (so the daemon is not root and `clipvault stop` works)
+4. `docker run --network none …` (same probe inside the container)
+
+If none of those work, the script exits non-zero — **never skipped**. Under
+whatever backend succeeded, the daemon is started with:
+
+`strace -f -e trace=connect,socket,sendto,sendmsg`
+
+and the log must contain **no** `AF_INET` / `AF_INET6` events (AF_UNIX for
+D-Bus is fine). An empty strace log is also a failure. Complement:
+`tests/test_no_network.py` (static import/URL bans).
 
 ## Explicit skips
 
