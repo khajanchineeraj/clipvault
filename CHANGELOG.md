@@ -4,6 +4,13 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.3] — 2026-11-30
+
+### Packaging fixes
+
+- CI/Release: after the Flatpak network probe, free GNOME Sdk disk (or use `ghcr.io/flathub/flatpak-builder-lint`) so lint no longer fails with “Delta requires 1.7 GB free space”
+- Release re-cut as **v0.2.3** (earlier v0.2.x tags kept; do not rewrite history)
+
 ## [0.2.2] — 2026-11-30
 
 ### Packaging fixes

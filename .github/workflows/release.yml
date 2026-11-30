@@ -106,12 +106,26 @@ jobs:
           set -euo pipefail
           flatpak install --user -y --noninteractive --bundle clipvault.flatpak
           flatpak run --command=clipvault-network-probe io.github.khajanchineeraj.ClipVault
-          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive --user flathub org.flatpak.Builder
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
-            --exceptions \
-            --user-exceptions packaging/flatpak/lint-exceptions.json \
-            manifest packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+          # Free GNOME Sdk so the linter can run without exhausting container disk.
+          flatpak uninstall -y --noninteractive --user org.gnome.Sdk//51 || true
+          flatpak uninstall -y --noninteractive --user org.gnome.Sdk.Locale//51 || true
+          flatpak uninstall -y --noninteractive --user --unused || true
+          rm -rf .flatpak-builder/build .flatpak-builder/ccache || true
+          df -h
+          if command -v docker >/dev/null 2>&1; then
+            docker run --rm -v "$PWD":/mnt:ro \
+              ghcr.io/flathub/flatpak-builder-lint:latest \
+              --exceptions \
+              --user-exceptions /mnt/packaging/flatpak/lint-exceptions.json \
+              manifest /mnt/packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+          else
+            flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+            flatpak install -y --noninteractive --user flathub org.flatpak.Builder
+            flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+              --exceptions \
+              --user-exceptions packaging/flatpak/lint-exceptions.json \
+              manifest packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+          fi
           VERSION="${GITHUB_REF_NAME#v}"
           mv clipvault.flatpak "clipvault_${VERSION}_x86_64.flatpak"
 
