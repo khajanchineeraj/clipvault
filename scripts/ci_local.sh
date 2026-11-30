@@ -81,6 +81,8 @@ else
 fi
 
 run_required "reproducible-deb" ./scripts/check_reproducible_deb.sh
+# Uses dist/*.deb from the reproducible build (SKIP_BUILD=1)
+run_required "deb-desktop-entries" env SKIP_BUILD=1 ./scripts/check_deb_desktop_entries.sh
 
 if [[ "${#DOCKER[@]}" -eq 0 ]]; then
   record "installed-deb:24.04" "FAIL" "docker unavailable"
