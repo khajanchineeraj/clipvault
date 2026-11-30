@@ -94,11 +94,22 @@ if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
 fi
 
 python3 -m clipvault.cli status
-# D-Bus activate should succeed; window mapping under bare Xvfb is best-effort.
-python3 -m clipvault.cli show || true
+# D-Bus activate must succeed — do not wrap in || true
+python3 -m clipvault.cli show
+
+fail_on_traceback() {
+  if grep -E 'Traceback \(most recent call last\)|PermissionError' \
+      "$HOME/daemon.err" "$HOME/daemon.out" \
+      "$HOME/.local/share/clipvault/daemon.log" 2>/dev/null; then
+    echo "ERROR: traceback/permission error in daemon smoke logs"
+    exit 1
+  fi
+}
+fail_on_traceback
 
 # Separate process UI smoke (own app-id; does not share the daemon)
 python3 "$ROOT/scripts/smoke_ui.py"
+fail_on_traceback
 
 # Stop via CLI (SIGTERM + PID file cleanup)
 python3 -m clipvault.cli stop

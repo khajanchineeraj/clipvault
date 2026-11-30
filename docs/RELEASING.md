@@ -53,14 +53,19 @@ git push github main
 git push github v0.2.0
 ```
 
+**Do not tag until CI is green** on the commit you intend to release
+([docs/TESTING.md](TESTING.md) hard-fail rules).
+
 The **Release** workflow (`.github/workflows/release.yml`) on tag `v*`:
 
-1. Builds and tests the reproducible `.deb`
-2. Builds the Flatpak bundle (lint + in-sandbox network probe)
-3. Builds the Snap (plugs check)
-4. Writes `SHA256SUMS` over `.deb` / `.flatpak` / `.snap`
-5. Keyless Sigstore signs each asset and `SHA256SUMS`
-6. Creates a GitHub Release attaching all of the above
+1. Runs the full reusable **Test suite** (unit/coverage/smokes/packaging) —
+   `publish` and asset builds `needs:` that suite
+2. Builds the reproducible `.deb` (attestation may soft-fail on private repos)
+3. Builds the Flatpak bundle (lint + in-sandbox network probe)
+4. Builds the Snap (plugs check)
+5. Writes `SHA256SUMS` over `.deb` / `.flatpak` / `.snap`
+6. Keyless Sigstore signs each asset and `SHA256SUMS`
+7. Creates a GitHub Release attaching all of the above
 
 ## Verification after publish
 

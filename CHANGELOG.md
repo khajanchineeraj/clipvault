@@ -11,11 +11,18 @@ All notable changes to ClipVault are documented in this file.
 - Daemon GUI crashed on activate: `icons.install_icon_theme()` called `mkdir` under the read-only package tree (`/usr/lib/clipvault/.../icon-theme`)
 - Ship a prebuilt hicolor overlay at build time; runtime only registers search paths (cache fallback under `$XDG_CACHE_HOME/clipvault` if needed); icon setup failures log a warning and continue
 - systemd user unit allows `%h/.cache/clipvault` for the icon-theme cache fallback
+- Installed-`.deb` smoke: set `PYTHONPATH=/usr/lib/clipvault` so bare `import clipvault` works
+- Lintian `debian-changelog-line-too-long` on 0.2.7 changelog entries
+- Daemon smoke no longer soft-fails `clipvault show`; fails on tracebacks in logs
 
 ### Added
 
 - `scripts/build_icon_theme.py` used by deb / debian / Flatpak / Snap builds
 - CI job installs the real `.deb` into clean Ubuntu containers as a non-root user and exercises `clipvault start` / `show` / clipboard capture / `stop`
+- `docs/TESTING.md` gap inventory + hard-fail CI rules; coverage.py floor (`.coveragerc`)
+- Expanded unit tests (config, CLI, Wayland monitor, GTK monitor, crypto/keyring)
+- CI smokes: X11 clipboard, headless Sway Wayland, network isolation (`unshare --net` + strace)
+- Reusable `test-suite.yml`; Release workflow `needs:` the suite before publish (attestation may soft-fail on private repos)
 
 ## [0.2.6] — 2026-11-30
 

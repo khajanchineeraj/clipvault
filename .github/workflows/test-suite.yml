@@ -1,0 +1,303 @@
+# Reusable hard-fail test suite. Called by ci.yml and release.yml.
+# No continue-on-error on test/smoke/lint/coverage steps.
+name: Test suite
+
+on:
+  workflow_call:
+
+permissions: read-all
+
+jobs:
+  test:
+    name: Lint, unit, coverage, smokes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install system packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-gi python3-gi-cairo \
+            python3-cryptography python3-secretstorage python3-argon2 \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+            gir1.2-secret-1 \
+            libgirepository1.0-dev \
+            adwaita-icon-theme librsvg2-common \
+            appstream \
+            xvfb dbus-x11 gnome-keyring xclip \
+            sway wl-clipboard \
+            strace util-linux
+
+      - name: Install Python tooling
+        run: |
+          set -euo pipefail
+          python3 -m pip install --upgrade pip
+          python3 -m pip install ruff bandit coverage
+          python3 -m pip install -r requirements.txt
+
+      - name: Ruff
+        run: |
+          set -euo pipefail
+          ruff check clipvault tests scripts
+          ruff format --check clipvault tests scripts
+
+      - name: Bandit
+        run: |
+          set -euo pipefail
+          bandit -r clipvault -ll
+
+      - name: Unit tests + coverage floor
+        run: |
+          set -euo pipefail
+          chmod +x scripts/run_unit_tests.sh
+          ./scripts/run_unit_tests.sh
+
+      - name: Daemon smoke (Xvfb + dbus)
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_daemon.sh scripts/smoke_ui.py
+          ./scripts/smoke_daemon.sh
+
+      - name: X11 clipboard smoke
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_x11_clipboard.sh
+          ./scripts/smoke_x11_clipboard.sh
+
+      - name: Wayland clipboard smoke (headless Sway)
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_wayland.sh
+          ./scripts/smoke_wayland.sh
+
+      - name: Network isolation smoke
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_network_isolation.sh
+          ./scripts/smoke_network_isolation.sh
+
+      - name: AppStream metainfo validate
+        run: |
+          set -euo pipefail
+          # --no-net: screenshots/homepage may 404 while the GitHub repo is private.
+          appstreamcli validate --no-net data/io.github.khajanchineeraj.ClipVault.metainfo.xml
+
+  reproducible-deb:
+    name: Reproducible .deb
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev gzip diffoscope || sudo apt-get install -y dpkg-dev gzip
+
+      - name: Build twice and compare SHA-256
+        run: |
+          set -euo pipefail
+          chmod +x scripts/check_reproducible_deb.sh scripts/build_deb.sh scripts/build_icon_theme.py
+          ./scripts/check_reproducible_deb.sh
+
+  installed-deb:
+    name: Installed .deb smoke (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:24.04
+          - ubuntu:25.10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install host build deps
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev gzip
+
+      - name: Build .deb and smoke-test inside ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_installed_deb.sh scripts/_smoke_installed_inner.sh scripts/build_deb.sh scripts/build_icon_theme.py
+          ./scripts/smoke_installed_deb.sh "${{ matrix.image }}"
+
+  flatpak:
+    name: Flatpak (no network)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
+      options: --privileged
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build Flatpak bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          bundle: clipvault.flatpak
+          manifest-path: packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: false
+
+      - name: Prove no network inside sandbox
+        run: |
+          set -euo pipefail
+          flatpak install --user -y --noninteractive --bundle clipvault.flatpak
+          flatpak run --command=clipvault-network-probe \
+            io.github.khajanchineeraj.ClipVault
+
+      - name: Upload .flatpak artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clipvault-flatpak
+          path: clipvault.flatpak
+          if-no-files-found: error
+
+  flatpak-lint:
+    name: Flatpak lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: flatpak-builder-lint (manifest)
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD":/mnt:ro \
+            ghcr.io/flathub/flatpak-builder-lint:latest \
+            --exceptions \
+            --user-exceptions /mnt/packaging/flatpak/lint-exceptions.json \
+            manifest /mnt/packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+
+  snap:
+    name: Snap (no network plugs)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Assert snapcraft.yaml has no network plugs
+        run: |
+          set -euo pipefail
+          python3 -m unittest tests.test_packaging_sandbox.TestSnapcraft -v
+
+      - name: Install squashfs-tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y squashfs-tools
+
+      - name: Build snap
+        uses: snapcore/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1
+        id: snapcraft
+
+      - name: Re-check built snap connections (no network)
+        run: |
+          set -euo pipefail
+          SNAP_FILE="${{ steps.snapcraft.outputs.snap }}"
+          echo "Built: $SNAP_FILE"
+          meta=$(mktemp -d)
+          unsquashfs -d "$meta" "$SNAP_FILE" meta/snap.yaml >/dev/null
+          if grep -E '^\s*-\s*network(-bind|-control|-manager|-observe)?\s*$' "$meta/meta/snap.yaml"; then
+            echo "ERROR: network plug present in packed snap.yaml"
+            cat "$meta/meta/snap.yaml"
+            exit 1
+          fi
+          echo "Packed snap.yaml plugs OK (no network)"
+          cat "$meta/meta/snap.yaml"
+
+      - name: Upload .snap artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clipvault-snap
+          path: ${{ steps.snapcraft.outputs.snap }}
+          if-no-files-found: error
+
+  debian:
+    name: Debian packaging
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container:
+      image: debian:sid
+    steps:
+      - name: Install git (for checkout)
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install packaging toolchain
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential debhelper dh-python pybuild-plugin-pyproject \
+            python3-all python3-setuptools python3-gi \
+            devscripts lintian dpkg-dev fakeroot \
+            autopkgtest apt-utils
+
+      - name: Build source and binary packages
+        run: |
+          set -euo pipefail
+          VERSION="$(dpkg-parsechangelog -S Version | cut -d- -f1)"
+          echo "Upstream version: $VERSION"
+          git config --global --add safe.directory "$PWD"
+          git archive --format=tar --prefix="clipvault-${VERSION}/" HEAD \
+            -- . ":(exclude)debian" \
+            | gzip -n > "../clipvault_${VERSION}.orig.tar.gz"
+          dpkg-buildpackage -us -uc
+          ls -la ../*.dsc ../*.deb ../*.changes ../*.buildinfo
+
+      - name: lintian (pedantic, no errors/warnings)
+        run: |
+          set -euo pipefail
+          lintian -EvIL +pedantic --fail-on error,warning ../*.changes
+
+      - name: autopkgtest (installed package)
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get install -y --no-install-recommends ../clipvault_*.deb
+          autopkgtest -B \
+            --output-dir="${RUNNER_TEMP:-/tmp}/autopkgtest-clipvault" \
+            ../clipvault_*.dsc -- null

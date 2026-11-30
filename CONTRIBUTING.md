@@ -89,16 +89,26 @@ python3 -m clipvault.daemon
 ##### Testing Requirements
 
 **Policy (required):** when you add or change major functionality, add or update
-automated tests in `tests/` that cover the new behaviour. Evidence of this
-policy is the growing suite under `tests/` and the CI job that runs
-`python3 -m unittest discover tests` on every push and pull request.
+automated tests in `tests/` that cover the new behaviour. Full inventory and
+gap table: [docs/TESTING.md](docs/TESTING.md).
+
+**Hard-fail CI (required):** any test/smoke/lint/coverage failure must fail CI.
+Do not add `continue-on-error` to those jobs/steps; do not wrap test commands in
+`|| true`; shell scripts must use `set -euo pipefail`; fail if zero tests are
+collected; treat unexpected skips as failures (only `EXPLICIT: …` skips are
+allowed — Wayland/X11/GUI suites must run in CI, not skip); fail on Python
+tracebacks in smoke logs. The Release workflow `needs:` the reusable test suite
+so a release cannot publish if tests fail. Only build-provenance attestation may
+stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTING.md).
 
 - Add unit tests for new features (same PR as the feature when practical)
-- Ensure all tests pass before submitting
+- Ensure all tests pass before submitting: `./scripts/run_unit_tests.sh`
 - Run static analysis locally: `ruff check` / `ruff format` and `bandit -r clipvault -ll`
 - Test on actual Ubuntu/GNOME environment when UI/daemon behaviour changes
 - Check both X11 and Wayland sessions when clipboard capture changes
-- Verify no network calls are introduced (see `tests/test_no_network.py`)
+  (`./scripts/smoke_x11_clipboard.sh`, `./scripts/smoke_wayland.sh`)
+- Verify no network calls are introduced (see `tests/test_no_network.py` and
+  `./scripts/smoke_network_isolation.sh`)
 
 ##### Commit Guidelines
 
@@ -161,26 +171,25 @@ Requires more context:
 
 #### Running Tests
 
-CI and local development use the standard library runner:
-
 ```bash
-# All tests (same as CI)
-python3 -m unittest discover tests -v
+# Unit tests + coverage floor (same gate as CI)
+./scripts/run_unit_tests.sh
 
 # One module
 python3 -m unittest tests.test_storage -v
 
-# Optional coverage (suggested; not currently gated in CI)
-python3 -m pip install --user coverage
-coverage run -m unittest discover tests
-coverage report -m
+# Daemon / UI / clipboard smokes (also run in CI; must not skip)
+./scripts/smoke_daemon.sh
+./scripts/smoke_x11_clipboard.sh
+./scripts/smoke_wayland.sh          # needs sway + wl-clipboard
+./scripts/smoke_network_isolation.sh
+./scripts/smoke_installed_deb.sh    # needs Docker
 ```
 
-**Coverage note:** We aim to cover crypto, storage, secret detection, lock,
-panic wipe, tray degrade paths, and install/offline guarantees. UI smoke is
-covered via screenshot scripts under Xvfb where practical. Perfect branch
-coverage of GTK widgets is not required for every PR, but new logic without
-tests will be asked for tests before merge.
+**Coverage:** gated in CI via `.coveragerc` `fail_under` (see
+[docs/TESTING.md](docs/TESTING.md)). GTK widget trees (`gui.py`,
+`preferences.py`) are omitted from the floor and covered by smoke; everything
+else counts. Do not lower the floor without documenting why.
 
 #### Static analysis and warnings
 

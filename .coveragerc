@@ -1,0 +1,20 @@
+[run]
+source = clipvault
+branch = False
+omit =
+    # GTK widget trees; exercised by scripts/smoke_ui.py + installed-.deb smoke
+    clipvault/gui.py
+    clipvault/preferences.py
+    # Separate Ayatana indicator process; degrade paths covered in tests/test_tray.py
+    clipvault/tray_helper.py
+
+[report]
+precision = 0
+show_missing = True
+skip_empty = False
+# Floor raises as coverage grows; do not lower without documenting why in docs/TESTING.md
+fail_under = 58
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    raise NotImplementedError

@@ -1,0 +1,123 @@
+# Testing ClipVault
+
+This document is the inventory of what we test, what was missing, and the
+**hard-fail CI rules**. Any test/smoke/lint/coverage failure must fail CI and
+must block a release.
+
+## Hard-fail rules (non-negotiable)
+
+1. **No `continue-on-error`** on any test, smoke, lint, or coverage job/step.
+   The only allowed non-fatal step is **build provenance attestation** while
+   the GitHub repo is private (Sigstore attestations are often unavailable
+   there). Scorecard/CodeQL may keep their own documented soft-fail for
+   private-repo limits; they are not release gates.
+2. **No `|| true` around test or smoke assertions.** Cleanup/`cat` of logs on
+   an already-failing path may use `|| true`; the assertion itself must not.
+3. **Shell scripts use `set -euo pipefail`.**
+4. **Fail if zero tests are collected** (`scripts/run_unit_tests.sh`).
+5. **Unexpected skips are failures.** A skip is allowed only with an
+   `EXPLICIT: <documented reason>` message. Env-dependent suites (Wayland,
+   X11/GTK, installed `.deb`) **must run in CI**, not skip when the tool is
+   missing — install the dependency in the job instead.
+6. **Fail on any Python traceback** (or `PermissionError`) in smoke daemon
+   logs.
+7. **Release `needs:` the full CI test suite** on the tagged commit. The
+   Release workflow calls the same reusable test suite; `publish` cannot run
+   if any of those jobs fail.
+8. **Coverage floor** (`.coveragerc` `fail_under`) fails the unit-test job
+   when coverage drops. Do not lower the floor without updating this doc.
+
+## How to run locally
+
+```bash
+# Unit + coverage (same gate as CI)
+./scripts/run_unit_tests.sh
+
+# Daemon + GTK UI under Xvfb
+./scripts/smoke_daemon.sh
+
+# X11 clipboard capture (Gtk ClipboardMonitor)
+./scripts/smoke_x11_clipboard.sh
+
+# Wayland clipboard (headless Sway/wlroots + wl-clipboard)
+# Ubuntu Weston's headless backend does not expose wl_seat; Sway does.
+sudo apt install sway wl-clipboard
+./scripts/smoke_wayland.sh
+
+# Installed .deb as non-root user (needs Docker)
+./scripts/smoke_installed_deb.sh ubuntu:24.04
+
+# Offline / no TCP under network namespace
+sudo apt install strace
+./scripts/smoke_network_isolation.sh
+```
+
+## Coverage
+
+- Tool: `coverage.py` via `scripts/run_unit_tests.sh`
+- Config: `.coveragerc` (`source = clipvault`, `fail_under` floor)
+- Omitted from the floor (still exercised by smoke):
+  - `clipvault/gui.py`, `clipvault/preferences.py` — GTK widget trees
+    (`scripts/smoke_ui.py`, installed-`.deb` smoke)
+  - `clipvault/tray_helper.py` — separate Ayatana process (`tests/test_tray.py`
+    covers degrade/spawn)
+
+Raise `fail_under` when the measured total is comfortably above it.
+
+## Gap inventory (pre → post 0.2.7 audit)
+
+| Area | Before | After | How tested |
+|------|--------|-------|------------|
+| Unit suite size | ~133 methods | ≥185 methods | `unittest` + coverage |
+| Line coverage (`clipvault/`, omit GUI) | ~34% full-source / ~62% imported-only | ≥58% (floor 52→58) | `coverage report --fail-under` |
+| `config.py` | 0% | unit tests | `tests/test_config.py` |
+| `cli.py` | ~11% | helpers + main | `tests/test_cli.py` |
+| `wayland_monitor.py` | 0% / never in CI | unit + headless Sway smoke | `tests/test_wayland_monitor.py`, `smoke_wayland.sh` |
+| `monitor.py` (X11/GTK) | 0% | unit + Xvfb smoke | `tests/test_monitor.py`, `smoke_x11_clipboard.sh` |
+| Crypto / file keyring | partial | roundtrip + force-file | `tests/test_crypto_keyring.py` |
+| Daemon lifecycle / PID / UI | smoke only, `show \|\| true` | hard-fail smoke + traceback gate | `smoke_daemon.sh` |
+| Installed `.deb` | import broken (`ModuleNotFoundError`) | `PYTHONPATH=/usr/lib/clipvault`, text+image | `smoke_installed_deb.sh` |
+| Network isolation | static AST only | `unshare --net` + strace | `smoke_network_isolation.sh`, `test_no_network.py` |
+| Packaging | reproducible + lintian + flatpak/snap | unchanged, still hard-fail | CI jobs |
+| Release gate | built assets without needing CI suite | `needs: [ci]` reusable suite | `release.yml` |
+
+## CI jobs (reusable workflow)
+
+`.github/workflows/test-suite.yml` is called from:
+
+- `ci.yml` (push/PR to `main`)
+- `release.yml` (tag `v*` / dry-run) — **`publish` needs this suite**
+
+Jobs:
+
+| Job | What |
+|-----|------|
+| `test` | ruff, bandit, unit+coverage, daemon smoke, X11 clipboard, Sway Wayland, network isolation, AppStream |
+| `reproducible-deb` | bit-for-bit `.deb` |
+| `installed-deb` | Ubuntu 24.04 + 25.10 container smoke |
+| `debian` | `dpkg-buildpackage` + lintian + autopkgtest |
+| `flatpak` / `flatpak-lint` / `snap` | sandbox packaging gates |
+
+## Explicit skips
+
+Do **not** use `unittest.skip*` / `pytest.mark.skip` for missing display,
+Wayland, or packages. Install them in CI. If a skip is ever required, the
+reason string **must** start with `EXPLICIT:` and be listed here with owner
+approval.
+
+*(None currently.)*
+
+## Bugs found and fixed during this audit
+
+| Bug | Symptom | Fix |
+|-----|---------|-----|
+| Installed smoke `import clipvault` | `ModuleNotFoundError` under bare `python3` | Set `PYTHONPATH=/usr/lib/clipvault` in installed smoke |
+| Lintian `debian-changelog-line-too-long` | Debian job failed | Wrap `debian/changelog` entries |
+| Soft-fail `clipvault show \|\| true` | Daemon/UI regressions could pass CI | Require `show`; fail on traceback |
+| Icon theme mkdir under `/usr` | `PermissionError` for `.deb` users | Prebuilt theme; cache-only materialize (0.2.7) |
+
+## Related docs
+
+- [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor testing policy
+- [RELEASING.md](RELEASING.md) — tag only after green CI
+- [SECURITY.md](../SECURITY.md) — offline / encryption guarantees

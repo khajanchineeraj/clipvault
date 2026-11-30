@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside a clean Ubuntu container: install the .deb, then exercise the
 # installed binaries as a non-root user under Xvfb + dbus-run-session.
+# Any failure exits non-zero. Do not wrap test commands in `|| true`.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -27,7 +28,6 @@ fi
 SMOKE_USER=clipvault
 UID_NUM="$(id -u "$SMOKE_USER")"
 
-# Install tree must not be writable by the smoke user
 for path in \
   /usr/lib/clipvault \
   /usr/lib/clipvault/clipvault \
@@ -43,7 +43,11 @@ done
 test -f /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/index.theme
 test -f /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/scalable/actions/edit-paste-symbolic.svg
 
-if sudo -u "$SMOKE_USER" bash -c 'echo x > /usr/lib/clipvault/clipvault/data/icon-theme/PROBE'; then
+set +e
+sudo -u "$SMOKE_USER" bash -c 'echo x > /usr/lib/clipvault/clipvault/data/icon-theme/PROBE' 2>/dev/null
+write_rc=$?
+set -e
+if [[ "$write_rc" -eq 0 ]]; then
   echo "ERROR: non-root user wrote under install tree"
   rm -f /usr/lib/clipvault/clipvault/data/icon-theme/PROBE
   exit 1
@@ -58,6 +62,7 @@ set -euo pipefail
 export CLIPVAULT_FORCE_FILE_KEYRING=1
 export GDK_BACKEND=x11
 export NO_AT_BRIDGE=1
+export PYTHONPATH=/usr/lib/clipvault
 mkdir -p "$HOME/.local/share/clipvault" "$HOME/.config/clipvault" "$HOME/.cache/clipvault"
 
 echo "Using $(command -v clipvault) / $(command -v clipvault-daemon)"
@@ -84,10 +89,6 @@ for _ in $(seq 1 60); do
   sleep 0.2
 done
 
-# Trigger do_activate (icon theme path)
-clipvault show || true
-sleep 1
-
 fail_on_traceback() {
   if grep -E 'PermissionError|Traceback \(most recent call last\)' \
       "$HOME/daemon.err" "$HOME/daemon.out" \
@@ -96,6 +97,10 @@ fail_on_traceback() {
     exit 1
   fi
 }
+
+# Trigger do_activate (icon theme path) — must succeed via D-Bus
+clipvault show
+sleep 1
 fail_on_traceback
 
 printf '%s' "clipvault-installed-smoke-text" | xclip -selection clipboard -i
@@ -111,10 +116,10 @@ path = pathlib.Path.home() / "smoke.png"
 path.write_bytes(png)
 print(path)
 PY
-xclip -selection clipboard -t image/png -i "$HOME/smoke.png" || true
+xclip -selection clipboard -t image/png -i "$HOME/smoke.png"
 sleep 2
 
-clipvault stats || true
+clipvault stats
 
 python3 - <<'PY'
 import os, sys
@@ -134,15 +139,12 @@ print("history texts:", texts)
 print("image entries:", len(images))
 assert any(t and "clipvault-installed-smoke-text" in t for t in texts), hist
 print("TEXT CAPTURE OK")
-# Image capture is best-effort under bare Xvfb; warn but do not fail hard if empty
-if images:
-    print("IMAGE CAPTURE OK")
-else:
-    print("IMAGE CAPTURE skipped/empty under Xvfb (non-fatal)")
+assert images, "expected at least one image history entry"
+print("IMAGE CAPTURE OK")
 PY
 
 # Close popup; daemon must stay alive
-clipvault show || true
+clipvault show
 sleep 1
 if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
   echo "ERROR: daemon died after closing popup"
@@ -172,6 +174,7 @@ sudo -u "$SMOKE_USER" -H \
   env CLIPVAULT_FORCE_FILE_KEYRING=1 \
       HOME="/home/${SMOKE_USER}" \
       XDG_RUNTIME_DIR="/run/user/${UID_NUM}" \
+      PYTHONPATH=/usr/lib/clipvault \
   dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
     bash "$INNER_USER_SCRIPT"
 
