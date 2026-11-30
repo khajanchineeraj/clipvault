@@ -147,6 +147,9 @@ def get_keyring_manager():
     Returns:
         KeyringManager instance
     """
+    from .sandbox import detect_sandbox
+
+    sandbox = detect_sandbox()
     try:
         import gi
 
@@ -155,7 +158,12 @@ def get_keyring_manager():
 
         return GnomeKeyringManager()
     except (ImportError, ValueError):
-        logger.warning("GNOME Keyring not available, using fallback")
+        logger.warning(
+            "GNOME Keyring not available under %s; using fallback file key "
+            "(Flatpak needs --talk-name=org.freedesktop.secrets; Snap needs "
+            "password-manager-service)",
+            sandbox.kind,
+        )
         return FallbackKeyringManager()
 
 

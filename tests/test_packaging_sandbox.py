@@ -1,0 +1,101 @@
+"""Static checks for Flatpak finish-args and Snap plugs (no network)."""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FLATPAK_MANIFEST = ROOT / "packaging" / "flatpak" / "io.github.khajanchineeraj.ClipVault.yml"
+FLATHUB_MANIFEST = ROOT / "flathub" / "io.github.khajanchineeraj.ClipVault.yml"
+SNAPCRAFT = ROOT / "snap" / "snapcraft.yaml"
+
+NETWORK_FINISH_ARG_RE = re.compile(
+    r"--share=network|--socket=system-bus|--device=all|"
+    r"--allow=devel|--filesystem=host"
+)
+NETWORK_PLUG_RE = re.compile(
+    r"\b(network|network-bind|network-control|network-manager|"
+    r"network-observe|firewall-control|netlink-connector)\b"
+)
+
+
+def _finish_args_block(text: str) -> str:
+    lines: list[str] = []
+    in_block = False
+    for line in text.splitlines(keepends=True):
+        if line.startswith("finish-args:"):
+            in_block = True
+            continue
+        if in_block:
+            if line.startswith("  ") or line.strip() == "":
+                lines.append(line)
+                continue
+            break
+    block = "".join(lines)
+    if "- --" not in block:
+        raise AssertionError("finish-args block not found")
+    return block
+
+
+def _snap_plugs(text: str) -> list[str]:
+    plugs: list[str] = []
+    in_plugs = False
+    for line in text.splitlines():
+        if re.match(r"^\s+plugs:\s*$", line):
+            in_plugs = True
+            continue
+        if in_plugs:
+            m = re.match(r"^\s+-\s+(\S+)\s*$", line)
+            if m:
+                plugs.append(m.group(1))
+                continue
+            if line.strip() and not line.strip().startswith("#"):
+                in_plugs = False
+    return plugs
+
+
+class TestFlatpakManifest(unittest.TestCase):
+    def test_no_network_finish_args(self):
+        for path in (FLATPAK_MANIFEST, FLATHUB_MANIFEST):
+            text = path.read_text(encoding="utf-8")
+            block = _finish_args_block(text)
+            args = [
+                line.strip()[2:].strip()
+                for line in block.splitlines()
+                if line.strip().startswith("- ")
+            ]
+            joined = "\n".join(args)
+            self.assertNotIn("--share=network", args)
+            self.assertIsNone(NETWORK_FINISH_ARG_RE.search(joined))
+            for required in (
+                "--socket=wayland",
+                "--socket=fallback-x11",
+                "--share=ipc",
+                "--talk-name=org.freedesktop.secrets",
+                "--own-name=io.github.khajanchineeraj.ClipVault",
+                "--talk-name=org.kde.StatusNotifierWatcher",
+                "--talk-name=org.freedesktop.portal.Desktop",
+            ):
+                self.assertIn(required, args, msg=f"{path.name} missing {required}")
+
+    def test_runtime_gnome_stable(self):
+        text = FLATPAK_MANIFEST.read_text(encoding="utf-8")
+        self.assertIn("org.gnome.Platform", text)
+        self.assertIn('runtime-version: "48"', text)
+
+
+class TestSnapcraft(unittest.TestCase):
+    def test_strict_and_no_network_plugs(self):
+        text = SNAPCRAFT.read_text(encoding="utf-8")
+        self.assertIn("confinement: strict", text)
+        plugs = _snap_plugs(text)
+        self.assertTrue(plugs, "expected at least one plugs list")
+        for plug in plugs:
+            self.assertIsNone(
+                NETWORK_PLUG_RE.fullmatch(plug),
+                msg=f"network-related plug not allowed: {plug}",
+            )
+        for required in ("wayland", "x11", "desktop", "password-manager-service"):
+            self.assertIn(required, plugs)

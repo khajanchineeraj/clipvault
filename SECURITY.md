@@ -27,8 +27,9 @@ If you cannot use GitHub private reporting, open a draft security advisory as ab
 
 | Version | Supported |
 |---------|-----------|
-| **0.1.x** (latest release, currently **0.1.1**) | Yes — security fixes |
-| Older tags / forks | No — please upgrade to the latest 0.1.x release |
+| **0.2.x** (latest release, currently **0.2.0**) | Yes — security fixes |
+| **0.1.x** | Best-effort until 0.2.x is public; please upgrade |
+| Older tags / forks | No — please upgrade to the latest release |
 
 Only the latest minor line published on
 [GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases)
@@ -48,7 +49,7 @@ ClipVault is built with security and privacy as foundational principles:
 ClipVault protects against:
 
 - **Disk access attacks**: Encrypted storage prevents plaintext clipboard history exposure if someone gains filesystem access
-- **Network exfiltration**: Enforced offline operation via systemd restrictions (`IPAddressDeny=any`)
+- **Network exfiltration**: Enforced offline operation per install method (systemd / Flatpak sandbox / Snap confinement)
 - **Data retention**: Optional auto-expiry, secure deletion, pinned item protection
 - **Password manager leakage**: MIME hint detection, app ignore list
 
@@ -202,37 +203,35 @@ ClipVault **cannot** protect against attackers who:
 
 ### Network Isolation
 
-#### Enforcement Mechanisms
+#### How “no network” is enforced (per install method)
 
-1. **Systemd Service** (default, OS-level enforcement):
-   ClipVault runs as a systemd user service with strict network isolation:
-   ```ini
-   [Service]
-   IPAddressDeny=any                    # Block all IP networking
-   RestrictAddressFamilies=AF_UNIX      # Only Unix domain sockets (D-Bus)
-   PrivateTmp=true                      # Isolated /tmp
-   ProtectSystem=strict                 # Read-only system directories
-   ProtectHome=read-only                # Read-only home except data dirs
-   NoNewPrivileges=true                 # Cannot escalate privileges
-   RestrictRealtime=true                # No realtime scheduling
-   RestrictNamespaces=true              # No namespace creation
-   MemoryDenyWriteExecute=true          # No executable memory pages
-   SystemCallFilter=@system-service     # Limited syscalls
-   ```
-   
-   This runs on every installation by default. Even if the application code were modified, the OS would block network access.
+| Install method | Enforcement | What CI verifies | Needs a real desktop |
+|----------------|-------------|------------------|----------------------|
+| **`.deb` / source** | systemd user unit `IPAddressDeny=any` (+ related sandboxing) | Unit file present; no network imports in code; reproducible `.deb` | Live `systemctl --user show … IPAddressDeny` on Ubuntu |
+| **Flatpak** | Manifest **omits** `--share=network`; no network-related finish-args | `flatpak-builder` build, `flatpak-builder-lint`, in-sandbox TCP connect fails | Tray, `wl-paste --watch`, Background portal prompt, keyring UI |
+| **Snap** | Strict confinement; **no** `network` / `network-bind` plugs | Snap build; plugs list / packed `meta/snap.yaml` have no network plugs | Same desktop features as Flatpak |
 
-2. **Code Design**: No network libraries imported or used
-   - No `requests`, `urllib3`, `httpx`, `aiohttp`
-   - No `socket` module usage (except AF_UNIX for D-Bus)
-   - GTK and system libraries only
-   - `wl-paste` subprocess inherits systemd restrictions
+The systemd network block **does not apply** inside Flatpak/Snap — the sandbox itself provides isolation. Do not assume `IPAddressDeny` exists in those environments.
 
-3. **Verification**:
-   - Automated tests check for network import usage
-   - CI pipeline verifies no network capabilities
-   - Static analysis in test suite
-   - Runtime: `systemctl --user show clipvault | grep IPAddressDeny`
+#### Systemd Service (`.deb` / source)
+
+```ini
+[Service]
+IPAddressDeny=any                    # Block all IP networking
+RestrictAddressFamilies=AF_UNIX      # Only Unix domain sockets (D-Bus)
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+NoNewPrivileges=true
+```
+
+Even if application code were modified, the OS blocks IP networking for the user service.
+
+#### Code Design
+
+- No `requests`, `urllib3`, `httpx`, `aiohttp`
+- No intentional IP `socket` usage in app code (Flatpak ships a network-probe helper used only in CI)
+- GTK and system libraries only
 
 #### No Remote Resources
 

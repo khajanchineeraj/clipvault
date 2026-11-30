@@ -1,0 +1,4 @@
+# Python deps for the Snap build (PyGObject comes from stage-packages / gnome extension).
+cryptography>=41.0.0
+SecretStorage>=3.3.0
+argon2-cffi>=21.3.0

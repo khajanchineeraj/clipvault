@@ -4,6 +4,21 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-11-30
+
+### Packaging / sandbox (Phase 3)
+
+- **Flatpak** (`packaging/flatpak/…`): GNOME 48 runtime, **no** `--share=network`; portals for secrets, tray StatusNotifier, Background autostart; offline Python wheels (sha256); AppStream metainfo with screenshots/OARS/branding/developer id; CI build + `flatpak-builder-lint` + in-sandbox TCP connect proof
+- **Snap** (`snap/snapcraft.yaml`): strict confinement, **no** `network` / `network-bind` plugs; CI build + plugs check
+- **Flathub / Snap Store docs**: `flathub/`, `docs/FLATHUB_SUBMISSION.md`, `docs/SNAP_STORE.md`
+- **App adaptations**: detect Flatpak/Snap; skip gsettings shortcut writes; Background portal request on Flatpak; wl-paste probe with GTK fallback; tray/keyring degrade with clear logs
+- Release assets now include signed/checksummed `.flatpak` and `.snap` alongside the `.deb`
+
+### Honesty
+
+- CI verifies packaging constraints and Flatpak network block; **does not** exercise tray, `wl-paste --watch`, portal UIs, or keyring prompts on a real GNOME Wayland desktop
+- systemd `IPAddressDeny=any` applies to `.deb`/source installs only; sandboxes enforce offline themselves
+
 ## [0.1.1] — 2026-11-30
 
 ### Security / trust (Phase 2 — trusted releases)

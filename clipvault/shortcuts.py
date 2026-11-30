@@ -80,6 +80,23 @@ class ShortcutManager:
         Returns:
             dict with path, binding, and any notes
         """
+        from .sandbox import detect_sandbox
+
+        sandbox = detect_sandbox()
+        if not sandbox.can_write_gsettings_shortcuts:
+            note = (
+                f"Running under {sandbox.kind}: cannot write GNOME custom keybindings. "
+                "Bind Ctrl+Alt+V (or another chord) manually in Settings → Keyboard, "
+                "or use a portal-capable desktop with GlobalShortcuts when available."
+            )
+            logger.info(note)
+            return {
+                "path": None,
+                "binding": binding or DEFAULT_BINDING,
+                "notes": [note],
+                "skipped": True,
+            }
+
         if binding is None:
             binding = DEFAULT_BINDING if self.is_super_v_bound_to_tray() else SUPER_V
 

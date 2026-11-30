@@ -20,6 +20,7 @@ from .lock import LockManager
 from .memory_store import MemorySensitiveStore
 from .monitor import ClipboardMonitor
 from .panic import PanicWipe
+from .sandbox import detect_sandbox, probe_wl_paste, request_background_portal
 from .secrets import SecretDetector
 from .storage import ClipboardStorage
 from .tray import TrayIndicator
@@ -32,6 +33,13 @@ class ClipVaultDaemon:
     """Background daemon that monitors clipboard and manages GUI."""
 
     def __init__(self):
+        self.sandbox = detect_sandbox()
+        logger.info(
+            "Sandbox=%s; network enforced by %s; %s",
+            self.sandbox.kind,
+            self.sandbox.network_enforced_by,
+            self.sandbox.clipboard_watch_notes,
+        )
         self.config = Config()
         self.crypto = CryptoManager()
         self.keyring = get_keyring_manager()
@@ -55,20 +63,32 @@ class ClipVaultDaemon:
 
         # Clipboard monitor
         if is_wayland():
-            logger.info("Detected Wayland session, using wl-clipboard monitor")
-            try:
-                self.monitor = WaylandClipboardMonitor(
-                    on_text=self._on_text_captured,
-                    on_image=self._on_image_captured,
+            if self.sandbox.is_sandboxed and not probe_wl_paste():
+                logger.warning(
+                    "Wayland sandbox without wl-paste; using GTK monitor "
+                    "(background capture limited until focused). %s",
+                    self.sandbox.clipboard_watch_notes,
                 )
-                self.monitor_type = "wayland"
-            except RuntimeError as e:
-                logger.warning(f"Wayland monitor unavailable: {e}")
                 self.monitor = ClipboardMonitor(
                     on_text=self._on_text_captured,
                     on_image=self._on_image_captured,
                 )
-                self.monitor_type = "gtk-fallback"
+                self.monitor_type = "gtk-sandbox-fallback"
+            else:
+                logger.info("Detected Wayland session, using wl-clipboard monitor")
+                try:
+                    self.monitor = WaylandClipboardMonitor(
+                        on_text=self._on_text_captured,
+                        on_image=self._on_image_captured,
+                    )
+                    self.monitor_type = "wayland"
+                except RuntimeError as e:
+                    logger.warning(f"Wayland monitor unavailable: {e}")
+                    self.monitor = ClipboardMonitor(
+                        on_text=self._on_text_captured,
+                        on_image=self._on_image_captured,
+                    )
+                    self.monitor_type = "gtk-fallback"
         else:
             logger.info("Detected X11 session, using GTK monitor")
             self.monitor = ClipboardMonitor(
@@ -125,6 +145,12 @@ class ClipVaultDaemon:
 
         # Screen lock / suspend listeners (best-effort)
         GLib.idle_add(self._setup_session_signals)
+
+        # Flatpak: request Background portal for autostart (best-effort; needs session)
+        if self.sandbox.prefers_background_portal:
+            from . import APP_ID
+
+            GLib.idle_add(lambda: request_background_portal(APP_ID) or False)
 
         logger.info("ClipVault daemon initialized")
 

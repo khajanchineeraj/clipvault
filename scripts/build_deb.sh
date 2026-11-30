@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="0.1.1"
+VERSION="0.2.0"
 PKG="clipvault_${VERSION}_all"
 APP_ID="io.github.khajanchineeraj.ClipVault"
 OUT_DIR="${OUT_DIR:-$ROOT/dist}"

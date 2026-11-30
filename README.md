@@ -33,16 +33,24 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 - Memory-only sensitive items (optional); auto-clear of the live clipboard
 - Optional app lock (PIN / PAM); panic wipe
 - Incognito pause; Preferences UI; tray menu (GTK3 helper process)
-- Network-isolated systemd user service (`IPAddressDeny=any`)
+- Offline by install method: systemd `IPAddressDeny` (`.deb`), Flatpak sandbox, or Snap plugs
 
 ## Privacy guarantees (accurate)
 
 | Guarantee | What it means | Limits |
 |-----------|---------------|--------|
 | **Encrypted storage** | History is AES-256-GCM; key in GNOME Keyring when available | Keyring fallback is a `0600` file; memory is not encrypted |
-| **No network access** | No telemetry, updates, or remote resources; systemd unit sets `IPAddressDeny=any` | Manual CLI use outside systemd is not network-isolated; you must not add network code |
+| **No network access** | No telemetry/updates; enforcement depends on install method (table below) | `.deb` CLI outside systemd is not isolated; never add network code |
 | **No AI** | Secret detection is regex + entropy heuristics only | Heuristics can false-positive or miss novel secrets |
 | **Open source** | GPL-3.0-or-later | Audit the code; don’t trust marketing claims alone |
+
+### How “no network” is enforced
+
+| Install method | Enforcement | Notes |
+|----------------|-------------|-------|
+| **`.deb` / source** | systemd user unit `IPAddressDeny=any` | Does **not** apply inside Flatpak/Snap |
+| **Flatpak** | No `--share=network` in finish-args | Background portal for autostart; see [docs/FLATHUB_SUBMISSION.md](docs/FLATHUB_SUBMISSION.md) |
+| **Snap** | Strict confinement; no `network` plugs | See [docs/SNAP_STORE.md](docs/SNAP_STORE.md) |
 
 App lock is a **UI convenience**, not a boundary against other processes running as your user. See [SECURITY.md](SECURITY.md).
 
@@ -56,7 +64,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.1.1_all.deb`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.2.0_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -66,17 +74,16 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.1.1`):
+From the release asset directory (example for `v0.2.0`):
 
 ```bash
-VERSION=0.1.1
+VERSION=0.2.0
 DEB=clipvault_${VERSION}_all.deb
 
-# 1) Checksum
+# 1) Checksum (covers .deb, .flatpak, .snap)
 sha256sum -c SHA256SUMS
 
-# 2) Sigstore keyless signatures (cosign ≥ 2.x)
-#    Identity = this repo's Release workflow on a version tag
+# 2) Sigstore keyless signatures (cosign ≥ 2.x) — repeat for each asset
 cosign verify-blob \
   --bundle "${DEB}.sigstore" \
   --certificate-identity-regexp '^https://github.com/khajanchineeraj/clipvault/\.github/workflows/release\.yml@refs/tags/v[0-9].*$' \
@@ -120,6 +127,23 @@ clipvault shortcut install
 clipvault status
 clipvault show
 ```
+
+## Install Flatpak / Snap (sandboxed)
+
+Release bundles (also on GitHub Releases):
+
+```bash
+# Flatpak bundle from a release asset
+flatpak install --user ./clipvault_<version>_x86_64.flatpak
+flatpak run io.github.khajanchineeraj.ClipVault
+
+# Snap from a release asset (devmode/dangerous until Store review)
+sudo snap install --dangerous ./clipvault_<version>_amd64.snap
+```
+
+Store publication is owner-driven: [docs/FLATHUB_SUBMISSION.md](docs/FLATHUB_SUBMISSION.md), [docs/SNAP_STORE.md](docs/SNAP_STORE.md).
+
+Sandbox limits (honest): `wl-paste --watch`, tray, and portal prompts are **not** verified in CI on a real GNOME session; bind shortcuts manually under Flatpak/Snap (`gsettings` custom keybindings are skipped).
 
 ## Install from source
 

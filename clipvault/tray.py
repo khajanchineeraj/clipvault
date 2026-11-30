@@ -77,6 +77,16 @@ class TrayIndicator:
             return False
 
     def _start_helper(self) -> None:
+        from .sandbox import detect_sandbox
+
+        sandbox = detect_sandbox()
+        if sandbox.is_sandboxed:
+            logger.info(
+                "Tray under %s: needs StatusNotifier talk-name + host panel "
+                "extension; degrades to no tray if unavailable",
+                sandbox.kind,
+            )
+
         if not self._indicator_libs_available():
             logger.info(
                 "Tray helper unavailable (install gir1.2-ayatanaappindicator3-0.1 "
