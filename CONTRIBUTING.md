@@ -88,11 +88,17 @@ python3 -m clipvault.daemon
 
 ##### Testing Requirements
 
-- Add unit tests for new features
+**Policy (required):** when you add or change major functionality, add or update
+automated tests in `tests/` that cover the new behaviour. Evidence of this
+policy is the growing suite under `tests/` and the CI job that runs
+`python3 -m unittest discover tests` on every push and pull request.
+
+- Add unit tests for new features (same PR as the feature when practical)
 - Ensure all tests pass before submitting
-- Test on actual Ubuntu/GNOME environment
-- Check both X11 and Wayland sessions
-- Verify no network access (run tests with network disabled)
+- Run static analysis locally: `ruff check` / `ruff format` and `bandit -r clipvault -ll`
+- Test on actual Ubuntu/GNOME environment when UI/daemon behaviour changes
+- Check both X11 and Wayland sessions when clipboard capture changes
+- Verify no network calls are introduced (see `tests/test_no_network.py`)
 
 ##### Commit Guidelines
 
@@ -155,19 +161,38 @@ Requires more context:
 
 #### Running Tests
 
+CI and local development use the standard library runner:
+
 ```bash
-# All tests
-python3 -m pytest tests/ -v
+# All tests (same as CI)
+python3 -m unittest discover tests -v
 
-# Specific test file
-python3 -m pytest tests/test_storage.py -v
+# One module
+python3 -m unittest tests.test_storage -v
 
-# Specific test
-python3 -m pytest tests/test_storage.py::TestClipboardStorage::test_add_text -v
-
-# With coverage
-python3 -m pytest tests/ --cov=clipvault --cov-report=html
+# Optional coverage (suggested; not currently gated in CI)
+python3 -m pip install --user coverage
+coverage run -m unittest discover tests
+coverage report -m
 ```
+
+**Coverage note:** We aim to cover crypto, storage, secret detection, lock,
+panic wipe, tray degrade paths, and install/offline guarantees. UI smoke is
+covered via screenshot scripts under Xvfb where practical. Perfect branch
+coverage of GTK widgets is not required for every PR, but new logic without
+tests will be asked for tests before merge.
+
+#### Static analysis and warnings
+
+- **Ruff** — lint + format (`ruff check`, `ruff format --check`); treated as
+  required warnings; CI fails on findings.
+- **Bandit** — security linter (`bandit -r clipvault -ll`); CI fails on medium+
+  findings at the configured level.
+- **CodeQL** — GitHub CodeQL for Python on push/PR and weekly
+  (`.github/workflows/codeql.yml`).
+
+Address new medium+ findings before merge. Do not disable checks without
+justification in the PR.
 
 #### Test Guidelines
 
@@ -184,7 +209,14 @@ python3 -m pytest tests/ --cov=clipvault --cov-report=html
 
 **Do NOT open public issues for security vulnerabilities.**
 
-See SECURITY.md for responsible disclosure process.
+Use GitHub private vulnerability reporting:
+https://github.com/khajanchineeraj/clipvault/security/advisories/new  
+Full process and timelines: [SECURITY.md](SECURITY.md).
+
+#### Reporting bugs (non-security)
+
+Use the GitHub issue tracker with the bug template:
+https://github.com/khajanchineeraj/clipvault/issues/new/choose
 
 #### Security-Related PRs
 
@@ -207,8 +239,9 @@ See SECURITY.md for responsible disclosure process.
 #### Where to Document
 
 - **README.md**: User-facing features and setup
-- **SECURITY.md**: Threat model and encryption details
-- **CONTRIBUTING.md**: Development process
+- **SECURITY.md**: Threat model, encryption, vulnerability reporting
+- **CONTRIBUTING.md**: Development, testing, and contribution process
+- **docs/RELEASING.md**: How versions and GitHub Releases are cut
 - **Code docstrings**: Implementation details
 - **Commit messages**: Why changes were made
 

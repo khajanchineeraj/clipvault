@@ -2,6 +2,15 @@
 
 All notable changes to ClipVault are documented in this file.
 
+## [Unreleased]
+
+### Security / trust (Phase 1)
+
+- CodeQL, OpenSSF Scorecard, and Dependabot workflows
+- Hardened Actions (pinned SHAs, least-privilege permissions)
+- Expanded SECURITY.md reporting, supported versions, timelines
+- docs/RELEASING.md and OpenSSF Best Practices answer sheet
+
 ## [0.1.0] — 2026-11-27
 
 Initial public release ([GitHub](https://github.com/khajanchineeraj/clipvault)).

@@ -1,5 +1,39 @@
 ## Security Policy
 
+### Reporting a vulnerability
+
+**Do not open a public GitHub issue for security vulnerabilities.**
+
+Use **GitHub private vulnerability reporting**:
+
+1. Open a private report:
+   [Report a vulnerability](https://github.com/khajanchineeraj/clipvault/security/advisories/new)
+   (Repository → Security → Advisories → New draft advisory / Report a vulnerability).
+2. Include: description, steps to reproduce, affected versions, impact, and any suggested fix.
+3. Keep the discussion private until a fix and coordinated disclosure are agreed.
+
+#### Response timelines
+
+| Stage | Target |
+|-------|--------|
+| Initial acknowledgement | Within **3 business days** (goal ≤ **14 days**, OpenSSF Best Practices) |
+| Triage / severity assessment | Within **14 days** of a complete report |
+| Fix for medium+ severity in a supported release | As soon as practical; aim within **60 days** of confirmation |
+| Public disclosure | Coordinated with the reporter after a fix is available (or after agreeing there is no actionable issue) |
+
+If you cannot use GitHub private reporting, open a draft security advisory as above once private reporting is enabled by the maintainer (see owner checklist in `docs/openssf-best-practices-answers.md`).
+
+### Supported versions
+
+| Version | Supported |
+|---------|-----------|
+| **0.1.x** (latest release on `main` / GitHub Releases) | Yes — security fixes |
+| Older tags / forks | No — please upgrade to the latest 0.1.x release |
+
+Only the latest minor line published on
+[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases)
+is supported for security updates.
+
 ### Core Security Principles
 
 ClipVault is built with security and privacy as foundational principles:
@@ -240,21 +274,6 @@ All ClipVault files use restrictive permissions:
 - Unit tests for critical paths
 - Static type hints (Python type checking)
 
-### Reporting Security Issues
-
-**Please do NOT open public GitHub issues for security vulnerabilities.**
-
-Instead:
-
-1. Open a private report via
-   [GitHub Security Advisories](https://github.com/khajanchineeraj/clipvault/security/advisories/new)
-2. Include:
-   - Vulnerability description
-   - Steps to reproduce
-   - Impact assessment
-   - Suggested fix (if any)
-3. We will acknowledge as soon as practical and coordinate disclosure
-
 ### Security Checklist for Users
 
 - [ ] Enable full-disk encryption (LUKS)
@@ -285,7 +304,7 @@ No other runtime dependencies. No transitive dependencies on network libraries.
 
 ### Version History
 
-- **v0.1.0** (2024-11-27): Initial release with encryption, offline-only, secret detection
+- **v0.1.0** (2026-11-27): Initial release with encryption, offline-only, secret detection
 
 ### License
 

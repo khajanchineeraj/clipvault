@@ -1,6 +1,7 @@
 """App lock management for ClipVault."""
 
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -17,6 +18,9 @@ try:
 except ImportError:
     logger.warning("argon2-cffi not available, falling back to scrypt")
     ARGON2_AVAILABLE = False
+    PasswordHasher = None  # type: ignore[misc, assignment]
+    InvalidHash = type("InvalidHash", (Exception,), {})  # type: ignore[misc, assignment]
+    VerifyMismatchError = type("VerifyMismatchError", (Exception,), {})  # type: ignore[misc, assignment]
 
 
 class LockManager:
@@ -275,7 +279,7 @@ class LockManager:
                 computed_hash = hashlib.scrypt(pin.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
 
                 # Constant-time comparison
-                return hashlib.compare_digest(stored_hash, computed_hash)
+                return hmac.compare_digest(stored_hash, computed_hash)
 
         except (VerifyMismatchError, InvalidHash, ValueError):
             return False

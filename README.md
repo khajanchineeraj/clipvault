@@ -1,5 +1,9 @@
 # ClipVault
 
+[![CI](https://github.com/khajanchineeraj/clipvault/actions/workflows/ci.yml/badge.svg)](https://github.com/khajanchineeraj/clipvault/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/khajanchineeraj/clipvault/badge)](https://scorecard.dev/viewer/?uri=github.com/khajanchineeraj/clipvault)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
+
 Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no network, no AI.
 
 ![Popup light](docs/screenshots/popup.png)
@@ -186,13 +190,20 @@ xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Use the GitHub issue and PR templates. Keep the project offline-only and free of AI/ML dependencies.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to obtain the source, report bugs,
+propose changes (pull requests), coding standards, and the **test policy**.
+Use the GitHub [issue](https://github.com/khajanchineeraj/clipvault/issues/new/choose)
+and [PR](https://github.com/khajanchineeraj/clipvault/compare) templates.
+Keep the project offline-only and free of AI/ML dependencies.
+
+Releases: [docs/RELEASING.md](docs/RELEASING.md) and `./scripts/release.sh`.
 
 ## Security reporting
 
-Do **not** open a public issue for vulnerabilities. Use  
-[GitHub Security Advisories](https://github.com/khajanchineeraj/clipvault/security/advisories/new)  
-or see [SECURITY.md](SECURITY.md).
+Do **not** open a public issue for vulnerabilities. Use GitHub **private
+vulnerability reporting**:
+[Report a vulnerability](https://github.com/khajanchineeraj/clipvault/security/advisories/new).  
+Supported versions and response timelines: [SECURITY.md](SECURITY.md).
 
 ## Licence
 

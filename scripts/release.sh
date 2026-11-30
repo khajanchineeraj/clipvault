@@ -10,6 +10,8 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/release.sh <version> [--push]
 
+See also: docs/RELEASING.md
+
 Steps this script runs locally:
   1. Verify working tree is clean (except optional untracked)
   2. Ensure version strings match in pyproject.toml, clipvault/__init__.py,

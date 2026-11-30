@@ -6,11 +6,19 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege by default; jobs elevate only what they need.
+permissions: read-all
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Install system packages
         run: |
