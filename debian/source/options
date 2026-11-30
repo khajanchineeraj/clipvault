@@ -1,1 +1,1 @@
-extend-diff-ignore = "(^|/)(\.ruff_cache|dist|\.pytest_cache|__pycache__)(/|$)"
+extend-diff-ignore = "(^|/)(\.ruff_cache|dist|\.pytest_cache|__pycache__|\.ci_local_green_)(/|$)"
