@@ -4,6 +4,8 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+- Release workflow: `workflow_dispatch` **dry-run** builds and Sigstore-signs `.deb` / `.flatpak` / `.snap` without creating a GitHub Release (iterate on `main` before tagging)
+
 ## [0.2.4] — 2026-11-30
 
 ### Packaging fixes
