@@ -103,9 +103,8 @@ echo "=== SHA256SUMS ==="
 )
 
 SIGN_OK=0
-if command -v cosign >/dev/null 2>&1; then
-  echo "=== Cosign keyless sign-blob ==="
-  # Keyless needs OIDC (GitHub Actions). From a plain VM this usually fails.
+if [[ -n "${GITHUB_ACTIONS:-}" ]] && command -v cosign >/dev/null 2>&1; then
+  echo "=== Cosign keyless sign-blob (OIDC in GITHUB_ACTIONS) ==="
   set +e
   (
     cd dist
@@ -121,10 +120,10 @@ if command -v cosign >/dev/null 2>&1; then
     SIGN_OK=1
     echo "Cosign signing OK"
   else
-    echo "NOTE: cosign keyless signing unavailable here (needs OIDC). Publishing unsigned sigstore bundles skipped."
+    echo "NOTE: cosign keyless signing failed; continuing without sigstore bundles"
   fi
 else
-  echo "NOTE: cosign not installed; skipping signatures"
+  echo "NOTE: skipping cosign (needs GITHUB_ACTIONS OIDC for keyless; not available on this VM)"
 fi
 
 NOTES="$(mktemp)"
