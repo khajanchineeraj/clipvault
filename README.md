@@ -89,10 +89,9 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   SHA256SUMS
 
-# 3) GitHub build provenance attestation (needs gh ≥ 2.49; may fail on private repos)
-gh attestation verify "$DEB" \
-  --owner khajanchineeraj \
-  --repo clipvault
+# 3) GitHub build provenance attestation (needs gh ≥ 2.49; unavailable on
+#    user-owned private repos until the repo is public)
+gh attestation verify "$DEB" -R khajanchineeraj/clipvault
 
 # 4) Reproduce the .deb and compare the hash to the published SHA256SUMS
 git clone https://github.com/khajanchineeraj/clipvault.git
