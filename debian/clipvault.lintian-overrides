@@ -2,3 +2,7 @@
 # Remove these overrides and set the real bug number before upload.
 clipvault: wrong-bug-number-in-closes *
 clipvault: initial-upload-closes-no-bugs *
+
+# Enable the user unit for all accounts so Start-at-login works after apt install
+# without a terminal step. Preferences can still disable per-user.
+clipvault: maintainer-script-calls-systemctl *
