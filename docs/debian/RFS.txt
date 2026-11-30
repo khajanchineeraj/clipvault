@@ -1,6 +1,6 @@
 From: Neeraj Khajanchi <EMAIL>
 To: submit@bugs.debian.org
-Subject: RFS: clipvault/0.2.5-1 [ITP] -- secure offline clipboard history manager for GNOME
+Subject: RFS: clipvault/0.2.6-1 [ITP] -- secure offline clipboard history manager for GNOME
 
 Package: sponsorship-requests
 Severity: wishlist
@@ -11,7 +11,7 @@ Dear mentors,
 I am looking for a sponsor for my package "clipvault":
 
  * Package name     : clipvault
-   Version          : 0.2.5-1
+   Version          : 0.2.6-1
    Upstream contact : Neeraj Khajanchi <EMAIL>
  * URL              : https://github.com/khajanchineeraj/clipvault
  * License          : GPL-3.0-or-later
@@ -36,11 +36,11 @@ following URL:
 
 Alternatively, you can download the package with 'dget' using this command:
 
-  dget -x https://mentors.debian.net/debian/pool/main/c/clipvault/clipvault_0.2.5-1.dsc
+  dget -x https://mentors.debian.net/debian/pool/main/c/clipvault/clipvault_0.2.6-1.dsc
 
 Changes since the last upload:
 
-  clipvault (0.2.5-1) UNRELEASED; urgency=medium
+  clipvault (0.2.6-1) UNRELEASED; urgency=medium
   .
     * Initial release. (Closes: #ITP_NUMBER)
 

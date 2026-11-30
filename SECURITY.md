@@ -27,7 +27,7 @@ If you cannot use GitHub private reporting, open a draft security advisory as ab
 
 | Version | Supported |
 |---------|-----------|
-| **0.2.x** (latest release, currently **0.2.5**) | Yes — security fixes |
+| **0.2.x** (latest release, currently **0.2.6**) | Yes — security fixes |
 | **0.1.x** | Best-effort until 0.2.x is public; please upgrade |
 | Older tags / forks | No — please upgrade to the latest release |
 
@@ -260,7 +260,7 @@ All ClipVault files use restrictive permissions:
 - Keyring fallback file: `0600`
 - Config files: `0600`
 - Log files: `0600`
-- PID file: `0644` (world-readable, harmless)
+- PID file (`$XDG_RUNTIME_DIR/clipvault.pid`): `0600`, written atomically
 
 ### Secure Development Practices
 

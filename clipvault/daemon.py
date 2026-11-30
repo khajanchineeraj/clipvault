@@ -20,6 +20,7 @@ from .lock import LockManager
 from .memory_store import MemorySensitiveStore
 from .monitor import ClipboardMonitor
 from .panic import PanicWipe
+from .paths import claim_pid_file, pid_file_path, remove_pid_file
 from .sandbox import detect_sandbox, probe_wl_paste, request_background_portal
 from .secrets import SecretDetector
 from .storage import ClipboardStorage
@@ -140,8 +141,10 @@ class ClipVaultDaemon:
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
 
-        self.pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
-        self.pid_file.parent.mkdir(parents=True, exist_ok=True)
+        self.pid_file = pid_file_path()
+        self._stopped = False
+        self._holding_app = False
+        self._pid_claimed = False
 
         # Screen lock / suspend listeners (best-effort)
         GLib.idle_add(self._setup_session_signals)
@@ -318,15 +321,31 @@ class ClipVaultDaemon:
 
     def start(self):
         try:
-            with open(self.pid_file, "w") as f:
-                f.write(str(GLib.getpid()))
+            ok, msg = claim_pid_file(self.pid_file)
+            if not ok:
+                logger.error(msg)
+                print(msg, file=sys.stderr)
+                print(
+                    "Stop it with: clipvault stop  OR  systemctl --user stop clipvault",
+                    file=sys.stderr,
+                )
+                # Do not run stop() cleanup — another process owns the PID file.
+                self._stopped = True
+                sys.exit(1)
+            self._pid_claimed = True
+            logger.info(msg)
+            # Keep GtkApplication alive with no visible windows (tray/daemon mode).
+            self.app.hold()
+            self._holding_app = True
             self.monitor.start()
             # Periodic auto-lock check
             GLib.timeout_add_seconds(30, self._tick_auto_lock)
             logger.info("ClipVault daemon started")
             self.app.run(None)
+        except SystemExit:
+            raise
         except Exception as e:
-            logger.error(f"Daemon failed: {e}")
+            logger.error(f"Daemon failed: {e}", exc_info=True)
             raise
         finally:
             self.stop()
@@ -336,6 +355,9 @@ class ClipVaultDaemon:
         return True  # keep timer
 
     def stop(self):
+        if self._stopped:
+            return
+        self._stopped = True
         logger.info("Stopping daemon...")
         with contextlib.suppress(Exception):
             if getattr(self, "tray", None):
@@ -346,8 +368,13 @@ class ClipVaultDaemon:
             self.memory_store.clear()
         with contextlib.suppress(Exception):
             self.crypto.secure_clear()
-        if self.pid_file.exists():
-            self.pid_file.unlink()
+        if self._holding_app and getattr(self, "app", None) is not None:
+            with contextlib.suppress(Exception):
+                self.app.release()
+            self._holding_app = False
+        if self._pid_claimed:
+            remove_pid_file(self.pid_file)
+            self._pid_claimed = False
         logger.info("Daemon stopped")
 
 

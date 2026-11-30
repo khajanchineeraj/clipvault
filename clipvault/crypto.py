@@ -144,12 +144,19 @@ class CryptoManager:
 def get_keyring_manager():
     """Get appropriate keyring manager based on available backends.
 
+    Set ``CLIPVAULT_FORCE_FILE_KEYRING=1`` to skip libsecret (CI / headless smoke).
+
     Returns:
         KeyringManager instance
     """
+    import os
+
     from .sandbox import detect_sandbox
 
     sandbox = detect_sandbox()
+    if os.environ.get("CLIPVAULT_FORCE_FILE_KEYRING", "").strip() in ("1", "true", "yes"):
+        logger.info("CLIPVAULT_FORCE_FILE_KEYRING set; using fallback file key")
+        return FallbackKeyringManager()
     try:
         import gi
 

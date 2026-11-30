@@ -1,12 +1,17 @@
 """Wayland clipboard monitoring using wl-clipboard."""
 
+import contextlib
 import logging
 import os
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
+
+# Sentinel printed by the --watch helper so we know to re-fetch full content.
+_WATCH_MARK = b"CLIPVAULT_CLIPBOARD_CHANGED\n"
 
 
 class WaylandClipboardMonitor:
@@ -60,107 +65,120 @@ class WaylandClipboardMonitor:
         self._monitoring = False
 
         # Stop processes
-        if self._text_process:
-            self._text_process.terminate()
-            self._text_process.wait()
-
-        if self._image_process:
-            self._image_process.terminate()
-            self._image_process.wait()
+        for proc_attr in ("_text_process", "_image_process"):
+            proc = getattr(self, proc_attr)
+            if proc:
+                with contextlib.suppress(Exception):
+                    proc.terminate()
+                    proc.wait(timeout=2)
 
         logger.info("Wayland clipboard monitoring stopped")
 
     def _check_wl_paste(self) -> bool:
-        """Check if wl-paste is available.
-
-        Returns:
-            True if wl-paste is found
-        """
+        """Check if wl-paste is available."""
         try:
             subprocess.run(["wl-paste", "--version"], capture_output=True, check=True)
             return True
         except (subprocess.CalledProcessError, FileNotFoundError):
             return False
 
+    def _spawn_watch(self, extra_args: list[str]) -> subprocess.Popen:
+        """Spawn ``wl-paste --watch`` that prints a mark on each change.
+
+        Fetching content in a separate ``wl-paste`` call preserves multiline
+        text and avoids treating PNG bytes as line-oriented data.
+        """
+        # printf is more portable than echo for a fixed marker.
+        cmd = [
+            "wl-paste",
+            *extra_args,
+            "--watch",
+            "printf",
+            "CLIPVAULT_CLIPBOARD_CHANGED\n",
+        ]
+        return subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
     def _monitor_text(self):
         """Monitor text clipboard changes using wl-paste --watch."""
         while self._monitoring:
             try:
-                # wl-paste -w runs command on each clipboard change
-                # We read from stdin which wl-paste provides
-                self._text_process = subprocess.Popen(
-                    ["wl-paste", "--watch", "cat"],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=False,  # Binary mode to handle encoding ourselves
-                )
-
+                self._text_process = self._spawn_watch([])
+                assert self._text_process.stdout is not None
                 for line in self._text_process.stdout:
-                    if not self._monitoring or self.paused:
+                    if not self._monitoring:
                         break
-
-                    try:
-                        # Decode as UTF-8, ignore errors
-                        text = line.decode("utf-8", errors="ignore").strip()
-
-                        if text and text != self.last_text:
-                            self.last_text = text
-                            if self.on_text:
-                                self.on_text(text)
-                            logger.debug("Text clipboard change detected")
-
-                    except Exception as e:
-                        logger.debug(f"Error processing text: {e}")
-
+                    if self.paused:
+                        continue
+                    if line != _WATCH_MARK:
+                        continue
+                    self._fetch_text()
             except Exception as e:
                 logger.error(f"Text monitoring error: {e}")
                 if self._monitoring:
-                    # Restart after error
-                    import time
-
                     time.sleep(1)
+
+    def _fetch_text(self):
+        try:
+            r = subprocess.run(
+                ["wl-paste", "--no-newline"],
+                capture_output=True,
+                timeout=2,
+            )
+            if r.returncode != 0 or not r.stdout:
+                return
+            text = r.stdout.decode("utf-8", errors="ignore")
+            if text and text != self.last_text:
+                self.last_text = text
+                if self.on_text:
+                    self.on_text(text)
+                logger.debug("Text clipboard change detected")
+        except Exception as e:
+            logger.debug(f"Error processing text: {e}")
 
     def _monitor_image(self):
         """Monitor image clipboard changes using wl-paste --watch."""
         while self._monitoring:
             try:
-                # Monitor for image/png MIME type
-                self._image_process = subprocess.Popen(
-                    ["wl-paste", "--type", "image/png", "--watch", "cat"],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                )
-
-                # Read image data
-                image_data = b""
-                for chunk in iter(lambda: self._image_process.stdout.read(4096), b""):
-                    if not self._monitoring or self.paused:
+                self._image_process = self._spawn_watch(["--type", "image/png"])
+                assert self._image_process.stdout is not None
+                for line in self._image_process.stdout:
+                    if not self._monitoring:
                         break
-                    image_data += chunk
-
-                if image_data:
-                    image_hash = hash(image_data)
-
-                    if image_hash != self.last_image_hash:
-                        self.last_image_hash = image_hash
-                        if self.on_image:
-                            self.on_image(image_data, "png")
-                        logger.debug(f"Image captured: {len(image_data)} bytes")
-
+                    if self.paused:
+                        continue
+                    if line != _WATCH_MARK:
+                        continue
+                    self._fetch_image()
             except Exception as e:
                 logger.debug(f"Image monitoring error: {e}")
                 if self._monitoring:
-                    # Restart after error
-                    import time
-
                     time.sleep(1)
 
-    def set_paused(self, paused: bool):
-        """Set pause/incognito mode.
+    def _fetch_image(self):
+        try:
+            r = subprocess.run(
+                ["wl-paste", "--type", "image/png"],
+                capture_output=True,
+                timeout=5,
+            )
+            if r.returncode != 0 or not r.stdout:
+                return
+            image_data = r.stdout
+            image_hash = hash(image_data)
+            if image_hash != self.last_image_hash:
+                self.last_image_hash = image_hash
+                if self.on_image:
+                    self.on_image(image_data, "png")
+                logger.debug(f"Image captured: {len(image_data)} bytes")
+        except Exception as e:
+            logger.debug(f"Error processing image: {e}")
 
-        Args:
-            paused: True to pause monitoring, False to resume
-        """
+    def set_paused(self, paused: bool):
+        """Set pause/incognito mode."""
         self.paused = paused
         if paused:
             logger.info("Wayland clipboard monitoring paused (incognito mode)")
@@ -168,11 +186,7 @@ class WaylandClipboardMonitor:
             logger.info("Wayland clipboard monitoring resumed")
 
     def set_clipboard_text(self, text: str):
-        """Set clipboard to text content.
-
-        Args:
-            text: Text to set
-        """
+        """Set clipboard to text content."""
         try:
             self.last_text = text
             subprocess.run(["wl-copy"], input=text.encode(), check=True)
@@ -181,11 +195,7 @@ class WaylandClipboardMonitor:
             logger.error(f"Failed to set clipboard text: {e}")
 
     def set_clipboard_image(self, image_data: bytes):
-        """Set clipboard to image content.
-
-        Args:
-            image_data: PNG image bytes
-        """
+        """Set clipboard to image content."""
         try:
             self.last_image_hash = hash(image_data)
             subprocess.run(["wl-copy", "--type", "image/png"], input=image_data, check=True)
@@ -195,13 +205,7 @@ class WaylandClipboardMonitor:
 
 
 def is_wayland() -> bool:
-    """Detect if running on Wayland.
-
-    Returns:
-        True if Wayland session detected
-    """
-    # Check common Wayland environment variables
+    """Detect if running on Wayland."""
     wayland_display = os.environ.get("WAYLAND_DISPLAY")
     xdg_session_type = os.environ.get("XDG_SESSION_TYPE", "").lower()
-
     return bool(wayland_display) or xdg_session_type == "wayland"

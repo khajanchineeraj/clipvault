@@ -4,6 +4,23 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-11-30
+
+### Fixed
+
+- Daemon crashed immediately on start: `GLib.getpid()` does not exist in PyGObject — use `os.getpid()`
+- Write the PID file atomically under `$XDG_RUNTIME_DIR/clipvault.pid` with mode `0600` (legacy `~/.local/share/clipvault/daemon.pid` cleaned up)
+- Closing/hiding the popup no longer stops the daemon (`set_hide_on_close` + `app.hold()`)
+- GTK4 image capture used a wrong `Gdk.Texture.download()` call; now uses `save_to_png_bytes()`
+- Wayland monitor treated clipboard as line-oriented text (broke multiline); re-fetch full content on each change
+- `clipvault stop`/`status` no longer claim a systemd stop succeeded when nothing was running; handle stale PID files
+- systemd user unit: remove `MemoryDenyWriteExecute` (breaks CPython); allow writes to `%t` (`XDG_RUNTIME_DIR`)
+
+### Added
+
+- CI smoke test: real daemon under Xvfb + `dbus-run-session` for ~10s, then `status`/`show`/`stop`
+- `CLIPVAULT_FORCE_FILE_KEYRING=1` for headless/CI key storage without interactive prompts
+
 ## [0.2.5] — 2026-11-30
 
 ### Release

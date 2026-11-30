@@ -8,7 +8,7 @@ gi.require_version("GdkPixbuf", "2.0")
 import logging
 from datetime import datetime
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from .autoclear import AutoClearManager
 from .icons import install_icon_theme, make_image, set_button_icon
@@ -91,7 +91,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
             self.text_label = Gtk.Label(label=preview)
             self.text_label.set_xalign(0)
-            self.text_label.set_ellipsize(3)
+            self.text_label.set_ellipsize(Pango.EllipsizeMode.END)
             content_box.append(self.text_label)
 
             if should_mask:
@@ -218,6 +218,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 
         self.set_title("ClipVault")
         self.set_default_size(520, 560)
+        # Hide (don't destroy) on close so the daemon GtkApplication keeps running.
+        self.set_hide_on_close(True)
 
         self.root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.set_content(self.root)
@@ -562,7 +564,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self.monitor.set_clipboard_image(entry["data"])
         if self.lock_mgr:
             self.lock_mgr.update_activity()
-        self.close()
+        self.set_visible(False)
 
     def _on_clear_clicked(self, button):
         dialog = Adw.MessageDialog.new(self)
@@ -583,9 +585,9 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         dialog.present()
 
     def _on_key_pressed(self, controller, keyval, keycode, state):
-        # Esc close
+        # Esc hides the popup (daemon keeps running)
         if keyval == Gdk.KEY_Escape:
-            self.close()
+            self.set_visible(False)
             return True
         # Ctrl+P pin selected
         if keyval in (Gdk.KEY_p, Gdk.KEY_P) and (state & Gdk.ModifierType.CONTROL_MASK):
@@ -687,7 +689,7 @@ class ClipVaultApp(Adw.Application):
     def _on_toggle(self, action, param):
         self._ensure_window()
         if self.window.is_visible():
-            self.window.close()
+            self.window.set_visible(False)
         else:
             self.activate()
 

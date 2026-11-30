@@ -124,7 +124,9 @@ class PanicWipe:
                 self._overwrite_and_unlink(path)
 
     def _wipe_caches(self):
-        """Remove non-essential cache/temp files under data and config dirs."""
+        """Remove non-essential cache/temp files under data, config, and runtime."""
+        from .paths import legacy_pid_file_path, pid_file_path
+
         for directory in (self.data_dir, self.config_dir):
             if not directory.exists():
                 continue
@@ -132,6 +134,10 @@ class PanicWipe:
                 path = directory / name
                 if path.exists() and path.is_file():
                     self._overwrite_and_unlink(path)
+        # Runtime / legacy PID files
+        for path in (pid_file_path(), legacy_pid_file_path()):
+            if path.exists() and path.is_file():
+                self._overwrite_and_unlink(path)
 
     @staticmethod
     def _overwrite_and_unlink(path: Path):

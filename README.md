@@ -64,7 +64,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.2.5_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.2.6_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -74,10 +74,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.2.5`):
+From the release asset directory (example for `v0.2.6`):
 
 ```bash
-VERSION=0.2.5
+VERSION=0.2.6
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)
@@ -196,7 +196,8 @@ clipvault panic          # destructive — confirmation via running daemon or lo
 | Path | Purpose |
 |------|---------|
 | `~/.config/clipvault/config.json` | Preferences |
-| `~/.local/share/clipvault/` | Encrypted DB, logs, PID, local install tree |
+| `~/.local/share/clipvault/` | Encrypted DB, logs, local install tree |
+| `$XDG_RUNTIME_DIR/clipvault.pid` | Daemon PID file (`0600`, atomic write) |
 | `~/.config/systemd/user/clipvault.service` | User unit (source install) |
 | `/usr/lib/systemd/user/clipvault.service` | User unit (`.deb` install) |
 

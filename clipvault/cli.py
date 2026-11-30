@@ -1,12 +1,20 @@
 """Command-line interface for ClipVault."""
 
 import argparse
+import contextlib
 import signal
 import subprocess
 import sys
-from pathlib import Path
+import time
 
 from . import APP_ID, APP_PATH
+from .paths import (
+    legacy_pid_file_path,
+    pid_file_path,
+    pid_is_alive,
+    read_pid_file,
+    remove_pid_file,
+)
 
 
 def _dbus_activate(action: str) -> bool:
@@ -36,6 +44,37 @@ def _dbus_activate(action: str) -> bool:
         return False
 
 
+def _systemd_is_active() -> bool:
+    r = subprocess.run(
+        ["systemctl", "--user", "is-active", "clipvault"],
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode == 0 and r.stdout.strip() == "active"
+
+
+def _systemd_stop() -> bool:
+    r = subprocess.run(
+        ["systemctl", "--user", "stop", "clipvault"],
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode == 0
+
+
+def _resolve_daemon_pid() -> int | None:
+    """Return a live daemon PID from the runtime (or legacy) PID file."""
+    for path in (pid_file_path(), legacy_pid_file_path()):
+        pid = read_pid_file(path)
+        if pid is not None and pid_is_alive(pid):
+            return pid
+        if pid is not None and path.exists():
+            # Stale PID file
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
+    return None
+
+
 def show_window():
     """Toggle the ClipVault popup via D-Bus (fast path)."""
     # Prefer toggle so repeated Super+V / Ctrl+Alt+V closes the window
@@ -49,49 +88,60 @@ def show_window():
 
 
 def stop_daemon():
-    pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
-    if not pid_file.exists():
-        # Try systemd
-        subprocess.run(["systemctl", "--user", "stop", "clipvault"], capture_output=True)
-        print("Stopped ClipVault (systemd)")
+    stopped = False
+
+    if _systemd_is_active():
+        if _systemd_stop():
+            print("Stopped ClipVault (systemd)")
+            stopped = True
+        else:
+            print("Failed to stop ClipVault via systemctl --user stop clipvault")
+            return 1
+
+    pid = _resolve_daemon_pid()
+    if pid is not None:
+        try:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            subprocess.run(["kill", str(pid)], check=True)
+            # Wait briefly for clean exit / PID file removal
+            for _ in range(20):
+                if not pid_is_alive(pid):
+                    break
+                time.sleep(0.1)
+            print(f"Stopped ClipVault daemon (PID {pid})")
+            stopped = True
+        except Exception as e:
+            print(f"Failed to stop daemon PID {pid}: {e}")
+            return 1
+
+    remove_pid_file()
+    if stopped:
         return 0
-    try:
-        with open(pid_file) as f:
-            pid = int(f.read().strip())
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        subprocess.run(["kill", str(pid)], check=True)
-        print(f"Stopped ClipVault daemon (PID {pid})")
-        return 0
-    except Exception as e:
-        print(f"Failed to stop daemon: {e}")
-        return 1
+
+    # Nothing was running
+    print("ClipVault daemon is not running")
+    return 0
 
 
 def status():
-    # Prefer systemd status
-    r = subprocess.run(
-        ["systemctl", "--user", "is-active", "clipvault"],
-        capture_output=True,
-        text=True,
-    )
-    if r.returncode == 0:
-        print("ClipVault daemon is running (systemd)")
+    # Prefer systemd status when the user unit is active
+    if _systemd_is_active():
+        pid = _resolve_daemon_pid()
+        if pid is not None:
+            print(f"ClipVault daemon is running (systemd, PID {pid})")
+        else:
+            print("ClipVault daemon is running (systemd)")
         return 0
 
-    pid_file = Path.home() / ".local" / "share" / "clipvault" / "daemon.pid"
-    if not pid_file.exists():
-        print("ClipVault daemon is not running")
-        return 1
-    try:
-        with open(pid_file) as f:
-            pid = int(f.read().strip())
-        subprocess.run(["ps", "-p", str(pid)], check=True, capture_output=True)
+    pid = _resolve_daemon_pid()
+    if pid is not None:
         print(f"ClipVault daemon is running (PID {pid})")
         return 0
-    except (subprocess.CalledProcessError, ValueError):
-        print("ClipVault daemon PID file exists but process is not running")
-        pid_file.unlink(missing_ok=True)
-        return 1
+
+    # Clean any leftover stale files
+    remove_pid_file()
+    print("ClipVault daemon is not running")
+    return 1
 
 
 def clear_history():

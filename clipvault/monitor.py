@@ -141,35 +141,17 @@ class ClipboardMonitor:
             texture = clipboard.read_texture_finish(result)
 
             if texture:
-                # Convert texture to PNG bytes
-                width = texture.get_width()
-                height = texture.get_height()
+                # Gdk.Texture.download() needs a writable buffer + stride; prefer
+                # save_to_png_bytes() which is the supported GTK4 path.
+                gbytes = texture.save_to_png_bytes()
+                buffer = bytes(gbytes.get_data()) if gbytes is not None else b""
 
-                # Download texture data
-                data = texture.download(texture.get_format(), texture.get_width() * 4)
-
-                # Create pixbuf from data
-                pixbuf = GdkPixbuf.Pixbuf.new_from_data(
-                    data,
-                    GdkPixbuf.Colorspace.RGB,
-                    True,  # has_alpha
-                    8,  # bits_per_sample
-                    width,
-                    height,
-                    width * 4,  # rowstride
-                )
-
-                # Convert to PNG bytes
-                success, buffer = pixbuf.save_to_bufferv("png", [], [])
-
-                if success and buffer:
-                    # Simple hash to detect duplicates
-                    image_hash = hash(bytes(buffer))
-
+                if buffer:
+                    image_hash = hash(buffer)
                     if image_hash != self.last_image_hash:
                         self.last_image_hash = image_hash
                         if self.on_image:
-                            self.on_image(bytes(buffer), "png")
+                            self.on_image(buffer, "png")
                         logger.debug(f"Image captured: {len(buffer)} bytes")
 
         except Exception as e:

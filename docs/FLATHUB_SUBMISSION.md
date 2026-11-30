@@ -15,7 +15,7 @@ ClipVault’s Flatpak uses the GNOME **51** runtime with **no** `--share=network
 
 1. GitHub account that can open PRs against [flathub/flathub](https://github.com/flathub/flathub).
 2. Public `https://github.com/khajanchineeraj/clipvault` (Flathub builds from the tagged source).
-3. Tag `v0.2.5` (or later) published with a matching commit SHA.
+3. Tag `v0.2.6` (or later) published with a matching commit SHA.
 4. Repository must be **public** (or obtain a Flathub `appid-url-not-reachable` exception) so the app-id URL check passes.
 
 ## Exact steps
@@ -27,7 +27,7 @@ ClipVault’s Flatpak uses the GNOME **51** runtime with **no** `--share=network
 3. **Push the Flatpak repo contents** to `flathub/io.github.khajanchineeraj.ClipVault`:
    - Copy `flathub/io.github.khajanchineeraj.ClipVault.yml` → repo root as `io.github.khajanchineeraj.ClipVault.yml`
    - Copy `flathub/flathub.json` if present
-   - Set `commit:` under the `clipvault` git source to the **exact** `v0.2.5` (or newer) annotated-tag commit SHA from GitHub
+   - Set `commit:` under the `clipvault` git source to the **exact** `v0.2.6` (or newer) annotated-tag commit SHA from GitHub
    - Do **not** add `--share=network` or any network-related finish-args
    - Do **not** add `--own-name=<app-id>` or `--talk-name=org.freedesktop.portal.*` (automatic; lint errors)
 

@@ -15,13 +15,17 @@ fi
 rm -f "$HOME/.config/systemd/user/clipvault.service"
 systemctl --user daemon-reload 2>/dev/null || true
 
-# Stop any leftover daemon by PID
-if [[ -f "$HOME/.local/share/clipvault/daemon.pid" ]]; then
-    pid=$(cat "$HOME/.local/share/clipvault/daemon.pid" 2>/dev/null || true)
-    if [[ -n "${pid:-}" ]]; then
-        kill "$pid" 2>/dev/null || true
+# Stop any leftover daemon by PID (runtime or legacy path)
+for pidfile in "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/clipvault.pid" \
+               "$HOME/.local/share/clipvault/daemon.pid"; do
+    if [[ -f "$pidfile" ]]; then
+        pid=$(cat "$pidfile" 2>/dev/null || true)
+        if [[ -n "${pid:-}" ]]; then
+            kill "$pid" 2>/dev/null || true
+        fi
+        rm -f "$pidfile"
     fi
-fi
+done
 
 # Remove GNOME custom keyboard shortcut
 echo "Removing keyboard shortcut..."

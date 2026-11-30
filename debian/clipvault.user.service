@@ -17,7 +17,8 @@ RestrictAddressFamilies=AF_UNIX
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault
+# Persistent data/config plus $XDG_RUNTIME_DIR (%t) for the PID file
+ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault %t
 NoNewPrivileges=true
 ProtectKernelTunables=true
 ProtectKernelModules=true

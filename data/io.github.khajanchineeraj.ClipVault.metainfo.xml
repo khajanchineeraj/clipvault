@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.6" date="2026-11-30">
+      <description>
+        <p>Fix daemon start crash, PID file handling, popup lifecycle, and GTK4 image capture. Add Xvfb daemon smoke test.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.2.6</url>
+    </release>
     <release version="0.2.5" date="2026-11-30">
       <description>
         <p>Complete release with correctly named packages; Debian source packaging; earlier 0.2.x tags were incomplete or misnamed.</p>

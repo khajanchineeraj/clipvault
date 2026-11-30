@@ -85,12 +85,17 @@ if systemctl --user is-active clipvault.service >/dev/null 2>&1; then
     echo "Stopping running ClipVault service..."
     systemctl --user stop clipvault.service || true
 fi
-if [[ -f "$HOME/.local/share/clipvault/daemon.pid" ]]; then
-    oldpid=$(cat "$HOME/.local/share/clipvault/daemon.pid" 2>/dev/null || true)
-    if [[ -n "${oldpid:-}" ]] && kill -0 "$oldpid" 2>/dev/null; then
-        kill "$oldpid" 2>/dev/null || true
+# Stop leftover daemon via runtime or legacy PID file
+for pidfile in "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/clipvault.pid" \
+               "$HOME/.local/share/clipvault/daemon.pid"; do
+    if [[ -f "$pidfile" ]]; then
+        oldpid=$(cat "$pidfile" 2>/dev/null || true)
+        if [[ -n "${oldpid:-}" ]] && kill -0 "$oldpid" 2>/dev/null; then
+            kill "$oldpid" 2>/dev/null || true
+        fi
+        rm -f "$pidfile"
     fi
-fi
+done
 
 echo "Installing application files to $INSTALL_DIR ..."
 rm -rf "$INSTALL_DIR/clipvault"

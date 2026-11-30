@@ -9,7 +9,7 @@ Owner: Neeraj Khajanchi <EMAIL>
 X-Debbugs-Cc: debian-devel@lists.debian.org
 
 * Package name    : clipvault
-  Version         : 0.2.5
+  Version         : 0.2.6
   Upstream Author : ClipVault Contributors / Neeraj Khajanchi <EMAIL>
 * URL             : https://github.com/khajanchineeraj/clipvault
 * License         : GPL-3.0-or-later

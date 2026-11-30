@@ -8,7 +8,7 @@
 # CI does not exercise a real GNOME desktop session.
 name: clipvault
 base: core24
-version: "0.2.5"
+version: "0.2.6"
 summary: Secure offline clipboard history for Ubuntu/GNOME
 description: |
   ClipVault keeps recent clipboard items (text and images) encrypted on disk,

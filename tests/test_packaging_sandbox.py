@@ -104,3 +104,16 @@ class TestSnapcraft(unittest.TestCase):
             )
         for required in ("wayland", "x11", "desktop", "password-manager-service"):
             self.assertIn(required, plugs)
+
+
+class TestSystemdUserUnit(unittest.TestCase):
+    def test_no_memory_deny_write_execute(self):
+        for rel in ("clipvault.service", "debian/clipvault.user.service"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn(
+                "MemoryDenyWriteExecute=true",
+                text,
+                msg=f"{rel} must not set MDWE (breaks CPython)",
+            )
+            self.assertIn("ReadWritePaths=", text)
+            self.assertIn("%t", text, msg=f"{rel} must allow XDG_RUNTIME_DIR (%t)")
