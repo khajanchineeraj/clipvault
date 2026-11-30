@@ -264,6 +264,9 @@ fi
 clipvault status
 clipvault stop
 for _ in $(seq 1 30); do
+  if [[ ! -f "${XDG_RUNTIME_DIR}/clipvault.pid" ]]; then
+    break
+  fi
   pid="$(tr -d '[:space:]' <"${XDG_RUNTIME_DIR}/clipvault.pid" 2>/dev/null || true)"
   [[ -z "${pid:-}" ]] && break
   kill -0 "$pid" 2>/dev/null || break

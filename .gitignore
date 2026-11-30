@@ -10,6 +10,7 @@ build/
 .pytest_cache/
 .coverage
 htmlcov/
+.ci_local_green_*
 *.log
 .env
 .env.*
