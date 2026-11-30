@@ -1,0 +1,12 @@
+#!/usr/bin/make -f
+
+export DH_VERBOSE = 1
+export PYBUILD_NAME = clipvault
+
+%:
+	dh $@ --buildsystem=pybuild
+
+override_dh_auto_test:
+	# Unit tests run via autopkgtest against the installed package.
+	# Skip during build to avoid requiring a display/session bus.
+	@echo "Skipping build-time tests (see debian/tests)"

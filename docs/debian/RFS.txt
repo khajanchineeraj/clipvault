@@ -1,0 +1,48 @@
+From: Neeraj Khajanchi <EMAIL>
+To: submit@bugs.debian.org
+Subject: RFS: clipvault/0.2.4-1 [ITP] -- secure offline clipboard history manager for GNOME
+
+Package: sponsorship-requests
+Severity: wishlist
+X-Debbugs-CC: Neeraj Khajanchi <EMAIL>
+
+Dear mentors,
+
+I am looking for a sponsor for my package "clipvault":
+
+ * Package name     : clipvault
+   Version          : 0.2.4-1
+   Upstream contact : Neeraj Khajanchi <EMAIL>
+ * URL              : https://github.com/khajanchineeraj/clipvault
+ * License          : GPL-3.0-or-later
+ * Vcs              : https://github.com/khajanchineeraj/clipvault
+ * Section          : utils
+
+ITP: #ITP_NUMBER
+
+The package builds a GNOME clipboard history manager that stores
+encrypted history offline (no network by design). It is useful for
+privacy-conscious desktop users who want local history without cloud
+sync or AI features.
+
+It builds these binary packages:
+
+  clipvault - secure offline clipboard history manager for GNOME
+
+To access further information about this package, please visit the
+following URL:
+
+  https://mentors.debian.net/package/clipvault/
+
+Alternatively, you can download the package with 'dget' using this command:
+
+  dget -x https://mentors.debian.net/debian/pool/main/c/clipvault/clipvault_0.2.4-1.dsc
+
+Changes since the last upload:
+
+  clipvault (0.2.4-1) UNRELEASED; urgency=medium
+  .
+    * Initial release. (Closes: #ITP_NUMBER)
+
+Regards,
+Neeraj Khajanchi

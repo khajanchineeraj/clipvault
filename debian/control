@@ -1,0 +1,47 @@
+Source: clipvault
+Section: utils
+Priority: optional
+Maintainer: Neeraj Khajanchi <neeraj.khajanchi@example.com>
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools,
+Standards-Version: 4.7.2
+Homepage: https://github.com/khajanchineeraj/clipvault
+Vcs-Git: https://github.com/khajanchineeraj/clipvault.git
+Vcs-Browser: https://github.com/khajanchineeraj/clipvault
+
+Package: clipvault
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+ python3-gi,
+ python3-gi-cairo,
+ gir1.2-gtk-4.0,
+ gir1.2-adw-1,
+ gir1.2-gdkpixbuf-2.0,
+ gir1.2-secret-1,
+ python3-cryptography,
+ python3-secretstorage,
+ python3-argon2,
+ libsecret-1-0,
+ wl-clipboard,
+Recommends:
+ gir1.2-ayatanaappindicator3-0.1,
+ adwaita-icon-theme,
+ librsvg2-common,
+Description: secure offline clipboard history manager for GNOME
+ ClipVault is a privacy-focused clipboard history manager for GNOME
+ desktops. Clipboard contents are encrypted at rest (AES-GCM) with the
+ key stored in the desktop secret service. The package is designed for
+ offline use: the user systemd service blocks IP networking, and the
+ Flatpak/Snap builds omit network permissions.
+ .
+ Features include Wayland and X11 capture, secret detection with UI
+ masking, optional app lock, panic wipe, and a tray icon (when an
+ AppIndicator implementation is available). There is no network access,
+ no cloud sync, and no AI/ML.

@@ -176,3 +176,69 @@ jobs:
           name: clipvault-snap
           path: ${{ steps.snapcraft.outputs.snap }}
           if-no-files-found: error
+
+  # Official Debian source package (debian/) — separate from scripts/build_deb.sh.
+  debian:
+    name: Debian packaging
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container:
+      image: debian:sid
+    steps:
+      - name: Install git (for checkout)
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install packaging toolchain
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential debhelper dh-python pybuild-plugin-pyproject \
+            python3-all python3-setuptools python3-gi \
+            devscripts lintian dpkg-dev fakeroot \
+            autopkgtest apt-utils
+
+      - name: Build source and binary packages
+        run: |
+          set -euo pipefail
+          VERSION="$(dpkg-parsechangelog -S Version | cut -d- -f1)"
+          echo "Upstream version: $VERSION"
+          git config --global --add safe.directory "$PWD"
+          # 3.0 (quilt): orig must not contain debian/ (lives only in .debian.tar).
+          git archive --format=tar --prefix="clipvault-${VERSION}/" HEAD \
+            -- . ":(exclude)debian" \
+            | gzip -n > "../clipvault_${VERSION}.orig.tar.gz"
+          dpkg-buildpackage -us -uc
+          ls -la ../*.dsc ../*.deb ../*.changes ../*.buildinfo
+
+      - name: lintian (pedantic, no errors/warnings)
+        run: |
+          set -euo pipefail
+          # Fail on error or warning; info/pedantic printed for review.
+          lintian -EvIL +pedantic --fail-on error,warning ../*.changes
+
+      - name: autopkgtest (installed package)
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          # Satisfy runtime Depends so autopkgtest can install the binary.
+          apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo python3-cryptography \
+            python3-secretstorage python3-argon2 libsecret-1-0 \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 gir1.2-secret-1 \
+            wl-clipboard
+          # null virt server is enough for Architecture: all + unit tests.
+          autopkgtest --output-dir="${RUNNER_TEMP:-/tmp}/autopkgtest-clipvault" \
+            ../*.changes -- null
+

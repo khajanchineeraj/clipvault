@@ -1,0 +1,32 @@
+From: Neeraj Khajanchi <EMAIL>
+To: submit@bugs.debian.org
+Subject: ITP: clipvault -- secure offline clipboard history manager for GNOME
+X-Debbugs-Cc: debian-devel@lists.debian.org
+
+Package: wnpp
+Severity: wishlist
+Owner: Neeraj Khajanchi <EMAIL>
+X-Debbugs-Cc: debian-devel@lists.debian.org
+
+* Package name    : clipvault
+  Version         : 0.2.4
+  Upstream Author : ClipVault Contributors / Neeraj Khajanchi <EMAIL>
+* URL             : https://github.com/khajanchineeraj/clipvault
+* License         : GPL-3.0-or-later
+  Programming Lang: Python
+  Description     : secure offline clipboard history manager for GNOME
+
+ ClipVault is a privacy-focused clipboard history manager for GNOME.
+ Clipboard contents are encrypted at rest (AES-GCM) with the key kept
+ in the desktop secret service. The design goal is offline operation:
+ no network access, no cloud sync, and no AI/ML.
+
+ Why it is useful for Debian users:
+  - Encrypted local clipboard history with secret detection/masking
+  - Works on Wayland and X11
+  - User systemd unit with IPAddressDeny=any (and Flatpak/Snap builds
+    that omit network permissions)
+  - Free software (GPL-3.0-or-later)
+
+ I intend to maintain the package in Debian. Sponsorship is welcome.
+ Packaging work lives in the upstream repository under debian/.

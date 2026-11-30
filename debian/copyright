@@ -1,0 +1,72 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: clipvault
+Upstream-Contact: Neeraj Khajanchi <neeraj.khajanchi@example.com>
+Source: https://github.com/khajanchineeraj/clipvault
+
+Files: *
+Copyright: 2024-2026 ClipVault Contributors
+License: GPL-3.0-or-later
+
+Files: debian/*
+Copyright: 2026 Neeraj Khajanchi <neeraj.khajanchi@example.com>
+License: GPL-3.0-or-later
+
+# Bundled symbolic SVG icons under clipvault/data/icons/ are Adwaita-style
+# fallbacks used when the desktop theme does not provide the named icons.
+# Upstream Adwaita icons are dual-licensed; we ship under LGPL-3.0-or-later
+# (same terms as the GNOME project LGPL option) to keep debian/copyright
+# complete without embedding the full CC-BY-SA-3.0 legal code.
+Files: clipvault/data/icons/*
+Copyright: 2010-2024 The GNOME Project
+ 2024-2026 ClipVault Contributors
+License: LGPL-3.0-or-later
+Comment:
+ Prefer the system Adwaita theme at runtime (Recommends:
+ adwaita-icon-theme); the bundled copies are offline fallbacks only.
+
+Files: docs/screenshots/*
+Copyright: 2026 ClipVault Contributors
+License: GPL-3.0-or-later
+Comment: Application screenshots used by AppStream metainfo.
+
+Files: data/*.metainfo.xml
+Copyright: 2026 ClipVault Contributors
+License: CC0-1.0
+Comment: AppStream metadata_license is CC0-1.0; project_license remains GPL-3.0-or-later.
+
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ .
+ On Debian systems, the complete text of the GNU General Public
+ License version 3 can be found in '/usr/share/common-licenses/GPL-3'.
+
+License: LGPL-3.0-or-later
+ This library is free software; you can redistribute it and/or
+ modify it under the terms of the GNU Lesser General Public
+ License as published by the Free Software Foundation; either
+ version 3 of the License, or (at your option) any later version.
+ .
+ This library is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ Lesser General Public License for more details.
+ .
+ On Debian systems, the complete text of the GNU Lesser General
+ Public License version 3 can be found in
+ '/usr/share/common-licenses/LGPL-3'.
+
+License: CC0-1.0
+ On Debian systems, the complete text of the Creative Commons Zero
+ 1.0 Universal license can be found in
+ '/usr/share/common-licenses/CC0-1.0'.

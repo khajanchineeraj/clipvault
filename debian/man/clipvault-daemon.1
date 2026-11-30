@@ -1,0 +1,16 @@
+.TH CLIPVAULT-DAEMON 1 "November 2026" "clipvault 0.2.4" "User Commands"
+.SH NAME
+clipvault-daemon \- ClipVault background clipboard capture service
+.SH SYNOPSIS
+.B clipvault-daemon
+.SH DESCRIPTION
+Runs the ClipVault daemon that captures clipboard changes, encrypts
+history, and serves the UI over D-Bus. Prefer starting it via the
+systemd user unit:
+.PP
+.B systemctl --user enable --now clipvault
+.SH SEE ALSO
+.BR clipvault (1),
+.BR systemctl (1)
+.SH AUTHOR
+Neeraj Khajanchi and ClipVault contributors.

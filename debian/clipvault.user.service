@@ -1,0 +1,32 @@
+[Unit]
+Description=ClipVault - Secure Clipboard History Manager
+Documentation=https://github.com/khajanchineeraj/clipvault
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/clipvault-daemon
+Restart=on-failure
+RestartSec=5
+
+# Network isolation — completely offline
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+
+# Hardening
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+# MemoryDenyWriteExecute breaks CPython (needs writable executable mappings).
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=default.target

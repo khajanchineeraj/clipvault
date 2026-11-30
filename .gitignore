@@ -17,3 +17,10 @@ htmlcov/
 *.key
 clipvault/data/icon-theme/
 .DS_Store
+.pybuild/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/*.debhelper
+debian/clipvault/

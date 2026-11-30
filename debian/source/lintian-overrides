@@ -1,0 +1,8 @@
+# uscan cannot verify keyless Sigstore/cosign release signatures; README
+# documents cosign verify-blob for GitHub Release assets. Watching tags
+# without OpenPGP is intentional (see comments in debian/watch).
+clipvault source: debian-watch-does-not-check-openpgp-signature [debian/watch]
+
+# Standards-Version 4.7.2 is current on Debian unstable; Ubuntu host
+# lintian may still advertise an older baseline.
+clipvault source: newer-standards-version *

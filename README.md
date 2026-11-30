@@ -261,6 +261,9 @@ Keep the project offline-only and free of AI/ML dependencies.
 
 Releases: [docs/RELEASING.md](docs/RELEASING.md) and `./scripts/release.sh`.
 
+Official Debian source packaging lives under `debian/` (separate from
+`scripts/build_deb.sh`). Owner upload steps: [docs/DEBIAN.md](docs/DEBIAN.md).
+
 ## Security reporting
 
 Do **not** open a public issue for vulnerabilities. Use GitHub **private

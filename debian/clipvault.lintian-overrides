@@ -1,0 +1,4 @@
+# ITP bug number is a placeholder until the ITP is filed (see docs/DEBIAN.md).
+# Remove these overrides and set the real bug number before upload.
+clipvault: wrong-bug-number-in-closes *
+clipvault: initial-upload-closes-no-bugs *

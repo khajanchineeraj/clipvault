@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+# Copy tests into a temp dir and run against the installed package.
+TMP="${AUTOPKGTEST_TMP:?}"
+cp -a tests "$TMP/tests"
+cd "$TMP"
+# Ensure we import the packaged module, not a local source tree.
+unset PYTHONPATH || true
+python3 -m unittest discover -s tests -v

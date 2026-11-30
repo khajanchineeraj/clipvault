@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 clipvault = "clipvault.cli:main"
+clipvault-daemon = "clipvault.daemon:main"
 
 # Only ship the application package (avoid flat-layout discovery of snap/, data/, …).
 [tool.setuptools.packages.find]
