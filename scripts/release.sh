@@ -52,7 +52,9 @@ TAG="v${VERSION}"
 echo "==> Checking version consistency for ${VERSION}"
 grep -q "version = \"${VERSION}\"" pyproject.toml
 grep -q "__version__ = \"${VERSION}\"" clipvault/__init__.py
-grep -q "VERSION=\"${VERSION}\"" scripts/build_deb.sh
+# build_deb.sh reads version from pyproject.toml at build time
+DEB_VER="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+test "$DEB_VER" = "$VERSION"
 grep -qE "^## \[?${VERSION}\]?" CHANGELOG.md
 
 if [[ -n "$(git status --porcelain)" ]]; then

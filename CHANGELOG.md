@@ -5,6 +5,7 @@ All notable changes to ClipVault are documented in this file.
 ## [Unreleased]
 
 - Release workflow: `workflow_dispatch` **dry-run** builds and Sigstore-signs `.deb` / `.flatpak` / `.snap` without creating a GitHub Release (iterate on `main` before tagging)
+- `scripts/build_deb.sh` reads version from `pyproject.toml` (v0.2.4’s published `.deb` was wrongly named `clipvault_0.2.1_all.deb` due to a stale hardcoded version)
 
 ## [0.2.4] — 2026-11-30
 
