@@ -18,13 +18,18 @@ DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
 test -f "$DEB"
 echo "Built $DEB for image $IMAGE"
 
-if ! command -v docker >/dev/null 2>&1; then
-  echo "ERROR: docker is required for installed-.deb smoke"
-  exit 1
+DOCKER=(docker)
+if ! docker info >/dev/null 2>&1; then
+  if sudo -n docker info >/dev/null 2>&1; then
+    DOCKER=(sudo -n docker)
+  else
+    echo "ERROR: docker is required for installed-.deb smoke (daemon not reachable)"
+    exit 1
+  fi
 fi
 
 echo "=== Container smoke on $IMAGE ==="
-docker run --rm \
+"${DOCKER[@]}" run --rm \
   -v "$ROOT/dist:/deb:ro" \
   -v "$ROOT/scripts:/scripts:ro" \
   "$IMAGE" \

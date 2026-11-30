@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# Local reproduction of .github/workflows/test-suite.yml (hard-fail).
+# Prefer this over GitHub Actions when Actions minutes are exhausted.
+# Usage: ./scripts/ci_local.sh
+# Exit 0 only if every required step passes. Prints a summary table.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export HOME="${HOME:-/home/ubuntu}"
+export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
+
+DOCKER=(docker)
+if ! docker info >/dev/null 2>&1; then
+  if sudo -n docker info >/dev/null 2>&1; then
+    DOCKER=(sudo -n docker)
+  else
+    DOCKER=()
+  fi
+fi
+
+declare -a STEP_NAMES=()
+declare -a STEP_STATUS=()
+declare -a STEP_NOTES=()
+FAILURES=0
+
+record() {
+  local name="$1" status="$2" note="${3:-}"
+  STEP_NAMES+=("$name")
+  STEP_STATUS+=("$status")
+  STEP_NOTES+=("$note")
+  if [[ "$status" == "FAIL" ]]; then
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+run_required() {
+  local name="$1"
+  shift
+  echo ""
+  echo "========== $name =========="
+  local rc=0
+  set +e
+  "$@"
+  rc=$?
+  set -e
+  if [[ "$rc" -eq 0 ]]; then
+    record "$name" "PASS" ""
+  else
+    record "$name" "FAIL" "exit $rc"
+  fi
+}
+
+echo "ClipVault local CI — HEAD=$(git rev-parse --short HEAD)"
+echo "Full SHA: $(git rev-parse HEAD)"
+echo "Repo: $ROOT"
+echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
+
+python3 -m pip install -q --upgrade pip >/dev/null
+python3 -m pip install -q ruff bandit coverage >/dev/null
+python3 -m pip install -q -r requirements.txt >/dev/null || true
+
+chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/null || true
+
+run_required "ruff-check" ruff check clipvault tests scripts
+run_required "ruff-format" ruff format --check clipvault tests scripts
+run_required "bandit" bandit -r clipvault -ll
+run_required "unit+coverage" ./scripts/run_unit_tests.sh
+run_required "daemon-smoke" ./scripts/smoke_daemon.sh
+run_required "x11-clipboard" ./scripts/smoke_x11_clipboard.sh
+run_required "wayland-clipboard" ./scripts/smoke_wayland.sh
+run_required "network-isolation" ./scripts/smoke_network_isolation.sh
+
+if command -v appstreamcli >/dev/null 2>&1; then
+  run_required "appstream" appstreamcli validate --no-net \
+    data/io.github.khajanchineeraj.ClipVault.metainfo.xml
+else
+  record "appstream" "SKIP" "appstreamcli not installed"
+fi
+
+run_required "reproducible-deb" ./scripts/check_reproducible_deb.sh
+
+if [[ "${#DOCKER[@]}" -eq 0 ]]; then
+  record "installed-deb:24.04" "FAIL" "docker unavailable"
+  record "installed-deb:newest" "FAIL" "docker unavailable"
+  record "debian-sid" "FAIL" "docker unavailable"
+else
+  run_required "installed-deb:24.04" ./scripts/smoke_installed_deb.sh ubuntu:24.04
+
+  NEWEST_IMAGE="ubuntu:25.10"
+  if ! "${DOCKER[@]}" pull "$NEWEST_IMAGE" >/tmp/clipvault-pull-newest.log 2>&1; then
+    NEWEST_IMAGE="ubuntu:rolling"
+    "${DOCKER[@]}" pull "$NEWEST_IMAGE" >/tmp/clipvault-pull-newest.log 2>&1 \
+      || NEWEST_IMAGE="ubuntu:24.04"
+  fi
+  run_required "installed-deb:${NEWEST_IMAGE#ubuntu:}" \
+    ./scripts/smoke_installed_deb.sh "$NEWEST_IMAGE"
+
+  debian_sid_job() {
+    local work
+    work="$(mktemp -d /tmp/clipvault-debian-XXXXXX)"
+    mkdir -p "$work/build"
+    cp -a "$ROOT" "$work/build/clipvault"
+    "${DOCKER[@]}" pull debian:sid >/tmp/clipvault-pull-sid.log 2>&1
+    "${DOCKER[@]}" run --rm \
+      -v "$work/build:/build" \
+      -w /build/clipvault \
+      debian:sid \
+      bash -c '
+        set -euo pipefail
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends \
+          ca-certificates git \
+          build-essential debhelper dh-python pybuild-plugin-pyproject \
+          python3-all python3-setuptools python3-gi \
+          devscripts lintian dpkg-dev fakeroot \
+          autopkgtest apt-utils >/dev/null
+        git config --global --add safe.directory /build/clipvault
+        VERSION="$(dpkg-parsechangelog -S Version | cut -d- -f1)"
+        git archive --format=tar --prefix="clipvault-${VERSION}/" HEAD \
+          -- . ":(exclude)debian" \
+          | gzip -n > "/build/clipvault_${VERSION}.orig.tar.gz"
+        dpkg-buildpackage -us -uc
+        lintian -EvIL +pedantic --fail-on error,warning /build/*.changes
+        apt-get install -y -qq --no-install-recommends /build/clipvault_*.deb >/dev/null
+        autopkgtest -B \
+          --output-dir=/tmp/autopkgtest-clipvault \
+          /build/clipvault_*.dsc -- null
+        echo "DEBIAN SID PACKAGING OK"
+      '
+    rc=$?
+    rm -rf "$work"
+    return "$rc"
+  }
+  run_required "debian-sid" debian_sid_job
+fi
+
+# Flatpak: full builder often needs flathub SDKs + lots of disk; assert manifest only if builder missing
+run_required "flatpak-manifest-exists" test -f packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+if command -v flatpak-builder >/dev/null 2>&1; then
+  run_required "flatpak-builder" flatpak-builder --user --force-clean \
+    /tmp/clipvault-flatpak-build \
+    packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+else
+  record "flatpak-builder" "SKIP" "flatpak-builder not installed on host"
+fi
+
+run_required "snap-plugs-unittest" python3 -m unittest tests.test_packaging_sandbox.TestSnapcraft -v
+if command -v snapcraft >/dev/null 2>&1; then
+  run_required "snapcraft-pack" snapcraft pack
+else
+  record "snapcraft-pack" "SKIP" "snapcraft not installed on host"
+fi
+
+echo ""
+echo "==================== LOCAL CI SUMMARY ===================="
+printf "%-32s %-6s %s\n" "STEP" "STATUS" "NOTE"
+printf "%-32s %-6s %s\n" "--------------------------------" "------" "----"
+for i in "${!STEP_NAMES[@]}"; do
+  printf "%-32s %-6s %s\n" "${STEP_NAMES[$i]}" "${STEP_STATUS[$i]}" "${STEP_NOTES[$i]}"
+done
+echo "=========================================================="
+echo "HEAD=$(git rev-parse HEAD)"
+echo "Required FAIL count: $FAILURES"
+# SKIPs are allowed only for optional host tools (flatpak-builder, snapcraft, appstream)
+if [[ "$FAILURES" -gt 0 ]]; then
+  echo "LOCAL CI FAILED"
+  exit 1
+fi
+echo "LOCAL CI GREEN"
+exit 0

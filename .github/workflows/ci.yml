@@ -1,16 +1,13 @@
 name: CI
 
+# Prefer scripts/ci_local.sh — GitHub Actions minutes may be exhausted.
+# Manual-only to avoid burning quota on every push.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
-# Least privilege by default; jobs elevate only what they need.
 permissions: read-all
 
 jobs:
-  # All hard-fail test/smoke/lint/coverage/packaging gates live in test-suite.yml
   ci:
     name: Test suite
     uses: ./.github/workflows/test-suite.yml

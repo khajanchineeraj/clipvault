@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# Local release: require ci_local green on HEAD, build assets, checksums,
+# optional cosign, then gh release create + upload. Does not use GHA Release.
+#
+# Usage:
+#   ./scripts/release_local.sh 0.2.7
+#   ./scripts/release_local.sh 0.2.7 --skip-ci   # dangerous; only if already green
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+VERSION="${1:-}"
+SKIP_CI=0
+shift || true
+for arg in "$@"; do
+  case "$arg" in
+    --skip-ci) SKIP_CI=1 ;;
+    *) echo "Unknown arg: $arg"; exit 2 ;;
+  esac
+done
+
+if [[ -z "$VERSION" ]]; then
+  echo "Usage: $0 <version> [--skip-ci]"
+  exit 2
+fi
+
+TAG="v${VERSION}"
+HEAD_SHA="$(git rev-parse HEAD)"
+echo "Releasing $TAG from $HEAD_SHA"
+
+# Version consistency
+PY_VER="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+if [[ "$PY_VER" != "$VERSION" ]]; then
+  echo "ERROR: pyproject.toml version=$PY_VER != $VERSION"
+  exit 1
+fi
+
+if [[ "$SKIP_CI" -ne 1 ]]; then
+  echo "=== Running local CI (required) ==="
+  ./scripts/ci_local.sh
+  # Ensure we are still on the same commit
+  if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
+    echo "ERROR: HEAD moved during CI"
+    exit 1
+  fi
+else
+  echo "WARNING: --skip-ci set; trusting caller that ci_local was green on $HEAD_SHA"
+fi
+
+MARKER=".ci_local_green_${HEAD_SHA}"
+date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
+
+echo "=== Build release assets ==="
+rm -rf dist
+mkdir -p dist
+./scripts/build_deb.sh
+DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
+test -f "$DEB"
+# Normalize name
+DEB_OUT="dist/clipvault_${VERSION}_all.deb"
+if [[ "$DEB" != "$DEB_OUT" ]]; then
+  cp -f "$DEB" "$DEB_OUT"
+fi
+
+# Flatpak / snap optional
+FLATPAK_OUT=""
+SNAP_OUT=""
+if command -v flatpak-builder >/dev/null 2>&1; then
+  echo "Building flatpak…"
+  flatpak-builder --user --force-clean --repo=dist/flatpak-repo \
+    /tmp/clipvault-rel-flatpak packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+  flatpak build-bundle dist/flatpak-repo \
+    "dist/clipvault_${VERSION}_x86_64.flatpak" io.github.khajanchineeraj.ClipVault
+  FLATPAK_OUT="dist/clipvault_${VERSION}_x86_64.flatpak"
+else
+  echo "NOTE: flatpak-builder missing — releasing without .flatpak"
+fi
+if command -v snapcraft >/dev/null 2>&1; then
+  echo "Building snap…"
+  snapcraft pack
+  SNAP_FILE="$(ls -1 clipvault_*.snap 2>/dev/null | head -1 || true)"
+  if [[ -n "$SNAP_FILE" ]]; then
+    SNAP_OUT="dist/clipvault_${VERSION}_amd64.snap"
+    cp -f "$SNAP_FILE" "$SNAP_OUT"
+  fi
+else
+  echo "NOTE: snapcraft missing — releasing without .snap"
+fi
+
+echo "=== SHA256SUMS ==="
+(
+  cd dist
+  rm -f SHA256SUMS
+  shopt -s nullglob
+  sha256sum clipvault_${VERSION}_all.deb \
+    clipvault_${VERSION}_x86_64.flatpak \
+    clipvault_${VERSION}_amd64.snap \
+    2>/dev/null | sort -k2 > SHA256SUMS
+  # Ensure .deb is always present
+  test -s SHA256SUMS
+  cat SHA256SUMS
+)
+
+SIGN_OK=0
+if command -v cosign >/dev/null 2>&1; then
+  echo "=== Cosign keyless sign-blob ==="
+  # Keyless needs OIDC (GitHub Actions). From a plain VM this usually fails.
+  set +e
+  (
+    cd dist
+    for f in SHA256SUMS clipvault_${VERSION}_all.deb \
+      clipvault_${VERSION}_x86_64.flatpak clipvault_${VERSION}_amd64.snap; do
+      [[ -f "$f" ]] || continue
+      cosign sign-blob --yes --bundle "${f}.sigstore" "$f"
+    done
+  )
+  sc=$?
+  set -e
+  if [[ "$sc" -eq 0 ]]; then
+    SIGN_OK=1
+    echo "Cosign signing OK"
+  else
+    echo "NOTE: cosign keyless signing unavailable here (needs OIDC). Publishing unsigned sigstore bundles skipped."
+  fi
+else
+  echo "NOTE: cosign not installed; skipping signatures"
+fi
+
+NOTES="$(mktemp)"
+python3 scripts/changelog_excerpt.py "$VERSION" >"$NOTES"
+{
+  echo ""
+  echo "### Assets"
+  echo ""
+  echo "- \`clipvault_${VERSION}_all.deb\` (reproducible)"
+  [[ -f "dist/clipvault_${VERSION}_x86_64.flatpak" ]] && echo "- \`clipvault_${VERSION}_x86_64.flatpak\`"
+  [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && echo "- \`clipvault_${VERSION}_amd64.snap\`"
+  echo "- \`SHA256SUMS\`"
+  if [[ "$SIGN_OK" -eq 1 ]]; then
+    echo "- keyless Sigstore \`*.sigstore\`"
+  else
+    echo "- Sigstore signatures not attached (local release without OIDC)"
+  fi
+  echo ""
+  echo "### Verify"
+  echo ""
+  echo '```'
+  cat dist/SHA256SUMS
+  echo '```'
+  echo ""
+  echo "Published via \`scripts/release_local.sh\` on \`$HEAD_SHA\` (local CI green)."
+} >>"$NOTES"
+
+# Tag if missing
+if git rev-parse "$TAG" >/dev/null 2>&1; then
+  EXISTING="$(git rev-parse "$TAG")"
+  if [[ "$EXISTING" != "$HEAD_SHA" ]]; then
+    echo "ERROR: tag $TAG exists at $EXISTING != $HEAD_SHA"
+    exit 1
+  fi
+  echo "Tag $TAG already points at HEAD"
+else
+  git tag -a "$TAG" -m "ClipVault $VERSION"
+fi
+
+echo "=== Push tag (github) ==="
+# Prefer github remote; avoid triggering disabled/manual workflows unnecessarily
+if git remote | grep -qx github; then
+  git push github "refs/tags/$TAG"
+else
+  git push origin "refs/tags/$TAG"
+fi
+
+echo "=== Create GitHub Release ==="
+ASSETS=(dist/clipvault_${VERSION}_all.deb dist/SHA256SUMS)
+[[ -f "dist/clipvault_${VERSION}_x86_64.flatpak" ]] && ASSETS+=("dist/clipvault_${VERSION}_x86_64.flatpak")
+[[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && ASSETS+=("dist/clipvault_${VERSION}_amd64.snap")
+if [[ "$SIGN_OK" -eq 1 ]]; then
+  ASSETS+=(dist/*.sigstore)
+fi
+
+if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
+  echo "Release $TAG exists; uploading assets"
+  gh release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+else
+  gh release create "$TAG" "${ASSETS[@]}" \
+    -R khajanchineeraj/clipvault \
+    --title "ClipVault $VERSION" \
+    --notes-file "$NOTES"
+fi
+
+rm -f "$NOTES"
+echo "RELEASE OK: https://github.com/khajanchineeraj/clipvault/releases/tag/$TAG"

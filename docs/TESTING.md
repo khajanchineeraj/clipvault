@@ -27,10 +27,38 @@ must block a release.
 8. **Coverage floor** (`.coveragerc` `fail_under`) fails the unit-test job
    when coverage drops. Do not lower the floor without updating this doc.
 
+## Local full CI (preferred)
+
+When GitHub Actions minutes are exhausted (or to avoid burning quota), run the
+full suite on a Linux host/VM with Docker:
+
+```bash
+./scripts/ci_local.sh
+```
+
+This reproduces the reusable test suite: ruff, bandit, unit+coverage floor,
+daemon/X11/Wayland/network smokes, reproducible `.deb`, installed-`.deb` in
+`ubuntu:24.04` + newest Ubuntu containers, `debian:sid` lintian+autopkgtest,
+snap plugs unittest, and flatpak/snap **builds when the host tools exist**
+(otherwise those build steps are `SKIP` with a reason). Any `FAIL` → nonzero
+exit; prints a summary table.
+
+Release without GHA:
+
+```bash
+./scripts/release_local.sh 0.2.7
+```
+
+GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend
+minutes. Do not re-enable push triggers without checking the Actions quota.
+
 ## How to run locally
 
 ```bash
-# Unit + coverage (same gate as CI)
+# Full suite (same gates as GHA test-suite.yml)
+./scripts/ci_local.sh
+
+# Unit + coverage only
 ./scripts/run_unit_tests.sh
 
 # Daemon + GTK UI under Xvfb

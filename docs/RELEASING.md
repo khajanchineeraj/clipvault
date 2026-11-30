@@ -53,19 +53,22 @@ git push github main
 git push github v0.2.0
 ```
 
-**Do not tag until CI is green** on the commit you intend to release
+**Do not tag until local CI is green** on the commit you intend to release
 ([docs/TESTING.md](TESTING.md) hard-fail rules).
 
-The **Release** workflow (`.github/workflows/release.yml`) on tag `v*`:
+Preferred when Actions minutes are limited:
 
-1. Runs the full reusable **Test suite** (unit/coverage/smokes/packaging) —
-   `publish` and asset builds `needs:` that suite
-2. Builds the reproducible `.deb` (attestation may soft-fail on private repos)
-3. Builds the Flatpak bundle (lint + in-sandbox network probe)
-4. Builds the Snap (plugs check)
-5. Writes `SHA256SUMS` over `.deb` / `.flatpak` / `.snap`
-6. Keyless Sigstore signs each asset and `SHA256SUMS`
-7. Creates a GitHub Release attaching all of the above
+```bash
+./scripts/ci_local.sh
+./scripts/release_local.sh 0.2.7
+```
+
+`release_local.sh` requires `ci_local.sh` green on the exact HEAD, builds
+assets + `SHA256SUMS`, attempts cosign keyless (skipped without OIDC), tags,
+and runs `gh release create` with uploads.
+
+GHA `.github/workflows/release.yml` is **workflow_dispatch-only** (no tag
+auto-publish) so tagging does not burn the suite.
 
 ## Verification after publish
 

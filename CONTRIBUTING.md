@@ -172,7 +172,10 @@ Requires more context:
 #### Running Tests
 
 ```bash
-# Unit tests + coverage floor (same gate as CI)
+# Full local CI (preferred; matches GHA test-suite — use when Actions minutes are tight)
+./scripts/ci_local.sh
+
+# Unit tests + coverage floor only
 ./scripts/run_unit_tests.sh
 
 # One module
