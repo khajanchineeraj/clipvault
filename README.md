@@ -54,15 +54,55 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 ## Install from .deb
 
-1. Download the latest `.deb` from  
+1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (asset name like `clipvault_0.1.0_all.deb`).
+   (assets like `clipvault_0.1.1_all.deb`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
 ```bash
 sudo apt install ./clipvault_<version>_all.deb
 ```
+
+### Verify your download
+
+From the release asset directory (example for `v0.1.1`):
+
+```bash
+VERSION=0.1.1
+DEB=clipvault_${VERSION}_all.deb
+
+# 1) Checksum
+sha256sum -c SHA256SUMS
+
+# 2) Sigstore keyless signatures (cosign ≥ 2.x)
+#    Identity = this repo's Release workflow on a version tag
+cosign verify-blob \
+  --bundle "${DEB}.sigstore" \
+  --certificate-identity-regexp '^https://github.com/khajanchineeraj/clipvault/\.github/workflows/release\.yml@refs/tags/v[0-9].*$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$DEB"
+
+cosign verify-blob \
+  --bundle SHA256SUMS.sigstore \
+  --certificate-identity-regexp '^https://github.com/khajanchineeraj/clipvault/\.github/workflows/release\.yml@refs/tags/v[0-9].*$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  SHA256SUMS
+
+# 3) GitHub build provenance attestation (needs gh ≥ 2.49; may fail on private repos)
+gh attestation verify "$DEB" \
+  --owner khajanchineeraj \
+  --repo clipvault
+
+# 4) Reproduce the .deb and compare the hash to the published SHA256SUMS
+git clone https://github.com/khajanchineeraj/clipvault.git
+cd clipvault && git checkout "v${VERSION}"
+./scripts/check_reproducible_deb.sh
+sha256sum "dist/${DEB}"
+# Compare that digest to the line for $DEB in the downloaded SHA256SUMS
+```
+
+Install Cosign from [sigstore/cosign](https://docs.sigstore.dev/cosign/system_config/installation/) if needed.
 
 3. Post-install:
 

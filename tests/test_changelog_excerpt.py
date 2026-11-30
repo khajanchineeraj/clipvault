@@ -27,6 +27,8 @@ class TestChangelogExcerpt(unittest.TestCase):
 
     def test_real_changelog(self):
         text = (Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
-        out = _excerpt(text, "0.1.0")
-        self.assertIn("0.1.0", out)
-        self.assertIn("Initial public release", out)
+        out = _excerpt(text, "0.1.1")
+        self.assertIn("0.1.1", out)
+        self.assertIn("trusted releases", out)
+        out0 = _excerpt(text, "0.1.0")
+        self.assertIn("Initial public release", out0)

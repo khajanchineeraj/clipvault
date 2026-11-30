@@ -4,6 +4,15 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-11-30
+
+### Security / trust (Phase 2 — trusted releases)
+
+- Reproducible `.deb` builds (`SOURCE_DATE_EPOCH`, normalized metadata, deterministic gzip)
+- CI job builds the package twice under different TZ/umask/locale and compares SHA-256
+- Release assets: `SHA256SUMS`, keyless Sigstore cosign bundles (`.sigstore`), GitHub build provenance attestations (best-effort on private repos)
+- README **Verify your download** with `sha256sum`, `cosign verify-blob`, `gh attestation verify`, and local rebuild instructions
+
 ### Security / trust (Phase 1)
 
 - CodeQL, OpenSSF Scorecard, and Dependabot workflows

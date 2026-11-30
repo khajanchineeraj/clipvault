@@ -1,0 +1,60 @@
+#!/bin/bash
+# Build the .deb twice in clean directories (different TZ/umask/locale) and
+# compare SHA-256 digests. On mismatch, run diffoscope when available.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+  SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)"
+fi
+export SOURCE_DATE_EPOCH
+
+WORKDIR="$(mktemp -d)"
+trap 'rm -rf "$WORKDIR"' EXIT
+
+A="$WORKDIR/a"
+B="$WORKDIR/b"
+mkdir -p "$A" "$B"
+
+echo "==> Build A (TZ=UTC umask=0022 LC_ALL=C)"
+(
+  export OUT_DIR="$A" SOURCE_DATE_EPOCH
+  export TZ=UTC LC_ALL=C LANG=C
+  umask 0022
+  bash "$ROOT/scripts/build_deb.sh"
+)
+
+echo "==> Build B (TZ=America/Los_Angeles umask=0002 LC_ALL=en_US.UTF-8)"
+(
+  export OUT_DIR="$B" SOURCE_DATE_EPOCH
+  export TZ=America/Los_Angeles LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+  umask 0002
+  bash "$ROOT/scripts/build_deb.sh"
+)
+
+DEB_A="$(echo "$A"/clipvault_*_all.deb)"
+DEB_B="$(echo "$B"/clipvault_*_all.deb)"
+HASH_A="$(sha256sum "$DEB_A" | awk '{print $1}')"
+HASH_B="$(sha256sum "$DEB_B" | awk '{print $1}')"
+
+echo "A: $HASH_A  $(basename "$DEB_A")"
+echo "B: $HASH_B  $(basename "$DEB_B")"
+
+if [[ "$HASH_A" != "$HASH_B" ]]; then
+  echo "::error::Reproducible .deb check failed: SHA-256 mismatch"
+  if command -v diffoscope >/dev/null 2>&1; then
+    echo "==> diffoscope"
+    diffoscope "$DEB_A" "$DEB_B" || true
+  else
+    echo "diffoscope not installed; skipping detailed diff"
+  fi
+  exit 1
+fi
+
+echo "Reproducible .deb check passed (sha256=$HASH_A)"
+# Publish a copy into dist/ for local convenience
+mkdir -p "$ROOT/dist"
+cp -f "$DEB_A" "$ROOT/dist/"
+echo "$HASH_A  $(basename "$DEB_A")" > "$ROOT/dist/SHA256SUMS.repro"

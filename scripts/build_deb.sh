@@ -1,15 +1,36 @@
 #!/bin/bash
-# Build a simple user-oriented .deb for ClipVault (files under /usr).
+# Build a reproducible .deb for ClipVault (files under /usr).
+#
+# Determinism:
+#   - SOURCE_DATE_EPOCH from the last git commit (override allowed)
+#   - Normalized mtimes, root:root ownership, stable modes
+#   - Strip __pycache__, .pyc, generated icon-theme
+#   - gzip -n for changelog; dpkg-deb gzip with --root-owner-group
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="0.1.0"
+VERSION="0.1.1"
 PKG="clipvault_${VERSION}_all"
-DIST="$ROOT/dist/$PKG"
 APP_ID="io.github.khajanchineeraj.ClipVault"
+OUT_DIR="${OUT_DIR:-$ROOT/dist}"
+DIST="$OUT_DIR/$PKG"
+DEB_PATH="$OUT_DIR/clipvault_${VERSION}_all.deb"
+
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+  if git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then
+    SOURCE_DATE_EPOCH="$(git -C "$ROOT" log -1 --pretty=%ct)"
+  else
+    SOURCE_DATE_EPOCH=0
+  fi
+fi
+export SOURCE_DATE_EPOCH
+export TZ=UTC
+export LC_ALL=C
+export LANG=C
 
 rm -rf "$DIST"
-mkdir -p "$DIST/DEBIAN" \
+mkdir -p "$OUT_DIR" \
+         "$DIST/DEBIAN" \
          "$DIST/usr/lib/clipvault" \
          "$DIST/usr/bin" \
          "$DIST/usr/lib/systemd/user" \
@@ -17,10 +38,17 @@ mkdir -p "$DIST/DEBIAN" \
          "$DIST/usr/share/metainfo" \
          "$DIST/usr/share/doc/clipvault"
 
-# Package payload
+# Package payload (no -a timestamps from source tree)
 cp -a "$ROOT/clipvault" "$DIST/usr/lib/clipvault/"
-find "$DIST/usr/lib/clipvault" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
-find "$DIST/usr/lib/clipvault" -type d -name 'icon-theme' -exec rm -rf {} + 2>/dev/null || true
+# Strip nondeterministic / generated bits
+find "$DIST/usr/lib/clipvault" \( \
+    -type d -name '__pycache__' -o \
+    -type d -name 'icon-theme' -o \
+    -type d -name '*.egg-info' -o \
+    -type f -name '*.pyc' -o \
+    -type f -name '*.pyo' -o \
+    -type f -name '.DS_Store' \
+  \) -print0 | xargs -0 rm -rf 2>/dev/null || true
 
 cat > "$DIST/usr/bin/clipvault" << 'EOF'
 #!/usr/bin/env python3
@@ -43,17 +71,21 @@ chmod 755 "$DIST/usr/bin/clipvault-daemon"
 # Systemd user unit for system install
 sed 's|%h/.local/bin/clipvault-daemon|/usr/bin/clipvault-daemon|;s|Environment=PYTHONPATH=%h/.local/share/clipvault|Environment=PYTHONPATH=/usr/lib/clipvault|;s|ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault|ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault|' \
   "$ROOT/clipvault.service" > "$DIST/usr/lib/systemd/user/clipvault.service"
+chmod 644 "$DIST/usr/lib/systemd/user/clipvault.service"
 
 install -m 644 "$ROOT/data/${APP_ID}.desktop" \
   "$DIST/usr/share/applications/${APP_ID}.desktop"
 # Compatibility symlink name some menus expect
-ln -sf "${APP_ID}.desktop" "$DIST/usr/share/applications/clipvault.desktop"
+ln -sfn "${APP_ID}.desktop" "$DIST/usr/share/applications/clipvault.desktop"
 
 install -m 644 "$ROOT/data/${APP_ID}.metainfo.xml" \
   "$DIST/usr/share/metainfo/${APP_ID}.metainfo.xml"
 
-cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" "$DIST/usr/share/doc/clipvault/"
-gzip -9 -c "$ROOT/CHANGELOG.md" > "$DIST/usr/share/doc/clipvault/changelog.gz"
+install -m 644 "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" \
+  "$DIST/usr/share/doc/clipvault/"
+# Deterministic gzip (no timestamp / original name)
+gzip -9n -c "$ROOT/CHANGELOG.md" > "$DIST/usr/share/doc/clipvault/changelog.gz"
+chmod 644 "$DIST/usr/share/doc/clipvault/changelog.gz"
 
 cat > "$DIST/DEBIAN/control" << EOF
 Package: clipvault
@@ -68,6 +100,7 @@ Description: Secure offline clipboard history for GNOME
  ClipVault stores encrypted clipboard history locally with no network
  access and no AI. Supports Wayland and X11 on Ubuntu 22.04 and 24.04.
 EOF
+chmod 644 "$DIST/DEBIAN/control"
 
 cat > "$DIST/DEBIAN/postinst" << 'EOF'
 #!/bin/bash
@@ -81,6 +114,29 @@ fi
 EOF
 chmod 755 "$DIST/DEBIAN/postinst"
 
-dpkg-deb --build "$DIST" "$ROOT/dist/clipvault_${VERSION}_all.deb"
-echo "Built: $ROOT/dist/clipvault_${VERSION}_all.deb"
-ls -lh "$ROOT/dist/clipvault_${VERSION}_all.deb"
+# Stable md5sums (sorted paths) — omit DEBIAN itself
+(
+  cd "$DIST"
+  find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum
+) > "$DIST/DEBIAN/md5sums"
+chmod 644 "$DIST/DEBIAN/md5sums"
+
+# Normalize modes: dirs 755, files keep executable bit only when set
+find "$DIST" -type d -exec chmod 755 {} +
+# Re-apply intentional modes after find
+chmod 755 "$DIST/usr/bin/clipvault" "$DIST/usr/bin/clipvault-daemon" "$DIST/DEBIAN/postinst"
+chmod 644 "$DIST/DEBIAN/control" "$DIST/DEBIAN/md5sums"
+
+# Clamp all mtimes (including symlinks) to SOURCE_DATE_EPOCH
+find "$DIST" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
+
+# Build with root ownership and deterministic gzip members
+# --uniform-compression keeps compressor settings consistent across members
+mkdir -p "$OUT_DIR"
+rm -f "$DEB_PATH"
+dpkg-deb --root-owner-group --uniform-compression -Zgzip -z9 --build "$DIST" "$DEB_PATH"
+
+echo "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}"
+echo "Built: $DEB_PATH"
+sha256sum "$DEB_PATH"
+ls -lh "$DEB_PATH"

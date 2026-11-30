@@ -161,7 +161,7 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
 | **delivery_mitm** | Met | HTTPS GitHub Releases / git over HTTPS |
-| **delivery_unsigned** | Met | No http:// hash-only distribution |
+| **delivery_unsigned** | Met | Releases ship `SHA256SUMS` + Sigstore cosign bundles + (when available) GitHub attestations; no http:// hash-only distribution. Verify steps: https://github.com/khajanchineeraj/clipvault/blob/main/README.md |
 
 ### Publicly known vulnerabilities fixed
 
@@ -234,3 +234,5 @@ Complete these in GitHub / bestpractices.dev after this PR lands:
 - Dependabot for `github-actions` and `pip`  
 - SECURITY.md reporting + supported versions + timelines  
 - docs/RELEASING.md, CONTRIBUTING test/static-analysis policy  
+- Reproducible `.deb` (`SOURCE_DATE_EPOCH`, CI double-build)  
+- Release signing: Sigstore cosign keyless bundles + GitHub build provenance attestations (attestations may need a public repo / plan support)  
