@@ -104,4 +104,4 @@ modules:
         url: https://github.com/khajanchineeraj/clipvault.git
         tag: v0.2.0
         # Owner: replace with the annotated tag's commit SHA before opening the Flathub PR.
-        commit: REPLACE_WITH_V0_2_0_COMMIT_SHA
+        commit: 4c14ac2330916b939179ce994554c7a80f5ca728
