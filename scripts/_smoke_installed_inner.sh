@@ -13,7 +13,7 @@ apt-get install -y --no-install-recommends \
   gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
   gir1.2-ayatanaappindicator3-0.1 \
   adwaita-icon-theme librsvg2-common wl-clipboard \
-  xvfb dbus-x11 xclip \
+  xvfb dbus-x11 xclip libglib2.0-bin \
   adduser sudo
 
 DEB="$(ls -1 /deb/clipvault_*_all.deb | head -1)"
@@ -98,8 +98,43 @@ fail_on_traceback() {
   fi
 }
 
+dump_daemon() {
+  echo "----- daemon.out -----"; cat "$HOME/daemon.out" || true
+  echo "----- daemon.err -----"; cat "$HOME/daemon.err" || true
+  echo "----- daemon.log -----"; cat "$HOME/.local/share/clipvault/daemon.log" || true
+}
+
+# Wait until the GTK app owns its D-Bus name (PID file alone is too early).
+APP_ID="io.github.khajanchineeraj.ClipVault"
+for _ in $(seq 1 60); do
+  if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
+    echo "ERROR: daemon died before D-Bus registration"
+    dump_daemon
+    exit 1
+  fi
+  if gdbus call --session --dest org.freedesktop.DBus \
+      --object-path /org/freedesktop/DBus \
+      --method org.freedesktop.DBus.NameHasOwner "$APP_ID" 2>/dev/null \
+      | grep -q true; then
+    break
+  fi
+  sleep 0.2
+done
+if ! gdbus call --session --dest org.freedesktop.DBus \
+    --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner "$APP_ID" 2>/dev/null \
+    | grep -q true; then
+  echo "ERROR: daemon never claimed D-Bus name $APP_ID"
+  dump_daemon
+  exit 1
+fi
+
 # Trigger do_activate (icon theme path) — must succeed via D-Bus
-clipvault show
+if ! clipvault show; then
+  echo "ERROR: clipvault show failed"
+  dump_daemon
+  exit 1
+fi
 sleep 1
 fail_on_traceback
 

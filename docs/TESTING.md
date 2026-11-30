@@ -131,6 +131,8 @@ Still thin / smoke-only — follow up without lowering the coverage floor:
 | Lintian `debian-changelog-line-too-long` | Debian job failed | Wrap `debian/changelog` entries |
 | Soft-fail `clipvault show \|\| true` | Daemon/UI regressions could pass CI | Require `show`; fail on traceback |
 | Icon theme mkdir under `/usr` | `PermissionError` for `.deb` users | Prebuilt theme; cache-only materialize (0.2.7) |
+| GHA `unshare --user` blocked | Network smoke failed (`uid_map` EPERM) | Fall back to `sudo unshare --net` |
+| Installed-deb `show` race | D-Bus name not owned yet after PID write | Wait for `NameHasOwner` before `show` |
 
 ## Related docs
 
