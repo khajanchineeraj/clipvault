@@ -131,7 +131,8 @@ else
         echo "DEBIAN SID PACKAGING OK"
       '
     rc=$?
-    rm -rf "$work"
+    # Build tree may contain root-owned files from the container
+    sudo -n rm -rf "$work" 2>/dev/null || rm -rf "$work" || true
     return "$rc"
   }
   run_required "debian-sid" debian_sid_job

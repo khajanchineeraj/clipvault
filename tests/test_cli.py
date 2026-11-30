@@ -29,6 +29,11 @@ class TestCliHelpers(unittest.TestCase):
             run.return_value = mock.Mock(returncode=3, stdout="inactive\n")
             self.assertFalse(cli._systemd_is_active())
 
+    def test_systemd_missing_binary(self):
+        with mock.patch("clipvault.cli.subprocess.run", side_effect=FileNotFoundError):
+            self.assertFalse(cli._systemd_is_active())
+            self.assertFalse(cli._systemd_stop())
+
     def test_show_window_prefers_toggle(self):
         with mock.patch("clipvault.cli._dbus_activate", side_effect=[True]) as act:
             self.assertEqual(cli.show_window(), 0)

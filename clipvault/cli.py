@@ -45,20 +45,27 @@ def _dbus_activate(action: str) -> bool:
 
 
 def _systemd_is_active() -> bool:
-    r = subprocess.run(
-        ["systemctl", "--user", "is-active", "clipvault"],
-        capture_output=True,
-        text=True,
-    )
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "is-active", "clipvault"],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        # Minimal containers / non-systemd environments
+        return False
     return r.returncode == 0 and r.stdout.strip() == "active"
 
 
 def _systemd_stop() -> bool:
-    r = subprocess.run(
-        ["systemctl", "--user", "stop", "clipvault"],
-        capture_output=True,
-        text=True,
-    )
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "stop", "clipvault"],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        return False
     return r.returncode == 0
 
 

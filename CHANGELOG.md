@@ -15,6 +15,8 @@ All notable changes to ClipVault are documented in this file.
 - Lintian `debian-changelog-line-too-long` on 0.2.7 changelog entries
 - Daemon smoke no longer soft-fails `clipvault show`; fails on tracebacks in logs
 - X11/GTK monitor: prefer `image/*` clipboard MIME and reject PNG-looking “text” so images are not stored as text
+- `clipvault status`/`stop` no longer crash when `systemctl` is missing (minimal containers)
+- Local CI/release without GitHub Actions: `scripts/ci_local.sh`, `scripts/release_local.sh`
 
 ### Added
 
