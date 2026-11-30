@@ -162,9 +162,7 @@ class ClipVaultDaemon:
     def _on_text_captured(self, text: str):
         # Defense in depth: never persist PNG/binary clipboard payloads as text
         if text and (
-            text.startswith("\x89PNG")
-            or "\x00" in text[:64]
-            or text.startswith("PNG\r\n")
+            text.startswith("\x89PNG") or "\x00" in text[:64] or text.startswith("PNG\r\n")
         ):
             logger.debug("Ignoring binary-looking text capture (%d chars)", len(text))
             return
