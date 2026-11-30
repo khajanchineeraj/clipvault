@@ -107,6 +107,22 @@ approval.
 
 *(None currently.)*
 
+## Remaining gaps (accepted post-0.2.7; tracked here)
+
+Inventory baseline (~133 tests) closed the highest-impact holes above.
+Still thin / smoke-only — follow up without lowering the coverage floor:
+
+| Area | Notes |
+|------|--------|
+| `daemon.py` unit | Lifecycle covered by smokes; session lock/suspend D-Bus signals untested in isolation |
+| `gui.py` / `preferences.py` | Widget trees omitted from coverage floor; `smoke_ui.py` + installed-`.deb` |
+| `tray_helper.py` | Separate process; spawn/degrade in `test_tray.py` only |
+| Gnome Keyring path | CI forces file keyring; libsecret store/retrieve needs a real session |
+| `auto_expire_days` pruning | Storage max/pin covered; expire-by-age path not |
+| systemd hardening asserts | MDWE/`ReadWritePaths` checked; `IPAddressDeny` / address families not |
+| PAM / system-auth lock | PIN path covered; system auth untested |
+| scrypt lock fallback | argon2 preferred when installed; scrypt not forced in CI |
+
 ## Bugs found and fixed during this audit
 
 | Bug | Symptom | Fix |
