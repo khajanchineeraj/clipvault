@@ -64,7 +64,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.2.3_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.2.4_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -74,10 +74,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.2.3`):
+From the release asset directory (example for `v0.2.4`):
 
 ```bash
-VERSION=0.2.3
+VERSION=0.2.4
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)

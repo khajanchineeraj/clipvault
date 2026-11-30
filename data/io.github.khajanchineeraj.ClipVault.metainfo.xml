@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.4" date="2026-11-30">
+      <description>
+        <p>Run flatpak-builder-lint on the GitHub runner host via Docker (avoids Flatpak container disk limits).</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.2.4</url>
+    </release>
     <release version="0.2.3" date="2026-11-30">
       <description>
         <p>CI: free Flatpak Sdk disk / use linter image so flatpak-builder-lint can run after the network probe.</p>

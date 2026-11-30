@@ -101,31 +101,11 @@ jobs:
           cache-key: flatpak-release-${{ github.sha }}
           upload-artifact: false
 
-      - name: Network probe + flatpak-builder-lint
+      - name: Network probe
         run: |
           set -euo pipefail
           flatpak install --user -y --noninteractive --bundle clipvault.flatpak
           flatpak run --command=clipvault-network-probe io.github.khajanchineeraj.ClipVault
-          # Free GNOME Sdk so the linter can run without exhausting container disk.
-          flatpak uninstall -y --noninteractive --user org.gnome.Sdk//51 || true
-          flatpak uninstall -y --noninteractive --user org.gnome.Sdk.Locale//51 || true
-          flatpak uninstall -y --noninteractive --user --unused || true
-          rm -rf .flatpak-builder/build .flatpak-builder/ccache || true
-          df -h
-          if command -v docker >/dev/null 2>&1; then
-            docker run --rm -v "$PWD":/mnt:ro \
-              ghcr.io/flathub/flatpak-builder-lint:latest \
-              --exceptions \
-              --user-exceptions /mnt/packaging/flatpak/lint-exceptions.json \
-              manifest /mnt/packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
-          else
-            flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-            flatpak install -y --noninteractive --user flathub org.flatpak.Builder
-            flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
-              --exceptions \
-              --user-exceptions packaging/flatpak/lint-exceptions.json \
-              manifest packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
-          fi
           VERSION="${GITHUB_REF_NAME#v}"
           mv clipvault.flatpak "clipvault_${VERSION}_x86_64.flatpak"
 
@@ -135,6 +115,25 @@ jobs:
           name: release-flatpak
           path: clipvault_*.flatpak
           if-no-files-found: error
+
+  lint-flatpak:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: flatpak-builder-lint (manifest)
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD":/mnt:ro \
+            ghcr.io/flathub/flatpak-builder-lint:latest \
+            --exceptions \
+            --user-exceptions /mnt/packaging/flatpak/lint-exceptions.json \
+            manifest /mnt/packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
 
   build-snap:
     runs-on: ubuntu-latest
@@ -181,7 +180,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [build-deb, build-flatpak, build-snap]
+    needs: [build-deb, build-flatpak, lint-flatpak, build-snap]
     runs-on: ubuntu-latest
     permissions:
       contents: write

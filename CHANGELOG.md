@@ -4,6 +4,13 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-11-30
+
+### Packaging fixes
+
+- Move `flatpak-builder-lint` to a separate runner-host job using `ghcr.io/flathub/flatpak-builder-lint` (Flatpak build container has no Docker CLI and insufficient disk for `org.flatpak.Builder`)
+- Release re-cut as **v0.2.4** (earlier v0.2.x tags kept; do not rewrite history)
+
 ## [0.2.3] — 2026-11-30
 
 ### Packaging fixes
