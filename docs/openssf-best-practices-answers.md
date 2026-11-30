@@ -204,20 +204,23 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 
 Complete these in GitHub / bestpractices.dev after this PR lands:
 
-1. **Make the repository public** (required for public Scorecard badge API + public Best Practices badge).  
-   Settings → General → Danger Zone → Change repository visibility.
-2. **Enable private vulnerability reporting**  
+1. **Make the repository public** (required for public Scorecard badge API, `publish_results: true`, and a public Best Practices badge).  
+   Settings → General → Danger Zone → Change repository visibility.  
+   Until then, Scorecard may fail with “Resource not accessible by integration” unless you add a PAT.
+2. **Enable Code scanning** (Settings → Code security → CodeQL / Code scanning) so CodeQL and Scorecard SARIF uploads succeed. On private repos this may require GitHub Advanced Security depending on the plan.
+3. **Enable private vulnerability reporting**  
    Settings → Code security and analysis → Private vulnerability reporting.
-3. **Branch protection on `main`** (helps Scorecard *Branch-Protection*):  
+4. **(Optional while private)** Create a classic PAT with `repo` scope named `SCORECARD_TOKEN` and add it as a repository secret so Scorecard can read private commit history.
+5. **Branch protection on `main`** (helps Scorecard *Branch-Protection*):  
    - Require pull request before merging (optional for solo, but Scorecard likes it)  
    - Require status checks: `CI`, CodeQL  
    - Restrict force-pushes  
    - Require linear history optional
-4. **Submit / update the badge** at https://www.bestpractices.dev/ using this document’s URLs.  
-5. **Confirm Scorecard results** publish at  
+6. **Submit / update the badge** at https://www.bestpractices.dev/ using this document’s URLs.  
+7. **Confirm Scorecard results** publish at  
    https://scorecard.dev/viewer/?uri=github.com/khajanchineeraj/clipvault  
-   (may require public repo + completed Scorecard workflow).
-6. **Respond to issues** over time so `report_responses` / `enhancement_responses` become Met.
+   (needs public repo + a successful Scorecard workflow).
+8. **Respond to issues** over time so `report_responses` / `enhancement_responses` become Met.
 
 ---
 
