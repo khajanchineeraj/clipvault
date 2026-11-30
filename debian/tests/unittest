@@ -1,9 +1,17 @@
 #!/bin/sh
 set -eu
-# Copy tests into a temp dir and run against the installed package.
+# Autopkgtest starts this script in the unpacked source tree. Copy enough of
+# that tree into AUTOPKGTEST_TMP for tests that read sibling paths
+# (scripts/, packaging/, snap/, CHANGELOG.md, requirements.txt, clipvault/*.py
+# as text), but force imports to use the installed binary package.
+SRC="$PWD"
 TMP="${AUTOPKGTEST_TMP:?}"
-cp -a tests "$TMP/tests"
+
+cp -a "$SRC"/. "$TMP"/
 cd "$TMP"
-# Ensure we import the packaged module, not a local source tree.
-unset PYTHONPATH || true
+
+DIST_PACKAGES="$(python3 -c 'import clipvault, pathlib; print(pathlib.Path(clipvault.__file__).resolve().parents[1])')"
+export PYTHONPATH="$DIST_PACKAGES"
+python3 -c 'import clipvault; p=clipvault.__file__; assert "/usr/" in p, p'
+
 python3 -m unittest discover -s tests -v
