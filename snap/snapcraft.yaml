@@ -4,11 +4,11 @@
 # known pip/venv conflict with the gnome extension SDK.
 #
 # Network isolation comes from Snap confinement (not systemd IPAddressDeny).
-# Tray, wl-paste --watch, and keyring are best-effort inside the sandbox and
-# are not verified on a real GNOME desktop in CI.
+# Tray, wl-paste --watch, and keyring are best-effort inside the sandbox;
+# CI does not exercise a real GNOME desktop session.
 name: clipvault
 base: core24
-version: "0.2.4"
+version: "0.2.5"
 summary: Secure offline clipboard history for Ubuntu/GNOME
 description: |
   ClipVault keeps recent clipboard items (text and images) encrypted on disk,
@@ -16,9 +16,9 @@ description: |
   phones home. This snap uses strict confinement with no network or
   network-bind plugs.
 
-  Limitations inside the snap (honest):
+  Limitations inside the snap:
   - Background clipboard via wl-paste --watch may work with the staged
-    wl-clipboard package; not verified on a real GNOME Wayland session in CI.
+    wl-clipboard package; not exercised on a real GNOME Wayland session in CI.
   - Global shortcuts cannot be written via gsettings; bind Ctrl+Alt+V manually
     in Settings → Keyboard.
   - Tray needs a host StatusNotifier/AppIndicator panel extension.

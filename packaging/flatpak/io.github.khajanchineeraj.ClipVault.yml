@@ -6,7 +6,7 @@
 #
 # Network isolation comes from the sandbox finish-args (not systemd).
 # Clipboard via wl-paste --watch, tray, and GlobalShortcuts are best-effort
-# inside the sandbox and are not verified on a real GNOME desktop in CI.
+# inside the sandbox; CI does not exercise a real GNOME desktop session.
 app-id: io.github.khajanchineeraj.ClipVault
 runtime: org.gnome.Platform
 runtime-version: "51"

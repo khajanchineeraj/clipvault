@@ -1,7 +1,7 @@
 """Detect Flatpak / Snap sandboxes and advertise capability limits.
 
-Honest notes
-------------
+Notes
+-----
 - ``systemd`` ``IPAddressDeny=any`` applies only to the .deb / source user
   service. Inside Flatpak and Snap, isolation comes from the sandbox itself
   (no ``--share=network`` / no ``network`` plugs).

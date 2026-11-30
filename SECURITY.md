@@ -27,7 +27,7 @@ If you cannot use GitHub private reporting, open a draft security advisory as ab
 
 | Version | Supported |
 |---------|-----------|
-| **0.2.x** (latest release, currently **0.2.4**) | Yes — security fixes |
+| **0.2.x** (latest release, currently **0.2.5**) | Yes — security fixes |
 | **0.1.x** | Best-effort until 0.2.x is public; please upgrade |
 | Older tags / forks | No — please upgrade to the latest release |
 
@@ -191,7 +191,7 @@ ClipVault **cannot** protect against attackers who:
 - While locked: popup shows an unlock screen; tray/UI show no previews; **daemon keeps recording** unless incognito
 - Failed unlock attempts are rate-limited (5 tries → 5 minute lockout)
 
-**Honest limitation**: App lock is a **UI convenience**, not a security boundary against the same user. Any process running as your user can still read ClipVault's memory, the keyring, and the clipboard. Encryption at rest protects against disk access; the lock only slows casual shoulder-surfing and quick physical access to an unlocked session.
+Limitation: App lock is a **UI convenience**, not a security boundary against the same user. Any process running as your user can still read ClipVault's memory, the keyring, and the clipboard. Encryption at rest protects against disk access; the lock only slows casual shoulder-surfing and quick physical access to an unlocked session.
 
 #### Panic Wipe
 
@@ -199,7 +199,7 @@ ClipVault **cannot** protect against attackers who:
 - Wipes: in-memory items, encrypted DB, WAL/SHM/journal, keyring encryption key, live clipboard
 - Generates a fresh encryption key afterward
 
-**Honest limitation**: On SSDs with wear-levelling, overwriting a file does **not** guarantee the previous blocks are unrecoverable. **Destroying the encryption key** is the real protection — old ciphertext becomes useless. Overwrite is defense-in-depth only.
+Limitation: On SSDs with wear-levelling, overwriting a file does **not** guarantee the previous blocks are unrecoverable. **Destroying the encryption key** is the real protection — old ciphertext becomes useless. Overwrite is defense-in-depth only.
 
 ### Network Isolation
 

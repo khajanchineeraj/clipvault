@@ -306,9 +306,9 @@ jobs:
             cat dist/SHA256SUMS
             echo "\`\`\`"
             echo ""
-            echo "### Sandbox honesty"
+            echo "### Sandbox coverage"
             echo ""
-            echo "CI verifies Flatpak finish-args / in-sandbox TCP block and Snap plugs have no network."
+            echo "CI checks Flatpak finish-args / in-sandbox TCP block and that Snap plugs have no network."
             echo "Tray, wl-paste --watch, Background portal UI, and keyring prompts need a real GNOME session."
           } >> /tmp/release-notes.md
 

@@ -1,4 +1,4 @@
-# Snap Store publication (owner steps)
+# Snap Store publication (maintainer steps)
 
 ClipVault’s snap uses **strict** confinement with **no** `network` or `network-bind` plugs.
 

@@ -1,14 +1,14 @@
-# Debian packaging (owner steps)
+# Debian packaging (maintainer steps)
 
 This repository contains a Debian source package under `debian/` for
-**clipvault** (`0.2.4-1`, `UNRELEASED` until upload). CI builds it in
+**clipvault** (`0.2.5-1`, `UNRELEASED` until upload). CI builds it in
 Debian unstable and runs lintian. The informal `scripts/build_deb.sh`
 path remains for GitHub Release assets only — do not mix the two.
 
-Replace placeholders before sending mail or uploading:
+Replace these fields before sending mail or uploading:
 
-| Placeholder | Meaning |
-|-------------|---------|
+| Field | Meaning |
+|-------|---------|
 | `<EMAIL>` | Your Debian-facing address in `docs/debian/ITP.txt` and `RFS.txt` |
 | `neeraj.khajanchi@example.com` | Temporary address in `debian/control`, `copyright`, and `changelog` (must be RFC-valid for lintian; replace with your real address) |
 | `#ITP_NUMBER` | Bug number returned when the ITP is filed (also in `debian/changelog`) |
@@ -58,7 +58,7 @@ sudo apt-get install -y build-essential debhelper dh-python \
   pybuild-plugin-pyproject python3-setuptools python3-all \
   devscripts lintian git
 
-VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.2.4
+VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.2.5
 git archive --format=tar.gz --prefix="clipvault-${VERSION}/" \
   -o "../clipvault_${VERSION}.orig.tar.gz" HEAD
 
@@ -74,13 +74,13 @@ Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
 2. Sign the source package (replace key id):
 
    ```bash
-   debsign -kYOURKEYID ../clipvault_0.2.4-1_source.changes
+   debsign -kYOURKEYID ../clipvault_0.2.5-1_source.changes
    ```
 
 3. Upload:
 
    ```bash
-   dput mentors ../clipvault_0.2.4-1_source.changes
+   dput mentors ../clipvault_0.2.5-1_source.changes
    ```
 
 4. Confirm the package page appears under your mentors account.

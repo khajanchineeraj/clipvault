@@ -35,7 +35,7 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 - Incognito pause; Preferences UI; tray menu (GTK3 helper process)
 - Offline by install method: systemd `IPAddressDeny` (`.deb`), Flatpak sandbox, or Snap plugs
 
-## Privacy guarantees (accurate)
+## Privacy
 
 | Guarantee | What it means | Limits |
 |-----------|---------------|--------|
@@ -64,7 +64,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.2.4_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.2.5_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -74,10 +74,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.2.4`):
+From the release asset directory (example for `v0.2.5`):
 
 ```bash
-VERSION=0.2.4
+VERSION=0.2.5
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)
@@ -141,9 +141,9 @@ flatpak run io.github.khajanchineeraj.ClipVault
 sudo snap install --dangerous ./clipvault_<version>_amd64.snap
 ```
 
-Store publication is owner-driven: [docs/FLATHUB_SUBMISSION.md](docs/FLATHUB_SUBMISSION.md), [docs/SNAP_STORE.md](docs/SNAP_STORE.md).
+Flathub and Snap Store publication steps: [docs/FLATHUB_SUBMISSION.md](docs/FLATHUB_SUBMISSION.md), [docs/SNAP_STORE.md](docs/SNAP_STORE.md).
 
-Sandbox limits (honest): `wl-paste --watch`, tray, and portal prompts are **not** verified in CI on a real GNOME session; bind shortcuts manually under Flatpak/Snap (`gsettings` custom keybindings are skipped).
+Sandbox limits: `wl-paste --watch`, tray, and portal prompts are **not** exercised in CI on a real GNOME session; bind shortcuts manually under Flatpak/Snap (`gsettings` custom keybindings are skipped).
 
 ## Install from source
 
