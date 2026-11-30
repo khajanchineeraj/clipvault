@@ -1,25 +1,34 @@
 [Unit]
 Description=ClipVault - Secure Clipboard History Manager
 Documentation=file://%h/.local/share/clipvault
+# Start with the graphical session so WAYLAND_DISPLAY / session bus exist.
 After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
 Type=simple
 ExecStart=%h/.local/bin/clipvault-daemon
+# Import compositor/session env that user units otherwise miss at login.
+ExecStartPre=-/bin/sh -c 'systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP 2>/dev/null || true'
 Restart=on-failure
 RestartSec=5
 Environment=PYTHONPATH=%h/.local/share/clipvault
+# Pass through when already present in the user manager environment
+PassEnvironment=WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
 
 # Network isolation — completely offline
 IPAddressDeny=any
+# AF_UNIX required for Wayland compositor socket, D-Bus, and AppIndicator SNI
 RestrictAddressFamilies=AF_UNIX
 
 # Hardening
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-# Persistent data/config, icon-theme cache fallback, and $XDG_RUNTIME_DIR (%t)
-ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault %h/.cache/clipvault %t
+# Persistent data/config, icon-theme cache, Shell extension install, dconf
+# enablement, and $XDG_RUNTIME_DIR (%t). Without the gnome-shell/dconf paths
+# a systemd-started daemon cannot install/enable the Wayland capture extension.
+ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault %h/.cache/clipvault %h/.local/share/gnome-shell/extensions %h/.config/dconf %t
 NoNewPrivileges=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
@@ -31,4 +40,5 @@ LockPersonality=true
 RestrictSUIDSGID=true
 
 [Install]
-WantedBy=default.target
+# Prefer graphical-session so we do not start headless before Mutter is up.
+WantedBy=graphical-session.target

@@ -77,7 +77,12 @@ cleanup() {
     kill "$DAEMON_PID" 2>/dev/null || true
     wait "$DAEMON_PID" 2>/dev/null || true
   fi
-  rm -rf "$SMOKE_HOME" "$SMOKE_RUN"
+  # xdg-document-portal may leave a FUSE "doc" mount under XDG_RUNTIME_DIR
+  if [[ -n "${SMOKE_RUN:-}" && -d "${SMOKE_RUN}/doc" ]]; then
+    fusermount -u "${SMOKE_RUN}/doc" 2>/dev/null || umount "${SMOKE_RUN}/doc" 2>/dev/null || true
+  fi
+  rm -rf "$SMOKE_HOME" 2>/dev/null || true
+  rm -rf "$SMOKE_RUN" 2>/dev/null || true
 }
 trap cleanup EXIT
 

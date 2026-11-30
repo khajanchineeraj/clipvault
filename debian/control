@@ -35,6 +35,8 @@ Depends:
  librsvg2-common,
 Recommends:
  gir1.2-appindicator3-0.1,
+ gjs,
+ gnome-shell,
 Description: secure offline clipboard history manager for GNOME
  ClipVault is a privacy-focused clipboard history manager for GNOME
  desktops. Clipboard contents are encrypted at rest (AES-GCM) with the

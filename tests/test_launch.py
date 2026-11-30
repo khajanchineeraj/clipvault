@@ -22,43 +22,33 @@ class TestLaunchApp(unittest.TestCase):
             start.assert_not_called()
             spawn.assert_not_called()
 
-    def test_launch_starts_via_systemd_then_shows(self):
-        owner_calls = {"n": 0}
-
-        def name_has_owner():
-            # False until after start+wait
-            owner_calls["n"] += 1
-            return owner_calls["n"] >= 3
-
+    def test_launch_spawns_then_shows(self):
         with (
-            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=name_has_owner),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
-            mock.patch("clipvault.cli._systemd_start", return_value=True) as start,
             mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch("clipvault.cli._systemd_start", return_value=False),
             mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
             mock.patch("clipvault.cli._dbus_activate", return_value=True) as act,
         ):
             self.assertEqual(cli.launch_app(), 0)
-            start.assert_called_once()
-            spawn.assert_not_called()
+            spawn.assert_called_once()
             self.assertTrue(act.called)
 
-    def test_launch_falls_back_to_spawn(self):
+    def test_launch_falls_back_to_systemd_on_spawn_error(self):
         with (
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background", side_effect=OSError("fail")),
             mock.patch("clipvault.cli._systemd_start", return_value=False),
-            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
-            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
-            mock.patch("clipvault.cli._dbus_activate", return_value=True),
         ):
-            self.assertEqual(cli.launch_app(), 0)
-            spawn.assert_called_once()
+            self.assertEqual(cli.launch_app(), 1)
 
     def test_launch_fails_when_daemon_never_ready(self):
         with (
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background"),
             mock.patch("clipvault.cli._systemd_start", return_value=True),
             mock.patch("clipvault.cli._wait_for_daemon", return_value=False),
         ):

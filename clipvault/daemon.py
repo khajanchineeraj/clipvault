@@ -13,8 +13,10 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 from .autoclear import AutoClearManager
+from .compositor import choose_monitor_backend, is_wayland
 from .config import Config
 from .crypto import CryptoManager, get_keyring_manager
+from .gnome_monitor import GnomeShellClipboardMonitor
 from .gui import ClipVaultApp
 from .lock import LockManager
 from .memory_store import MemorySensitiveStore
@@ -25,7 +27,7 @@ from .sandbox import detect_sandbox, probe_wl_paste, request_background_portal
 from .secrets import SecretDetector
 from .storage import ClipboardStorage
 from .tray import TrayIndicator
-from .wayland_monitor import WaylandClipboardMonitor, is_wayland
+from .wayland_monitor import WaylandClipboardMonitor
 
 logger = logging.getLogger(__name__)
 
@@ -62,41 +64,54 @@ class ClipVaultDaemon:
         self.lock_mgr = LockManager()
         self.memory_store = MemorySensitiveStore()
 
-        # Clipboard monitor
-        if is_wayland():
-            if self.sandbox.is_sandboxed and not probe_wl_paste():
-                logger.warning(
-                    "Wayland sandbox without wl-paste; using GTK monitor "
-                    "(background capture limited until focused). %s",
-                    self.sandbox.clipboard_watch_notes,
+        # Clipboard monitor — GNOME Mutter has no data-control; use Shell extension.
+        backend = choose_monitor_backend()
+        if self.sandbox.is_sandboxed and backend == "wl-clipboard" and not probe_wl_paste():
+            logger.warning(
+                "Wayland sandbox without wl-paste; using GTK monitor "
+                "(background capture limited until focused). %s",
+                self.sandbox.clipboard_watch_notes,
+            )
+            backend = "gtk"
+        if backend == "gnome-shell":
+            logger.info(
+                "GNOME Wayland detected: using Shell extension capture "
+                "(Mutter lacks wlr/ext-data-control; wl-paste --watch will not work)"
+            )
+            self.monitor = GnomeShellClipboardMonitor(
+                on_text=self._on_text_captured,
+                on_image=self._on_image_captured,
+            )
+            self.monitor_type = "gnome-shell"
+            # Best-effort: install extension files for the user
+            try:
+                from .extension import enable as enable_extension
+
+                GLib.idle_add(lambda: enable_extension() and False)
+            except Exception as e:
+                logger.warning("Could not auto-install Shell extension: %s", e)
+        elif backend == "wl-clipboard":
+            logger.info("Using wl-clipboard monitor (data-control compositor)")
+            try:
+                self.monitor = WaylandClipboardMonitor(
+                    on_text=self._on_text_captured,
+                    on_image=self._on_image_captured,
                 )
+                self.monitor_type = "wayland"
+            except RuntimeError as e:
+                logger.warning(f"Wayland monitor unavailable: {e}")
                 self.monitor = ClipboardMonitor(
                     on_text=self._on_text_captured,
                     on_image=self._on_image_captured,
                 )
-                self.monitor_type = "gtk-sandbox-fallback"
-            else:
-                logger.info("Detected Wayland session, using wl-clipboard monitor")
-                try:
-                    self.monitor = WaylandClipboardMonitor(
-                        on_text=self._on_text_captured,
-                        on_image=self._on_image_captured,
-                    )
-                    self.monitor_type = "wayland"
-                except RuntimeError as e:
-                    logger.warning(f"Wayland monitor unavailable: {e}")
-                    self.monitor = ClipboardMonitor(
-                        on_text=self._on_text_captured,
-                        on_image=self._on_image_captured,
-                    )
-                    self.monitor_type = "gtk-fallback"
+                self.monitor_type = "gtk-fallback"
         else:
-            logger.info("Detected X11 session, using GTK monitor")
+            logger.info("Using GTK clipboard monitor")
             self.monitor = ClipboardMonitor(
                 on_text=self._on_text_captured,
                 on_image=self._on_image_captured,
             )
-            self.monitor_type = "x11"
+            self.monitor_type = "gtk" if is_wayland() else "x11"
 
         if self.config.incognito_mode:
             self.monitor.set_paused(True)
@@ -121,7 +136,7 @@ class ClipVaultDaemon:
             daemon=self,
         )
 
-        # Tray
+        # Tray object only — helper process starts after we own the PID lock.
         self.tray = None
         if self.config.enable_tray_icon:
             try:
@@ -180,6 +195,7 @@ class ClipVaultDaemon:
             added = self.storage.add_text(text, marked_sensitive=False)
             if added:
                 logger.info("Captured text entry (sensitive=%s)", is_sensitive)
+                self._notify_history_changed()
             if is_sensitive:
                 self.auto_clear.schedule(content_hash)
         except Exception as e:
@@ -192,8 +208,14 @@ class ClipVaultDaemon:
             added = self.storage.add_image(data, format)
             if added:
                 logger.info(f"Captured image: {len(data)} bytes, format={format}")
+                self._notify_history_changed()
         except Exception as e:
             logger.error(f"Failed to store image: {e}")
+
+    def _notify_history_changed(self):
+        """Refresh the popup list when a new item is stored."""
+        if self.app and getattr(self.app, "window", None):
+            GLib.idle_add(self.app.window.refresh_history)
 
     def schedule_auto_clear_for_text(self, text: str):
         """Called when pasting a sensitive item back to clipboard."""
@@ -325,26 +347,25 @@ class ClipVaultDaemon:
         self.stop()
         sys.exit(0)
 
-    def start(self):
+    def start(self, *, pid_already_claimed: bool = False):
         try:
-            ok, msg = claim_pid_file(self.pid_file)
-            if not ok:
-                logger.error(msg)
-                print(msg, file=sys.stderr)
-                print(
-                    "Stop it with: clipvault stop  OR  systemctl --user stop clipvault",
-                    file=sys.stderr,
-                )
-                # Do not run stop() cleanup — another process owns the PID file.
-                self._stopped = True
-                sys.exit(1)
-            self._pid_claimed = True
-            logger.info(msg)
+            if pid_already_claimed:
+                self._pid_claimed = True
+            else:
+                ok, msg = claim_pid_file(self.pid_file)
+                if not ok:
+                    self._exit_already_running(msg)
+                self._pid_claimed = True
+                logger.info(msg)
             # Drop stale clipvault.desktop that made a second app-grid icon.
             with contextlib.suppress(Exception):
                 from .desktop_cleanup import cleanup_legacy_desktop_files
 
                 cleanup_legacy_desktop_files()
+            # Spawn tray only after we own the single-instance lock.
+            if self.tray is not None:
+                with contextlib.suppress(Exception):
+                    self.tray.start()
             # Keep GtkApplication alive with no visible windows (tray/daemon mode).
             self.app.hold()
             self._holding_app = True
@@ -360,6 +381,23 @@ class ClipVaultDaemon:
             raise
         finally:
             self.stop()
+
+    def _exit_already_running(self, msg: str) -> None:
+        """Refuse a second instance without touching the other process's resources."""
+        logger.error(msg)
+        print(msg, file=sys.stderr)
+        print(
+            "Stop it with: clipvault stop  OR  systemctl --user stop clipvault",
+            file=sys.stderr,
+        )
+        # Kill any tray helper we may have spawned before noticing the conflict.
+        with contextlib.suppress(Exception):
+            if getattr(self, "tray", None):
+                self.tray.stop()
+        # Do not run full stop() — another process owns the PID file / monitors.
+        self._stopped = True
+        self._pid_claimed = False
+        sys.exit(1)
 
     def _tick_auto_lock(self):
         self.lock_mgr.check_auto_lock()
@@ -400,7 +438,26 @@ def main():
             logging.StreamHandler(),
         ],
     )
-    ClipVaultDaemon().start()
+    # Single-instance lock BEFORE keyring / monitor / tray side effects.
+    ok, msg = claim_pid_file(pid_file_path())
+    if not ok:
+        logging.getLogger(__name__).error(msg)
+        print(msg, file=sys.stderr)
+        print(
+            "Stop it with: clipvault stop  OR  systemctl --user stop clipvault",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    logging.getLogger(__name__).info(msg)
+    try:
+        ClipVaultDaemon().start(pid_already_claimed=True)
+    except SystemExit:
+        raise
+    except BaseException:
+        # We claimed the PID before constructing the daemon; drop it on init failure.
+        with contextlib.suppress(Exception):
+            remove_pid_file(pid_file_path())
+        raise
 
 
 if __name__ == "__main__":

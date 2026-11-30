@@ -656,6 +656,14 @@ class ClipVaultApp(Adw.Application):
             action.connect("activate", handler)
             self.add_action(action)
 
+        # GNOME Shell extension pushes clipboard content via these actions.
+        capture_text = Gio.SimpleAction.new("capture-text", GLib.VariantType.new("s"))
+        capture_text.connect("activate", self._on_capture_text)
+        self.add_action(capture_text)
+        capture_image = Gio.SimpleAction.new("capture-image", GLib.VariantType.new("s"))
+        capture_image.connect("activate", self._on_capture_image)
+        self.add_action(capture_image)
+
     def do_activate(self):
         try:
             install_icon_theme()
@@ -670,8 +678,15 @@ class ClipVaultApp(Adw.Application):
             self.lock_mgr.update_activity()
 
     def do_command_line(self, command_line):
-        # Daemon / service start must stay headless; use clipvault launch|show
-        # (or D-Bus Activate) to present the popup.
+        # Headless for ``clipvault start`` / systemd. D-Bus Activate still
+        # invokes do_activate (org.freedesktop.Application) separately.
+        # If argv requests show (rare), present the window.
+        try:
+            argv = list(command_line.get_arguments() or [])
+        except Exception:
+            argv = []
+        if any(a in ("--show", "show", "launch") for a in argv[1:]):
+            self.activate()
         return 0
 
     def _ensure_window(self):
@@ -748,6 +763,38 @@ class ClipVaultApp(Adw.Application):
             self.daemon.monitor.set_paused(new_val)
         if self.window and hasattr(self.window, "incognito_switch"):
             self.window.incognito_switch.set_active(new_val)
+
+    def _on_capture_text(self, action, param):
+        """Receive text from the GNOME Shell extension (or tests)."""
+        if param is None:
+            return
+        text = param.get_string()
+        if not text:
+            return
+        mon = getattr(self.daemon, "monitor", None) if self.daemon else None
+        if mon is not None and hasattr(mon, "ingest_text"):
+            mon.ingest_text(text)
+        elif self.daemon is not None:
+            self.daemon._on_text_captured(text)
+
+    def _on_capture_image(self, action, param):
+        """Receive base64 image from the GNOME Shell extension (or tests)."""
+        if param is None:
+            return
+        b64 = param.get_string()
+        if not b64:
+            return
+        mon = getattr(self.daemon, "monitor", None) if self.daemon else None
+        if mon is not None and hasattr(mon, "ingest_image_b64"):
+            mon.ingest_image_b64(b64)
+        elif self.daemon is not None:
+            import base64
+
+            try:
+                data = base64.b64decode(b64)
+            except Exception:
+                return
+            self.daemon._on_image_captured(data, "png")
 
     def _on_panic(self, action, param):
         dialog = Adw.MessageDialog.new(self.window)

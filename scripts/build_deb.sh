@@ -99,6 +99,14 @@ install -m 644 "$ROOT/data/${APP_ID}-autostart.desktop" \
 install -m 644 "$ROOT/data/${APP_ID}.metainfo.xml" \
   "$DIST/usr/share/metainfo/${APP_ID}.metainfo.xml"
 
+# GNOME Shell extension (required for clipboard capture on Mutter/Wayland)
+EXT_UUID="clipvault@khajanchineeraj.github.io"
+mkdir -p "$DIST/usr/share/gnome-shell/extensions/${EXT_UUID}"
+install -m 644 \
+  "$ROOT/gnome-shell-extension/${EXT_UUID}/metadata.json" \
+  "$ROOT/gnome-shell-extension/${EXT_UUID}/extension.js" \
+  "$DIST/usr/share/gnome-shell/extensions/${EXT_UUID}/"
+
 install -m 644 "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" \
   "$DIST/usr/share/doc/clipvault/"
 # Deterministic gzip (no timestamp / original name)
@@ -144,6 +152,8 @@ if [ "$1" = "configure" ]; then
   echo "Enable with: systemctl --user enable --now clipvault"
   echo "  or:        clipvault autostart on"
   echo "Launcher:    clipvault launch  (also used by the app-grid icon)"
+  echo "GNOME Wayland: clipvault extension install  # then enable in Extensions + log out/in"
+  echo "  (Mutter has no data-control — wl-paste --watch cannot capture clipboard)"
   echo "Then: clipvault shortcut install"
   echo "Tray: Ubuntu AppIndicator extension (ubuntu-appindicators@ubuntu.com) must be on."
 fi

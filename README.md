@@ -28,7 +28,7 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 ## Features
 
 - Encrypted clipboard history (text and images) with dedupe, pin, search, and filters
-- Wayland (`wl-paste --watch`) and X11 capture
+- Wayland capture (GNOME Shell extension on Mutter; `wl-paste --watch` on data-control compositors) and X11 capture
 - Deterministic secret detection and UI masking (`••••••••  Hidden secret`)
 - Memory-only sensitive items (optional); auto-clear of the live clipboard
 - Optional app lock (PIN / PAM); panic wipe
@@ -64,7 +64,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.2.8_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.2.9_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -74,10 +74,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.2.8`):
+From the release asset directory (example for `v0.2.9`):
 
 ```bash
-VERSION=0.2.8
+VERSION=0.2.9
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)
@@ -223,10 +223,20 @@ sudo apt remove clipvault
 ## Troubleshooting
 
 **No tray icon**  
-Install `gir1.2-ayatanaappindicator3-0.1` and enable the GNOME AppIndicator/Ayatana extension. ClipVault runs the indicator in a **separate GTK3 process** (`python3 -m clipvault.tray_helper`); without a panel host it degrades gracefully.
+Install `gir1.2-ayatanaappindicator3-0.1` and enable the GNOME AppIndicator/Ayatana extension. ClipVault runs the indicator in a **separate GTK3 process** (`python3 -m clipvault.tray_helper`); without a panel host it degrades gracefully. Helper stderr is appended to `~/.local/share/clipvault/tray-helper.log`.
 
 **Wayland: history not updating**  
-Install `wl-clipboard`. Background capture uses `wl-paste --watch` because unfocused GTK cannot read the Wayland clipboard.
+**Empty clipboard history on Ubuntu GNOME (Wayland)**  
+Mutter has no wlr/ext-data-control, so `wl-paste --watch` never fires. Install/enable the bundled Shell extension, then log out/in (or restart GNOME Shell):
+
+```bash
+clipvault extension install
+gnome-extensions enable clipvault@khajanchineeraj.github.io
+# then: log out/in, or Alt+F2 → r (X11) / restart session (Wayland)
+systemctl --user restart clipvault
+```
+
+On non-GNOME Wayland compositors with data-control, install `wl-clipboard` (`wl-paste --watch`).
 
 **Keyring warnings**  
 Without GNOME Keyring/libsecret, ClipVault falls back to a `0600` key file under `~/.local/share/clipvault`. Prefer a logged-in GNOME session with the keyring unlocked.

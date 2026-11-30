@@ -63,8 +63,7 @@ class TrayIndicator:
         self.paused = False
         self._proc: subprocess.Popen | None = None
         self._stderr_thread: threading.Thread | None = None
-
-        self._start_helper()
+        self._started = False
 
     def _indicator_libs_available(self) -> bool:
         """True if a GTK3 AppIndicator typelib can be loaded in a subprocess."""
@@ -153,6 +152,13 @@ class TrayIndicator:
         except Exception as e:
             logger.warning("Could not start tray helper: %s", e)
             self._proc = None
+
+    def start(self) -> None:
+        """Spawn the helper once we own the single-instance lock."""
+        if self._started:
+            return
+        self._started = True
+        self._start_helper()
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused

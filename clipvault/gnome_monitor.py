@@ -1,0 +1,100 @@
+"""Clipboard monitor for GNOME Wayland (receives captures from the Shell extension).
+
+Mutter does not support wlr/ext-data-control. The GNOME Shell extension
+``clipvault@khajanchineeraj.github.io`` observes Meta.Selection and calls
+the daemon's ``capture-text`` / ``capture-image`` GTK actions. This class
+tracks pause state and set/clear helpers; capture is push-based.
+"""
+
+from __future__ import annotations
+
+import base64
+import logging
+import subprocess
+from collections.abc import Callable
+
+logger = logging.getLogger(__name__)
+
+EXTENSION_UUID = "clipvault@khajanchineeraj.github.io"
+
+
+class GnomeShellClipboardMonitor:
+    """Push-based monitor; content arrives via daemon GTK actions."""
+
+    def __init__(
+        self,
+        on_text: Callable[[str], None] | None = None,
+        on_image: Callable[[bytes, str], None] | None = None,
+    ):
+        self.on_text = on_text
+        self.on_image = on_image
+        self.last_text = None
+        self.last_image_hash = None
+        self.paused = False
+        self._monitoring = False
+
+    def start(self):
+        self._monitoring = True
+        logger.info(
+            "GNOME Shell clipboard monitor ready (enable extension %s for capture on Wayland)",
+            EXTENSION_UUID,
+        )
+
+    def stop(self):
+        self._monitoring = False
+
+    def set_paused(self, paused: bool):
+        self.paused = paused
+        if paused:
+            logger.info("GNOME clipboard monitoring paused (incognito)")
+        else:
+            logger.info("GNOME clipboard monitoring resumed")
+
+    def ingest_text(self, text: str) -> bool:
+        """Called from the capture-text action. Returns True if forwarded."""
+        if not self._monitoring or self.paused:
+            return False
+        if not text or text == self.last_text:
+            return False
+        self.last_text = text
+        if self.on_text:
+            self.on_text(text)
+        return True
+
+    def ingest_image_b64(self, b64: str) -> bool:
+        if not self._monitoring or self.paused:
+            return False
+        try:
+            data = base64.b64decode(b64, validate=False)
+        except Exception as e:
+            logger.warning("Invalid capture-image payload: %s", e)
+            return False
+        if not data:
+            return False
+        image_hash = hash(data)
+        if image_hash == self.last_image_hash:
+            return False
+        self.last_image_hash = image_hash
+        if self.on_image:
+            self.on_image(data, "png")
+        return True
+
+    def set_clipboard_text(self, text: str):
+        self.last_text = text
+        # Prefer wl-copy (works for set via transient focus hack) then GTK
+        try:
+            subprocess.run(["wl-copy"], input=text.encode(), check=True, timeout=3)
+        except Exception as e:
+            logger.debug("wl-copy set failed (%s); caller may use GTK clipboard", e)
+
+    def set_clipboard_image(self, image_data: bytes):
+        self.last_image_hash = hash(image_data)
+        try:
+            subprocess.run(
+                ["wl-copy", "--type", "image/png"],
+                input=image_data,
+                check=True,
+                timeout=5,
+            )
+        except Exception as e:
+            logger.debug("wl-copy image set failed: %s", e)

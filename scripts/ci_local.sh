@@ -71,6 +71,7 @@ run_required "daemon-smoke" ./scripts/smoke_daemon.sh
 run_required "sni-tray" ./scripts/smoke_sni.sh
 run_required "x11-clipboard" ./scripts/smoke_x11_clipboard.sh
 run_required "wayland-clipboard" ./scripts/smoke_wayland.sh
+run_required "gnome-wayland" ./scripts/smoke_gnome_wayland.sh
 run_required "network-isolation" ./scripts/smoke_network_isolation.sh
 
 if command -v appstreamcli >/dev/null 2>&1; then

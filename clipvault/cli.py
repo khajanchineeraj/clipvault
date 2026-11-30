@@ -138,17 +138,27 @@ def _wait_for_daemon(timeout: float = 8.0) -> bool:
 
 
 def _spawn_daemon_background() -> None:
-    """Start the daemon out-of-process (non-systemd fallback)."""
+    """Start the daemon out-of-process (survives launcher exit)."""
     import os
     import shutil
 
-    path = shutil.which("clipvault-daemon")
-    if path:
+    # Absolute paths — GNOME app-grid PATH is minimal
+    candidates = []
+    which = shutil.which("clipvault-daemon")
+    if which:
+        candidates.append(which)
+    for p in ("/usr/bin/clipvault-daemon", "/usr/local/bin/clipvault-daemon"):
+        if p not in candidates:
+            candidates.append(p)
+    for path in candidates:
+        if not os.path.isfile(path):
+            continue
         subprocess.Popen(
             [path],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
+            cwd=os.path.expanduser("~"),
         )
         return
     env = os.environ.copy()
@@ -158,6 +168,7 @@ def _spawn_daemon_background() -> None:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
         env=env,
+        cwd=os.path.expanduser("~"),
     )
 
 
@@ -176,30 +187,42 @@ def show_window():
 def launch_app():
     """Ensure the daemon is running (single-instance), then show the popup.
 
-    Used by the .desktop launcher so clicking ClipVault in the app grid
-    starts the service when needed and presents the history window.
+    Used by the .desktop launcher (``Exec=/usr/bin/clipvault launch``) and as
+    a fallback when D-Bus activation is unavailable. Spawns the daemon in a
+    new session so it is not killed when the launcher process exits.
     """
-    if _dbus_name_has_owner() or _resolve_daemon_pid() is not None:
+    if _dbus_name_has_owner():
         if _dbus_activate("toggle") or _dbus_activate("show"):
             return 0
-        # PID exists but D-Bus not ready yet
+
+    if _resolve_daemon_pid() is not None:
         if _wait_for_daemon(4.0) and (_dbus_activate("toggle") or _dbus_activate("show")):
             return 0
 
-    started = _systemd_start()
-    if not started and _resolve_daemon_pid() is None:
+    # Prefer a direct spawn — more reliable from the app grid than depending
+    # on the user systemd unit being loaded/enabled.
+    if _resolve_daemon_pid() is None and not _dbus_name_has_owner():
         try:
             _spawn_daemon_background()
         except OSError as e:
-            print(f"Failed to start ClipVault: {e}")
+            # Fall back to systemd
+            if not _systemd_start():
+                print(f"Failed to start ClipVault: {e}")
+                return 1
+        else:
+            # Also try systemd in parallel for users who prefer the unit
+            _systemd_start()
+
+    if not _wait_for_daemon(10.0):
+        # Last resort: systemd start then wait again
+        _systemd_start()
+        if not _wait_for_daemon(8.0):
+            print("ClipVault started but did not become ready on D-Bus in time.")
+            print("Try: systemctl --user status clipvault")
             return 1
 
-    if not _wait_for_daemon(8.0):
-        print("ClipVault started but did not become ready on D-Bus in time.")
-        print("Try: systemctl --user status clipvault")
-        return 1
-
-    if _dbus_activate("toggle") or _dbus_activate("show"):
+    # Prefer "show" on first launch so a hidden window becomes visible
+    if _dbus_activate("show") or _dbus_activate("toggle"):
         return 0
     print("ClipVault is running but the popup could not be shown.")
     return 1
@@ -420,6 +443,12 @@ def main():
     as_p = sub.add_parser("autostart", help="Enable/disable start at login")
     as_p.add_argument("action", choices=["on", "off", "status", "enable", "disable"])
 
+    ext_p = sub.add_parser(
+        "extension",
+        help="Install/enable the GNOME Shell clipboard-capture extension",
+    )
+    ext_p.add_argument("action", choices=["install", "status"])
+
     panic_p = sub.add_parser("panic", help="Panic wipe all history and encryption key")
     panic_p.add_argument("--yes", action="store_true", help="Skip confirmation")
 
@@ -454,6 +483,24 @@ def main():
         return stats()
     if args.command == "autostart":
         return autostart_cmd(args.action)
+    if args.command == "extension":
+        from . import extension as ext_mod
+
+        if args.action == "install":
+            result = ext_mod.enable()
+            print(result.get("detail") or result)
+            print(
+                "On GNOME Wayland you must enable the ClipVault extension "
+                "(Extensions app or: gnome-extensions enable "
+                f"{ext_mod.EXTENSION_UUID}), then log out/in once."
+            )
+            return 0 if result.get("ok") else 1
+        st = ext_mod.status()
+        print(f"uuid: {st['uuid']}")
+        print(f"installed: {st['installed']}")
+        print(f"enabled: {st['enabled']}")
+        print(f"path: {st['path']}")
+        return 0 if st["installed"] else 1
     if args.command == "panic":
         return panic_cmd(yes=args.yes)
     if args.command == "shortcut":

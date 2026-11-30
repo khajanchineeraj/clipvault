@@ -140,8 +140,8 @@ if [[ ! -f /usr/share/applications/io.github.khajanchineeraj.ClipVault.desktop ]
   echo "ERROR: canonical desktop file missing"
   exit 1
 fi
-if ! grep -q 'Exec=clipvault launch' /usr/share/applications/io.github.khajanchineeraj.ClipVault.desktop; then
-  echo "ERROR: desktop Exec must be clipvault launch"
+if ! grep -Eq '^Exec=(/usr/bin/)?clipvault launch$' /usr/share/applications/io.github.khajanchineeraj.ClipVault.desktop; then
+  echo "ERROR: desktop Exec must be clipvault launch (or /usr/bin/clipvault launch)"
   exit 1
 fi
 # Autostart helper must be NoDisplay

@@ -1,0 +1,9 @@
+{
+  "uuid": "clipvault@khajanchineeraj.github.io",
+  "name": "ClipVault Clipboard Capture",
+  "description": "Captures clipboard changes on GNOME Wayland (Mutter has no wlr/ext-data-control) and forwards them to the ClipVault daemon over D-Bus. Required for clipboard history on stock Ubuntu GNOME.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/khajanchineeraj/clipvault",
+  "version": 1,
+  "session-modes": ["user"]
+}

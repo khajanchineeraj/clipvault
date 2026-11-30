@@ -1,4 +1,7 @@
 [D-BUS Service]
 Name=io.github.khajanchineeraj.ClipVault
+# Must be the long-lived daemon (owns the bus name). Do NOT point at
+# ``clipvault launch`` (it exits). Do NOT set SystemdService= here:
+# GNOME DBusActivatable prefers systemd and silently fails when the user
+# unit is missing/unloaded — leaving the launcher click as a no-op.
 Exec=/usr/bin/clipvault-daemon
-SystemdService=clipvault.service

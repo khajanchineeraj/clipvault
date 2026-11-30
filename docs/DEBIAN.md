@@ -1,7 +1,7 @@
 # Debian packaging (maintainer steps)
 
 This repository contains a Debian source package under `debian/` for
-**clipvault** (`0.2.8-1`, `UNRELEASED` until upload). CI builds it in
+**clipvault** (`0.2.9-1`, `UNRELEASED` until upload). CI builds it in
 Debian unstable and runs lintian. The informal `scripts/build_deb.sh`
 path remains for GitHub Release assets only — do not mix the two.
 

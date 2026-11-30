@@ -3,12 +3,14 @@ Type=Application
 Name=ClipVault
 GenericName=Clipboard Manager
 Comment=Secure offline clipboard history for GNOME
-Exec=clipvault launch
+Exec=/usr/bin/clipvault launch
+TryExec=/usr/bin/clipvault
 Icon=edit-paste-symbolic
 Terminal=false
 Categories=Utility;GTK;
 Keywords=clipboard;history;paste;secure;
-StartupNotify=true
+# false: we are a hold()-ing daemon; StartupNotify would hang the app grid
+StartupNotify=false
 DBusActivatable=true
 SingleMainWindow=true
 X-GNOME-UsesNotifications=false

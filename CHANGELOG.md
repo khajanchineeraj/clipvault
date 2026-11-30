@@ -4,6 +4,20 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.9] — 2026-11-30
+
+### Fixed
+
+- **GNOME Wayland clipboard empty**: Mutter has no wlr/ext-data-control — ship Shell extension `clipvault@khajanchineeraj.github.io` (Meta.Selection → D-Bus capture); live UI refresh on new items; systemd `ReadWritePaths` allows installing/enabling the extension + dconf
+- **Launcher click did nothing**: DBusActivatable ignored Exec and failed on SystemdService= — D-Bus `.service` now only `Exec=/usr/bin/clipvault-daemon`; absolute `Exec=/usr/bin/clipvault launch`; StartupNotify=false; launch spawns daemon in a new session
+- **`clipvault start` while already running**: claim the PID lock before keyring/monitor/tray side effects; tray helper is not spawned until the lock is held, and any helper is killed on conflict
+- systemd user unit WantedBy=graphical-session.target + import WAYLAND_DISPLAY / session bus
+
+### Added
+
+- `clipvault extension install|status`; GNOME Wayland smoke (gtk-launch, Application.Activate, Shell clipboard pipeline, SNI)
+- Extension D-Bus `InjectClipboardText` for headless capture-path smoke when the seat has no keyboard
+
 ## [0.2.8] — 2026-11-30
 
 ### Fixed
