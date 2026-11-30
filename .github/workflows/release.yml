@@ -101,15 +101,17 @@ jobs:
           cache-key: flatpak-release-${{ github.sha }}
           upload-artifact: false
 
-      - name: flatpak-builder-lint + network probe
+      - name: Network probe + flatpak-builder-lint
         run: |
           set -euo pipefail
-          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive --user flathub org.flatpak.Builder
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest \
-            packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
           flatpak install --user -y --noninteractive --bundle clipvault.flatpak
           flatpak run --command=clipvault-network-probe io.github.khajanchineeraj.ClipVault
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --noninteractive --user flathub org.flatpak.Builder
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+            --exceptions \
+            --user-exceptions packaging/flatpak/lint-exceptions.json \
+            manifest packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
           VERSION="${GITHUB_REF_NAME#v}"
           mv clipvault.flatpak "clipvault_${VERSION}_x86_64.flatpak"
 
@@ -152,7 +154,9 @@ jobs:
           fi
           VERSION="${GITHUB_REF_NAME#v}"
           OUT="clipvault_${VERSION}_amd64.snap"
-          cp "$SNAP_FILE" "$OUT"
+          if [[ "$SNAP_FILE" != "$OUT" ]]; then
+            cp "$SNAP_FILE" "$OUT"
+          fi
           echo "SNAP_OUT=$OUT" >> "$GITHUB_ENV"
 
       - name: Upload .snap

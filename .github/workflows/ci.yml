@@ -97,20 +97,24 @@ jobs:
           cache-key: flatpak-builder-${{ github.sha }}
           upload-artifact: false
 
-      - name: flatpak-builder-lint (manifest)
-        run: |
-          set -euo pipefail
-          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive --user flathub org.flatpak.Builder
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest \
-            packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
-
       - name: Prove no network inside sandbox
         run: |
           set -euo pipefail
           flatpak install --user -y --noninteractive --bundle clipvault.flatpak
           flatpak run --command=clipvault-network-probe \
             io.github.khajanchineeraj.ClipVault
+
+      - name: flatpak-builder-lint (manifest)
+        run: |
+          set -euo pipefail
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --noninteractive --user flathub org.flatpak.Builder
+          # Local exception for appid-url-not-reachable while the GitHub repo is private.
+          # Flathub submission still requires a public repo (or a Flathub exception PR).
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+            --exceptions \
+            --user-exceptions packaging/flatpak/lint-exceptions.json \
+            manifest packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
 
       - name: Upload .flatpak artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

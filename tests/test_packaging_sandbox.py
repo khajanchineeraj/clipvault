@@ -74,16 +74,21 @@ class TestFlatpakManifest(unittest.TestCase):
                 "--socket=fallback-x11",
                 "--share=ipc",
                 "--talk-name=org.freedesktop.secrets",
-                "--own-name=io.github.khajanchineeraj.ClipVault",
                 "--talk-name=org.kde.StatusNotifierWatcher",
-                "--talk-name=org.freedesktop.portal.Desktop",
             ):
                 self.assertIn(required, args, msg=f"{path.name} missing {required}")
+            # Flatpak grants app-id own-name and portal talk-names automatically;
+            # listing them fails flatpak-builder-lint.
+            for forbidden in (
+                "--own-name=io.github.khajanchineeraj.ClipVault",
+                "--talk-name=org.freedesktop.portal.Desktop",
+            ):
+                self.assertNotIn(forbidden, args, msg=f"{path.name} must omit {forbidden}")
 
     def test_runtime_gnome_stable(self):
         text = FLATPAK_MANIFEST.read_text(encoding="utf-8")
         self.assertIn("org.gnome.Platform", text)
-        self.assertIn('runtime-version: "48"', text)
+        self.assertIn('runtime-version: "51"', text)
 
 
 class TestSnapcraft(unittest.TestCase):

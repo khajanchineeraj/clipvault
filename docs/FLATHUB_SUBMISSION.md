@@ -1,6 +1,6 @@
 # Flathub submission (owner steps)
 
-ClipVault’s Flatpak uses the GNOME 48 runtime with **no** `--share=network`. Autostart uses the Background portal (not a systemd user service).
+ClipVault’s Flatpak uses the GNOME **51** runtime with **no** `--share=network`. Autostart uses the Background portal (not a systemd user service). Portals and the app-id D-Bus own-name are granted by Flatpak automatically — do not list them in finish-args.
 
 ## What this repo already has
 
@@ -15,7 +15,8 @@ ClipVault’s Flatpak uses the GNOME 48 runtime with **no** `--share=network`. A
 
 1. GitHub account that can open PRs against [flathub/flathub](https://github.com/flathub/flathub).
 2. Public `https://github.com/khajanchineeraj/clipvault` (Flathub builds from the tagged source).
-3. Tag `v0.2.0` (or later) published with a matching commit SHA.
+3. Tag `v0.2.2` (or later) published with a matching commit SHA.
+4. Repository must be **public** (or obtain a Flathub `appid-url-not-reachable` exception) so the app-id URL check passes.
 
 ## Exact steps
 
@@ -26,8 +27,9 @@ ClipVault’s Flatpak uses the GNOME 48 runtime with **no** `--share=network`. A
 3. **Push the Flatpak repo contents** to `flathub/io.github.khajanchineeraj.ClipVault`:
    - Copy `flathub/io.github.khajanchineeraj.ClipVault.yml` → repo root as `io.github.khajanchineeraj.ClipVault.yml`
    - Copy `flathub/flathub.json` if present
-   - Set `commit:` under the `clipvault` git source to the **exact** `v0.2.0` (or newer) annotated-tag commit SHA from GitHub
+   - Set `commit:` under the `clipvault` git source to the **exact** `v0.2.2` (or newer) annotated-tag commit SHA from GitHub
    - Do **not** add `--share=network` or any network-related finish-args
+   - Do **not** add `--own-name=<app-id>` or `--talk-name=org.freedesktop.portal.*` (automatic; lint errors)
 
 4. **Local check** (on a machine with Flatpak):
 
@@ -59,11 +61,9 @@ Reviewers will ask why each finish-arg exists. Keep the set minimal:
 |------------|-----|
 | `--socket=wayland` / `--socket=fallback-x11` / `--share=ipc` | GTK UI + clipboard |
 | `--talk-name=org.freedesktop.secrets` | libsecret / GNOME Keyring |
-| `--own-name=io.github.khajanchineeraj.ClipVault` | GTK Application / Actions |
 | `--talk-name=org.kde.StatusNotifierWatcher` (+ AppMenu Registrar) | Tray |
-| `--talk-name=org.freedesktop.portal.Desktop` | Background portal autostart |
 
-There is **no** `--share=network`.
+App-id `--own-name` and XDG portal talk-names are **automatic** — omit them. There is **no** `--share=network`.
 
 ## Untested on Flathub builders vs real desktop
 

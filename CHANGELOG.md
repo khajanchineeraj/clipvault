@@ -4,6 +4,15 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-11-30
+
+### Packaging fixes
+
+- Flatpak: GNOME **51** runtime (48 is EOL for Flathub lint); drop automatic `--own-name` / portal `--talk-name` finish-args that fail `flatpak-builder-lint`
+- CI: local lint exception for `appid-url-not-reachable` while the GitHub repo is private; network probe runs before lint
+- Snap release: skip `cp` when the packed filename already matches `clipvault_${VERSION}_amd64.snap`
+- Release re-cut as **v0.2.2** (v0.2.0 / v0.2.1 tags kept; do not rewrite history)
+
 ## [0.2.1] — 2026-11-30
 
 ### Packaging fixes
