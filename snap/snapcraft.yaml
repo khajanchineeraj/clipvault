@@ -8,7 +8,7 @@
 # CI does not exercise a real GNOME desktop session.
 name: clipvault
 base: core24
-version: "0.2.6"
+version: "0.2.7"
 summary: Secure offline clipboard history for Ubuntu/GNOME
 description: |
   ClipVault keeps recent clipboard items (text and images) encrypted on disk,
@@ -87,10 +87,13 @@ parts:
       - gir1.2-ayatanaappindicator3-0.1
     override-build: |
       craftctl default
+      python3 scripts/build_icon_theme.py --dest clipvault/data/icon-theme \
+        --also-hicolor "$CRAFT_PART_INSTALL/share/icons"
       mkdir -p "$CRAFT_PART_INSTALL/lib/python3/dist-packages"
       mkdir -p "$CRAFT_PART_INSTALL/bin"
       mkdir -p "$CRAFT_PART_INSTALL/share/applications"
       mkdir -p "$CRAFT_PART_INSTALL/share/metainfo"
+      mkdir -p "$CRAFT_PART_INSTALL/share/icons"
       cp -a clipvault "$CRAFT_PART_INSTALL/lib/python3/dist-packages/"
       install -Dm755 clipvault-cli "$CRAFT_PART_INSTALL/bin/clipvault"
       install -Dm755 clipvault-daemon "$CRAFT_PART_INSTALL/bin/clipvault-daemon"

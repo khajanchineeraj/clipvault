@@ -95,6 +95,8 @@ modules:
   - name: clipvault
     buildsystem: simple
     build-commands:
+      - python3 scripts/build_icon_theme.py --dest clipvault/data/icon-theme
+          --also-hicolor ${FLATPAK_DEST}/share/icons
       - pip3 install --verbose --exists-action=i --no-deps --prefix=${FLATPAK_DEST}
         --no-build-isolation .
       - install -Dm755 packaging/flatpak/clipvault-daemon.sh
@@ -109,5 +111,5 @@ modules:
       - type: git
         url: https://github.com/khajanchineeraj/clipvault.git
         tag: v0.2.6
-        # Annotated tag peels to this commit (do not rewrite the tag).
+        # Annotated tag peels to this commit (updated after each release tag).
         commit: 77c57a8b871473ca59531f2f308420229dd901c3

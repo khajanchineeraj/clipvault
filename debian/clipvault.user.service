@@ -17,8 +17,8 @@ RestrictAddressFamilies=AF_UNIX
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-# Persistent data/config plus $XDG_RUNTIME_DIR (%t) for the PID file
-ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault %t
+# Persistent data/config, icon-theme cache fallback, and $XDG_RUNTIME_DIR (%t)
+ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault %h/.cache/clipvault %t
 NoNewPrivileges=true
 ProtectKernelTunables=true
 ProtectKernelModules=true

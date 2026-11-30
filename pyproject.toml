@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clipvault"
-version = "0.2.6"
+version = "0.2.7"
 description = "Secure, offline clipboard history manager for Ubuntu/GNOME"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,6 +25,10 @@ clipvault-daemon = "clipvault.daemon:main"
 # Only ship the application package (avoid flat-layout discovery of snap/, data/, …).
 [tool.setuptools.packages.find]
 include = ["clipvault*"]
+
+# Ship SVG fallbacks + prebuilt hicolor overlay (built by scripts/build_icon_theme.py).
+[tool.setuptools.package-data]
+clipvault = ["data/icons/*.svg", "data/icon-theme/**/*", "data/README"]
 
 [tool.ruff]
 line-length = 100

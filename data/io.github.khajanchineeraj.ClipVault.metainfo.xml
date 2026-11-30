@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.7" date="2026-11-30">
+      <description>
+        <p>Fix read-only install crash in icon theme setup; ship prebuilt icons; installed-package CI smoke.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.2.7</url>
+    </release>
     <release version="0.2.6" date="2026-11-30">
       <description>
         <p>Fix daemon start crash, PID file handling, popup lifecycle, and GTK4 image capture. Add Xvfb daemon smoke test.</p>

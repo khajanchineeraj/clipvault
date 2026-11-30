@@ -6,6 +6,18 @@ export PYBUILD_NAME = clipvault
 %:
 	dh $@ --buildsystem=pybuild
 
+override_dh_auto_build:
+	# Prebuild the hicolor overlay so runtime never writes under /usr.
+	python3 scripts/build_icon_theme.py --dest clipvault/data/icon-theme
+	dh_auto_build
+
+override_dh_auto_install:
+	dh_auto_install
+	# System hicolor copy (in addition to package-data icon-theme).
+	python3 scripts/build_icon_theme.py \
+		--dest clipvault/data/icon-theme \
+		--also-hicolor debian/clipvault/usr/share/icons
+
 override_dh_auto_test:
 	# Unit tests run via autopkgtest against the installed package.
 	# Skip during build to avoid requiring a display/session bus.

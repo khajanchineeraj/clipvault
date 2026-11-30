@@ -15,7 +15,6 @@ htmlcov/
 .env.*
 *.pem
 *.key
-clipvault/data/icon-theme/
 .DS_Store
 .pybuild/
 debian/.debhelper/

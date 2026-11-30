@@ -1,0 +1,34 @@
+[Icon Theme]
+Name=ClipVaultFallback
+Comment=Bundled symbolic fallbacks for ClipVault
+Directories=scalable/actions,scalable/status,scalable/categories,scalable/devices,scalable/places
+
+[scalable/actions]
+Size=16
+Type=Scalable
+MinSize=1
+MaxSize=256
+
+[scalable/status]
+Size=16
+Type=Scalable
+MinSize=1
+MaxSize=256
+
+[scalable/categories]
+Size=16
+Type=Scalable
+MinSize=1
+MaxSize=256
+
+[scalable/devices]
+Size=16
+Type=Scalable
+MinSize=1
+MaxSize=256
+
+[scalable/places]
+Size=16
+Type=Scalable
+MinSize=1
+MaxSize=256

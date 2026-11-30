@@ -81,6 +81,34 @@ jobs:
       - name: Build twice and compare SHA-256
         run: ./scripts/check_reproducible_deb.sh
 
+  # Install the real .deb as a normal user and exercise daemon + GUI activation.
+  installed-deb:
+    name: Installed .deb smoke (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:24.04
+          - ubuntu:25.10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install host build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev gzip
+
+      - name: Build .deb and smoke-test inside ${{ matrix.image }}
+        run: |
+          chmod +x scripts/smoke_installed_deb.sh scripts/_smoke_installed_inner.sh
+          ./scripts/smoke_installed_deb.sh "${{ matrix.image }}"
+
   flatpak:
     name: Flatpak (no network)
     runs-on: ubuntu-latest

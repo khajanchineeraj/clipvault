@@ -117,3 +117,8 @@ class TestSystemdUserUnit(unittest.TestCase):
             )
             self.assertIn("ReadWritePaths=", text)
             self.assertIn("%t", text, msg=f"{rel} must allow XDG_RUNTIME_DIR (%t)")
+            self.assertIn(
+                "%h/.cache/clipvault",
+                text,
+                msg=f"{rel} must allow icon-theme cache fallback",
+            )

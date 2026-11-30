@@ -4,7 +4,7 @@
 # Determinism:
 #   - SOURCE_DATE_EPOCH from the last git commit (override allowed)
 #   - Normalized mtimes, root:root ownership, stable modes
-#   - Strip __pycache__, .pyc, generated icon-theme
+#   - Strip __pycache__, .pyc (keep prebuilt data/icon-theme)
 #   - gzip -n for changelog; dpkg-deb gzip with --root-owner-group
 set -euo pipefail
 
@@ -29,6 +29,9 @@ export TZ=UTC
 export LC_ALL=C
 export LANG=C
 
+# Ensure the hicolor overlay exists before packaging (read-only at runtime).
+python3 "$ROOT/scripts/build_icon_theme.py" --dest "$ROOT/clipvault/data/icon-theme"
+
 rm -rf "$DIST"
 mkdir -p "$OUT_DIR" \
          "$DIST/DEBIAN" \
@@ -37,19 +40,24 @@ mkdir -p "$OUT_DIR" \
          "$DIST/usr/lib/systemd/user" \
          "$DIST/usr/share/applications" \
          "$DIST/usr/share/metainfo" \
+         "$DIST/usr/share/icons" \
          "$DIST/usr/share/doc/clipvault"
 
 # Package payload (no -a timestamps from source tree)
 cp -a "$ROOT/clipvault" "$DIST/usr/lib/clipvault/"
-# Strip nondeterministic / generated bits
+# Strip nondeterministic bits (keep data/icon-theme — required at runtime)
 find "$DIST/usr/lib/clipvault" \( \
     -type d -name '__pycache__' -o \
-    -type d -name 'icon-theme' -o \
     -type d -name '*.egg-info' -o \
     -type f -name '*.pyc' -o \
     -type f -name '*.pyo' -o \
     -type f -name '.DS_Store' \
   \) -print0 | xargs -0 rm -rf 2>/dev/null || true
+
+# Also install scalable SVGs into the system hicolor theme
+python3 "$ROOT/scripts/build_icon_theme.py" \
+  --dest "$DIST/usr/lib/clipvault/clipvault/data/icon-theme" \
+  --also-hicolor "$DIST/usr/share/icons"
 
 cat > "$DIST/usr/bin/clipvault" << 'EOF'
 #!/usr/bin/env python3
@@ -70,7 +78,7 @@ EOF
 chmod 755 "$DIST/usr/bin/clipvault-daemon"
 
 # Systemd user unit for system install
-sed 's|%h/.local/bin/clipvault-daemon|/usr/bin/clipvault-daemon|;s|Environment=PYTHONPATH=%h/.local/share/clipvault|Environment=PYTHONPATH=/usr/lib/clipvault|;s|ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault|ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault|' \
+sed 's|%h/.local/bin/clipvault-daemon|/usr/bin/clipvault-daemon|;s|Environment=PYTHONPATH=%h/.local/share/clipvault|Environment=PYTHONPATH=/usr/lib/clipvault|' \
   "$ROOT/clipvault.service" > "$DIST/usr/lib/systemd/user/clipvault.service"
 chmod 644 "$DIST/usr/lib/systemd/user/clipvault.service"
 

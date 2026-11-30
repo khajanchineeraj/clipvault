@@ -4,6 +4,19 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-11-30
+
+### Fixed
+
+- Daemon GUI crashed on activate: `icons.install_icon_theme()` called `mkdir` under the read-only package tree (`/usr/lib/clipvault/.../icon-theme`)
+- Ship a prebuilt hicolor overlay at build time; runtime only registers search paths (cache fallback under `$XDG_CACHE_HOME/clipvault` if needed); icon setup failures log a warning and continue
+- systemd user unit allows `%h/.cache/clipvault` for the icon-theme cache fallback
+
+### Added
+
+- `scripts/build_icon_theme.py` used by deb / debian / Flatpak / Snap builds
+- CI job installs the real `.deb` into clean Ubuntu containers as a non-root user and exercises `clipvault start` / `show` / clipboard capture / `stop`
+
 ## [0.2.6] — 2026-11-30
 
 ### Fixed

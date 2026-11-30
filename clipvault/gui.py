@@ -656,7 +656,10 @@ class ClipVaultApp(Adw.Application):
             self.add_action(action)
 
     def do_activate(self):
-        install_icon_theme()
+        try:
+            install_icon_theme()
+        except Exception as e:
+            logger.warning("Icon theme setup failed during activate: %s", e)
         self._ensure_window()
         if self.lock_mgr:
             self.lock_mgr.check_auto_lock()
