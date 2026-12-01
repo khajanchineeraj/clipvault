@@ -127,9 +127,15 @@ class CryptoManager:
 
         Returns:
             Decrypted text
+
+        Raises:
+            ValueError: If decryption or UTF-8 decode fails
         """
         plaintext = self.decrypt(encrypted_data)
-        return plaintext.decode("utf-8")
+        try:
+            return plaintext.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise ValueError(f"Decrypted payload is not valid UTF-8: {e}") from e
 
     def secure_clear(self):
         """Securely clear the encryption key from memory."""

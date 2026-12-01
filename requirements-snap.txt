@@ -1,4 +1,5 @@
-# Python deps for the Snap build (PyGObject comes from stage-packages / gnome extension).
-cryptography>=41.0.0
+# Snap / pip-only install path (not used by the .deb).
+PyGObject>=3.42.0
+cryptography>=50.0.2
 SecretStorage>=3.3.0
 argon2-cffi>=21.3.0

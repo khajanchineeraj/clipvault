@@ -46,7 +46,7 @@ exit; prints a summary table.
 Release without GHA:
 
 ```bash
-./scripts/release_local.sh 0.3.5
+./scripts/release_local.sh 0.3.6
 ```
 
 GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend
@@ -171,7 +171,7 @@ approval.
 | Sticky incognito cleared on daemon start | installed-`.deb` smoke writes `incognito_mode=true` then relaunches |
 | PM MIME capture on real clipboard | installed-`.deb` smoke: `scripts/set_clipboard_pm_hint.py` + daemon log / detector |
 
-## Feature matrix (0.3.5)
+## Feature matrix (0.3.6)
 
 | Feature | How tested |
 |---------|------------|
@@ -189,6 +189,8 @@ approval.
 | Tagline in About/Prefs/window, not tray | `scripts/smoke_tagline_ui.py` (About `comments`, Preferences About row, main footer; tray builder has no tagline) |
 | Show everything (no masking) | `tests/test_tray_recent.py` + `tests/test_secrets.py`; Preferences confirmation; persists via `config.show_everything` |
 | Tagline light/dark legibility | `smoke_tagline_ui.py` screenshots FORCE_LIGHT + FORCE_DARK |
+| Pip cryptography ≥50.0.2 (OSV-clean) + hashed lock | `scripts/check_dep_vulns.sh` (`osv-scanner` + `pip-audit`); `.deb` keeps unversioned apt `python3-cryptography` |
+| Atheris fuzz (secrets / crypto+storage / images / config) | `fuzz/*.py` + `fuzz/corpus/`; `scripts/run_fuzz.sh` (60s/target in `ci_local`); `tests/test_fuzz_regressions.py` |
 
 | Installed `.deb` matrix | `ubuntu:24.04` + `25.10` + `26.04` (required) |
 

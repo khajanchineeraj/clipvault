@@ -15,6 +15,10 @@ logger = logging.getLogger(__name__)
 # Row thumbnail max edge (px); popover preview max edge (px)
 ROW_THUMB_MAX = 72
 POPOVER_PREVIEW_MAX = 360
+# Refuse to decode images that claim absurd dimensions (DoS / OOM guard).
+MAX_DECODE_DIMENSION = 16384
+MAX_DECODE_PIXELS = 4096 * 4096
+MAX_INPUT_BYTES = 32 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,9 @@ def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> Ima
     """
     if not image_data:
         return None
+    if len(image_data) > MAX_INPUT_BYTES:
+        logger.warning("Image preview skipped: input too large (%d bytes)", len(image_data))
+        return None
     try:
         import gi
 
@@ -54,10 +61,25 @@ def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> Ima
         from gi.repository import Gdk, GdkPixbuf
 
         full_w = full_h = 0
+        rejected = False
+
+        def _dims_ok(width: int, height: int) -> bool:
+            if width <= 0 or height <= 0:
+                return False
+            if width > MAX_DECODE_DIMENSION or height > MAX_DECODE_DIMENSION:
+                return False
+            if width * height > MAX_DECODE_PIXELS:
+                return False
+            return True
 
         def on_size_prepared(loader, width, height):
-            nonlocal full_w, full_h
+            nonlocal full_w, full_h, rejected
             full_w, full_h = int(width), int(height)
+            if not _dims_ok(full_w, full_h):
+                rejected = True
+                # Scale to 1x1 so the loader does not allocate a giant buffer
+                loader.set_size(1, 1)
+                return
             tw, th = _scale_to_max(full_w, full_h, max_edge)
             if (tw, th) != (full_w, full_h):
                 loader.set_size(tw, th)
@@ -68,16 +90,41 @@ def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> Ima
             loader.write(image_data)
             loader.close()
         except Exception:
+            if rejected:
+                return None
             # Some formats dislike incremental size-prepared; retry plain load + scale
             loader = GdkPixbuf.PixbufLoader()
-            loader.write(image_data)
-            loader.close()
+
+            def on_size_retry(loader2, width, height):
+                nonlocal full_w, full_h, rejected
+                full_w, full_h = int(width), int(height)
+                if not _dims_ok(full_w, full_h):
+                    rejected = True
+                    loader2.set_size(1, 1)
+                    return
+                tw, th = _scale_to_max(full_w, full_h, max_edge)
+                if (tw, th) != (full_w, full_h):
+                    loader2.set_size(tw, th)
+
+            loader.connect("size-prepared", on_size_retry)
+            try:
+                loader.write(image_data)
+                loader.close()
+            except Exception:
+                return None
+
+        if rejected:
+            logger.warning("Image preview skipped: dimensions %sx%s exceed limits", full_w, full_h)
+            return None
 
         pixbuf = loader.get_pixbuf()
         if pixbuf is None:
             return None
         if full_w <= 0 or full_h <= 0:
             full_w, full_h = pixbuf.get_width(), pixbuf.get_height()
+        if not _dims_ok(full_w, full_h):
+            logger.warning("Image preview skipped: dimensions %sx%s exceed limits", full_w, full_h)
+            return None
 
         tw, th = pixbuf.get_width(), pixbuf.get_height()
         # If loader ignored set_size, scale explicitly

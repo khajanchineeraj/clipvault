@@ -1,9 +1,13 @@
 # Runtime Python deps available as Ubuntu apt packages (preferred):
 #   python3-gi, python3-cryptography, python3-secretstorage, python3-argon2
 #
-# This file is for development / type checkers only.
+# This file is for development / type checkers / pip installs only.
 # install.sh and the .deb MUST NOT pip-install anything at runtime.
+# The .deb Depends on unversioned python3-cryptography so Ubuntu 24.04/25.10/26.04
+# apt packages (41.x with security backports) keep working.
+#
+# Floor for pip installs is the latest OSV-clean cryptography (see requirements.lock).
 PyGObject>=3.42.0
-cryptography>=41.0.0
+cryptography>=50.0.2
 SecretStorage>=3.3.0
 argon2-cffi>=21.3.0

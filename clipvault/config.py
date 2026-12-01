@@ -50,14 +50,86 @@ class Config:
     def load(self):
         if self.config_path.exists():
             try:
-                with open(self.config_path) as f:
+                with open(self.config_path, encoding="utf-8", errors="replace") as f:
                     loaded = json.load(f)
-                    self.config.update(loaded)
+                if isinstance(loaded, dict):
+                    self.config.update(self._coerce_loaded(loaded))
+                else:
+                    logger.error("Configuration root must be a JSON object; using defaults")
                 logger.info("Configuration loaded")
             except Exception as e:
                 logger.error(f"Failed to load config: {e}")
         else:
             logger.info("Using default configuration")
+
+    def _coerce_loaded(self, loaded: dict) -> dict:
+        """Keep unknown keys but coerce known ones to safe types."""
+        out = dict(loaded)
+        defaults = self.DEFAULT_CONFIG
+
+        def as_bool(val, default):
+            if isinstance(val, bool):
+                return val
+            if isinstance(val, (int, float)) and val in (0, 1):
+                return bool(val)
+            if isinstance(val, str):
+                low = val.strip().lower()
+                if low in ("1", "true", "yes", "on"):
+                    return True
+                if low in ("0", "false", "no", "off"):
+                    return False
+            return default
+
+        def as_int(val, default):
+            try:
+                return int(val)
+            except (TypeError, ValueError):
+                return default
+
+        if "max_history" in out:
+            mh = as_int(out["max_history"], defaults["max_history"])
+            out["max_history"] = max(1, mh) if mh is not None else defaults["max_history"]
+        if "auto_expire_days" in out and out["auto_expire_days"] is not None:
+            try:
+                out["auto_expire_days"] = int(out["auto_expire_days"])
+            except (TypeError, ValueError):
+                out["auto_expire_days"] = defaults["auto_expire_days"]
+        for key in (
+            "auto_mask_secrets",
+            "show_everything",
+            "skip_password_managers",
+            "incognito_mode",
+            "enable_tray_icon",
+            "memory_only_sensitive",
+            "lock_enabled",
+            "start_at_login",
+            "relogin_banner_dismissed",
+            "extensions_disabled_banner_dismissed",
+        ):
+            if key in out:
+                out[key] = as_bool(out[key], defaults[key])
+        if "incognito_duration_minutes" in out and out["incognito_duration_minutes"] is not None:
+            try:
+                out["incognito_duration_minutes"] = int(out["incognito_duration_minutes"])
+            except (TypeError, ValueError):
+                out["incognito_duration_minutes"] = None
+        if "auto_clear_seconds" in out:
+            out["auto_clear_seconds"] = max(0, as_int(out["auto_clear_seconds"], 30))
+        if "ignored_apps" in out:
+            apps = out["ignored_apps"]
+            if isinstance(apps, str):
+                out["ignored_apps"] = [apps]
+            elif isinstance(apps, list):
+                out["ignored_apps"] = [str(a) for a in apps if a is not None]
+            else:
+                out["ignored_apps"] = list(defaults["ignored_apps"])
+        if "keyboard_shortcut" in out:
+            out["keyboard_shortcut"] = (
+                str(out["keyboard_shortcut"])
+                if out["keyboard_shortcut"] is not None
+                else defaults["keyboard_shortcut"]
+            )
+        return out
 
     def save(self):
         try:
@@ -76,15 +148,24 @@ class Config:
 
     @property
     def max_history(self) -> int:
-        return self.config["max_history"]
+        try:
+            return max(1, int(self.config.get("max_history", 1000)))
+        except (TypeError, ValueError):
+            return 1000
 
     @property
     def auto_expire_days(self) -> int | None:
-        return self.config["auto_expire_days"]
+        val = self.config.get("auto_expire_days")
+        if val is None:
+            return None
+        try:
+            return int(val)
+        except (TypeError, ValueError):
+            return None
 
     @property
     def auto_mask_secrets(self) -> bool:
-        return self.config["auto_mask_secrets"]
+        return bool(self.config.get("auto_mask_secrets", True))
 
     @property
     def show_everything(self) -> bool:
@@ -92,11 +173,11 @@ class Config:
 
     @property
     def skip_password_managers(self) -> bool:
-        return self.config["skip_password_managers"]
+        return bool(self.config.get("skip_password_managers", False))
 
     @property
     def incognito_mode(self) -> bool:
-        return self.config["incognito_mode"]
+        return bool(self.config.get("incognito_mode", False))
 
     @property
     def incognito_duration_minutes(self) -> int | None:
@@ -110,20 +191,29 @@ class Config:
 
     @property
     def ignored_apps(self) -> list[str]:
-        return self.config["ignored_apps"]
+        apps = self.config.get("ignored_apps", [])
+        if isinstance(apps, str):
+            return [apps]
+        if isinstance(apps, list):
+            return [str(a) for a in apps if a is not None]
+        return []
 
     @property
     def keyboard_shortcut(self) -> str:
-        return self.config["keyboard_shortcut"]
+        val = self.config.get("keyboard_shortcut", "<Control><Alt>v")
+        return str(val) if val is not None else "<Control><Alt>v"
 
     @property
     def enable_tray_icon(self) -> bool:
-        return self.config["enable_tray_icon"]
+        return bool(self.config.get("enable_tray_icon", True))
 
     @property
     def memory_only_sensitive(self) -> bool:
-        return self.config.get("memory_only_sensitive", True)
+        return bool(self.config.get("memory_only_sensitive", True))
 
     @property
     def auto_clear_seconds(self) -> int:
-        return int(self.config.get("auto_clear_seconds", 30))
+        try:
+            return max(0, int(self.config.get("auto_clear_seconds", 30)))
+        except (TypeError, ValueError):
+            return 30

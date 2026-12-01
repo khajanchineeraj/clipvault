@@ -4,6 +4,23 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.6] — 2026-12-01
+
+### Security
+
+- Pip / Snap / Flatpak floor for **cryptography** raised to **>=50.0.2** (OSV-clean; `requirements.lock` with hashes)
+- `.deb` still Depends on unversioned **python3-cryptography** (Ubuntu apt 41.x + security backports)
+- `ci_local` **dep-vulns** gate (`osv-scanner` + `pip-audit` on declared deps)
+
+### Added
+
+- **Atheris** fuzz targets under `fuzz/` (secrets, crypto/storage, images, config) with seed corpus; time-boxed in `ci_local`
+- Hardening from fuzzing: UTF-8 decrypt errors as `ValueError`, huge image dimension reject, config type coercion
+
+### Tests
+
+- `tests/test_fuzz_regressions.py`; `scripts/run_fuzz.sh`; `scripts/check_dep_vulns.sh`
+
 ## [0.3.5] — 2026-12-01
 
 ### Added

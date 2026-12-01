@@ -14,6 +14,9 @@ Homepage: https://github.com/khajanchineeraj/clipvault
 Vcs-Git: https://github.com/khajanchineeraj/clipvault.git
 Vcs-Browser: https://github.com/khajanchineeraj/clipvault
 
+# python3-cryptography is unversioned so Ubuntu 24.04/25.10/26.04 apt
+# packages (41.x + security backports) remain installable. Pip installs use
+# cryptography>=50.0.2 (see requirements.txt / requirements.lock).
 Package: clipvault
 Architecture: all
 Depends:

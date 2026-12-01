@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.6" date="2026-12-01">
+      <description>
+        <p>Cryptography floor 50.0.2 for pip installs; Atheris fuzzing; .deb still uses apt python3-cryptography.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.6</url>
+    </release>
     <release version="0.3.5" date="2026-12-01">
       <description>
         <p>Tray recent history, privacy tagline in About/Preferences/window, and Show everything (no masking) for personal use.</p>

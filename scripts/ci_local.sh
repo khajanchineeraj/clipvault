@@ -64,10 +64,13 @@ python3 -m pip install -q -r requirements.txt >/dev/null || true
 chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/null || true
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
-run_required "ruff-check" ruff check clipvault tests scripts
-run_required "ruff-format" ruff format --check clipvault tests scripts
+run_required "dep-vulns" ./scripts/check_dep_vulns.sh
+run_required "ruff-check" ruff check clipvault tests scripts fuzz
+run_required "ruff-format" ruff format --check clipvault tests scripts fuzz
 run_required "bandit" bandit -r clipvault -ll
 run_required "unit+coverage" ./scripts/run_unit_tests.sh
+# Atheris fuzz targets (dev-only); time-boxed; fail on crash
+run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
 run_required "sni-tray" ./scripts/smoke_sni.sh
 run_required "x11-clipboard" ./scripts/smoke_x11_clipboard.sh
