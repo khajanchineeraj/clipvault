@@ -20,7 +20,7 @@ All notable changes to ClipVault are documented in this file.
 ### Tests
 
 - `tests/test_fuzz_regressions.py`; `scripts/run_fuzz.sh`; `scripts/check_dep_vulns.sh`
-- X11 clipboard smoke: capture via external `xclip` only (no paste-back race); readiness via Gdk callbacks; monitor invalidates in-flight reads on paste-back
+- X11 clipboard smoke: capture via external `xclip` only (no paste-back race); readiness via Gdk/X callbacks + `xdpyinfo`; image capture latency budget (not a perf bug — ownership race)
 
 ## [0.3.5] — 2026-12-01
 
