@@ -108,10 +108,18 @@ else
   fi
 
   debian_sid_job() {
+    # Build from a clean git archive of HEAD so host-side fuzz/CI junk
+    # (mutated corpus, caches) never dirties dpkg-source.
     local work
     work="$(mktemp -d /tmp/clipvault-debian-XXXXXX)"
-    mkdir -p "$work/build"
-    cp -a "$ROOT" "$work/build/clipvault"
+    mkdir -p "$work/build/clipvault"
+    git -C "$ROOT" archive HEAD | tar -x -C "$work/build/clipvault"
+    # Recreate a minimal git repo so `git archive` inside the container works
+    git -C "$work/build/clipvault" init -q
+    git -C "$work/build/clipvault" config user.email "ci@localhost"
+    git -C "$work/build/clipvault" config user.name "ci"
+    git -C "$work/build/clipvault" add -A
+    git -C "$work/build/clipvault" commit -q -m "sid-packaging"
     "${DOCKER[@]}" pull debian:sid >/tmp/clipvault-pull-sid.log 2>&1
     "${DOCKER[@]}" run --rm \
       -v "$work/build:/build" \
