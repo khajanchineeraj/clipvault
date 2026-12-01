@@ -64,36 +64,24 @@ def _describe_tray_recent() -> dict:
             "org.gtk.Actions",
             "Describe",
             GLib.Variant("(s)", ("tray-recent",)),
-            None,  # accept platform-specific Describe reply type
+            None,  # ((bgav)) on current GLib/GTK
             0,
             5000,
             None,
         )
-        unpacked = result.unpack()
-        # Typical: (enabled: bool, param_types, state)
-        state = unpacked[2] if isinstance(unpacked, tuple) and len(unpacked) >= 3 else unpacked
-        if isinstance(state, tuple) and len(state) >= 3:
-            state = state[2]
-        if isinstance(state, str):
-            raw = state
-        elif hasattr(state, "get_string"):
-            raw = state.get_string()
-        elif hasattr(state, "unpack"):
-            val = state.unpack()
-            raw = val if isinstance(val, str) else (json.dumps(val) if val is not None else "")
-        elif state is not None:
-            raw = str(state)
+        from clipvault.tray_helper import _state_string_from_describe
+
+        raw = _state_string_from_describe(result)
     except Exception as e:
         print(f"Describe via Gio failed ({e}); trying tray_helper", flush=True)
-        from clipvault.tray_helper import describe_action_state
-
-        raw = describe_action_state("tray-recent")
 
     if not raw:
         from clipvault.tray_helper import describe_action_state
 
         raw = describe_action_state("tray-recent")
-    return json.loads(raw or "{}")
+    if not raw:
+        raise AssertionError("tray-recent Describe returned empty state")
+    return json.loads(raw)
 
 
 def _activate(action: str, param: str | None = None) -> None:

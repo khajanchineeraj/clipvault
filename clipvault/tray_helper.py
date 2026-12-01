@@ -78,6 +78,33 @@ def activate(action: str, param: str | None = None) -> None:
         subprocess.run(args, check=False, capture_output=True, timeout=3)
 
 
+def _state_string_from_describe(result) -> str:
+    """Extract string state from org.gtk.Actions.Describe reply.
+
+    GLib/GTK may return ``(basv)`` or a nested ``((bgav))`` where the state
+    lives in an array-of-variants as a single string element.
+    """
+    val = result.unpack() if hasattr(result, "unpack") else result
+    while isinstance(val, tuple) and len(val) == 1:
+        val = val[0]
+    if not (isinstance(val, tuple) and len(val) >= 3):
+        return ""
+    state = val[2]
+    if isinstance(state, (list, tuple)) and state:
+        state = state[0]
+    if isinstance(state, str):
+        return state
+    if hasattr(state, "get_string"):
+        return state.get_string()
+    if hasattr(state, "unpack"):
+        inner = state.unpack()
+        if isinstance(inner, str):
+            return inner
+        if isinstance(inner, (list, tuple)) and inner and isinstance(inner[0], str):
+            return inner[0]
+    return ""
+
+
 def describe_action_state(action: str) -> str:
     """Return the string state of a stateful GTK action, or ''."""
     try:
@@ -90,24 +117,12 @@ def describe_action_state(action: str) -> str:
             "org.gtk.Actions",
             "Describe",
             GLib.Variant("(s)", (action,)),
-            None,  # reply type varies across GLib/GTK (avoid (basv) mismatch)
+            None,  # reply type is ((bgav)) on current GLib/GTK, not (basv)
             0,
             3000,
             None,
         )
-        # Typical: (b enabled, as/av parameter_types, v state)
-        unpacked = result.unpack()
-        state = unpacked[2] if isinstance(unpacked, tuple) and len(unpacked) >= 3 else unpacked
-        if isinstance(state, tuple) and len(state) >= 3:
-            state = state[2]
-        if isinstance(state, str):
-            return state
-        if hasattr(state, "get_string"):
-            return state.get_string()
-        if hasattr(state, "unpack"):
-            val = state.unpack()
-            return val if isinstance(val, str) else ""
-        return str(state) if state is not None else ""
+        return _state_string_from_describe(result)
     except Exception:
         pass
     # gdbus fallback (best-effort for short strings)
