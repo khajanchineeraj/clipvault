@@ -301,8 +301,14 @@ def main() -> int:
         _stop_shell(shell)
         return 1
 
-    # D-Bus capture still works without the Shell extension
-    marker = f"clipvault-gnome-smoke-{int(time.time())}"
+    # D-Bus capture still works without the Shell extension.
+    # Marker must not trip password heuristics (no mixed charset / digits+symbols).
+    def _safe_marker(prefix: str) -> str:
+        digits = str(int(time.time()))
+        alpha = "".join(chr(ord("a") + int(d)) for d in digits)
+        return f"{prefix}{alpha}"
+
+    marker = _safe_marker("clipvaultgnomesmoke")
     _gdbus_activate_action(APP_ID, "capture-text", marker)
     time.sleep(1)
     texts = _history_texts()
@@ -367,7 +373,7 @@ def main() -> int:
     print("DAEMON AFTER RELOGIN OK", flush=True)
 
     # --- Clipboard capture (prefer wl-copy; headless may lack a seat keyboard) ---
-    marker2 = f"clipvault-wlcopy-smoke-{int(time.time())}"
+    marker2 = _safe_marker("clipvaultwlcopysmoke")
     print(f"Copying via wl-copy ({marker2})…", flush=True)
     r = subprocess.run(["wl-copy"], input=marker2.encode(), capture_output=True)
     captured = False
@@ -385,7 +391,7 @@ def main() -> int:
         print(f"wl-copy unavailable ({err}); using Shell InjectClipboardText", flush=True)
 
     if not captured:
-        marker3 = f"clipvault-inject-smoke-{int(time.time())}"
+        marker3 = _safe_marker("clipvaultinjectsmoke")
         inj = subprocess.run(
             [
                 "gdbus",
