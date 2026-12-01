@@ -36,6 +36,9 @@ if [[ "$PY_VER" != "$VERSION" ]]; then
   exit 1
 fi
 
+echo "=== User-facing version sync ==="
+python3 "$ROOT/scripts/check_version_sync.py" --version "$VERSION"
+
 if [[ "$SKIP_CI" -ne 1 ]]; then
   echo "=== Running local CI (required) ==="
   ./scripts/ci_local.sh

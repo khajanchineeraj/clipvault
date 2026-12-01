@@ -64,6 +64,21 @@ class GnomeShellClipboardMonitor:
                 self.on_text(text)
         return True
 
+    @staticmethod
+    def _image_format(data: bytes) -> str:
+        """Best-effort format label from magic bytes (defaults to png)."""
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "png"
+        if data.startswith(b"\xff\xd8\xff"):
+            return "jpeg"
+        if data.startswith(b"GIF87a") or data.startswith(b"GIF89a"):
+            return "gif"
+        if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return "webp"
+        if data.lstrip().startswith(b"<svg") or data.lstrip().startswith(b"<?xml"):
+            return "svg+xml"
+        return "png"
+
     def ingest_image_b64(self, b64: str) -> bool:
         if not self._monitoring or self.paused:
             return False
@@ -79,7 +94,7 @@ class GnomeShellClipboardMonitor:
             return False
         self.last_image_hash = image_hash
         if self.on_image:
-            self.on_image(data, "png")
+            self.on_image(data, self._image_format(data))
         return True
 
     def set_clipboard_text(self, text: str):

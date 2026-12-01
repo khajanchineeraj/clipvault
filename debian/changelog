@@ -1,3 +1,12 @@
+clipvault (0.3.3-1) UNRELEASED; urgency=medium
+
+  * New upstream release.
+  * Theme-aware symbolic UI/tray icons; redesigned app icon.
+  * GNOME Shell: prefer image/png over text (screenshot path).
+  * Esc closes history popup; version-sync CI gate.
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Tue, 01 Dec 2026 05:45:00 +0000
+
 clipvault (0.3.2-1) UNRELEASED; urgency=medium
 
   * New upstream release.

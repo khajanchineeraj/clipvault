@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ClipVault tray / symbolic — monochrome, recolored by GTK/panel (currentColor). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Clipboard board -->
+  <path fill="#2e3436" d="M5 1.5h6v1.25H5zM4 2.5c-.83 0-1.5.67-1.5 1.5v9c0 .83.67 1.5 1.5 1.5h8c.83 0 1.5-.67 1.5-1.5v-9c0-.83-.67-1.5-1.5-1.5H4zm0 1.25h8c.14 0 .25.11.25.25v9c0 .14-.11.25-.25.25H4a.25.25 0 0 1-.25-.25v-9c0-.14.11-.25.25-.25z"/>
+  <!-- Clip -->
+  <path fill="#2e3436" d="M6.25 0h3.5c.41 0 .75.34.75.75v2H5.5v-2c0-.41.34-.75.75-.75z"/>
+  <!-- Lock body -->
+  <path fill="#2e3436" d="M7 9.25h2v2.5H7zm-.25-1.5h.9V9h-.9zm2.6 0h.9V9h-.9z"/>
+  <path fill="#2e3436" fill-rule="evenodd" d="M6.75 7.75c0-.69.56-1.25 1.25-1.25s1.25.56 1.25 1.25V9h-1.1v-.9a.15.15 0 0 0-.3 0V9h-1.1z"/>
+</svg>

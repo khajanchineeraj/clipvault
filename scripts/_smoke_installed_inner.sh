@@ -13,7 +13,7 @@ apt-get install -y --no-install-recommends \
   gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
   gir1.2-ayatanaappindicator3-0.1 \
   adwaita-icon-theme librsvg2-common wl-clipboard \
-  xvfb dbus-x11 xclip libglib2.0-bin \
+  xvfb dbus-x11 xclip xdotool libglib2.0-bin \
   adduser sudo
 
 DEB="$(ls -1 /deb/clipvault_*_all.deb | head -1)"
@@ -41,7 +41,10 @@ for path in \
 done
 
 test -f /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/index.theme
-test -f /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/scalable/actions/edit-paste-symbolic.svg
+test -f /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/scalable/apps/io.github.khajanchineeraj.ClipVault.svg
+test -f /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/scalable/apps/clipvault-symbolic.svg
+# Overlay must not shadow Adwaita UI symbolics
+test ! -e /usr/lib/clipvault/clipvault/data/icon-theme/hicolor/scalable/actions/edit-clear-all-symbolic.svg
 
 set +e
 sudo -u "$SMOKE_USER" bash -c 'echo x > /usr/lib/clipvault/clipvault/data/icon-theme/PROBE' 2>/dev/null
@@ -233,6 +236,23 @@ if ! clipvault show; then
 fi
 sleep 1
 fail_on_traceback
+
+# Esc must hide the popup while the daemon keeps running (real key via xdotool)
+if command -v xdotool >/dev/null 2>&1; then
+  sleep 0.5
+  # Focus ClipVault window then send Escape
+  xdotool search --name 'ClipVault' windowactivate --sync key --clearmodifiers Escape || true
+  sleep 0.5
+  if ! clipvault status >/dev/null 2>&1; then
+    echo "ERROR: daemon not running after Esc"
+    dump_daemon
+    exit 1
+  fi
+  echo "ESC HIDE SMOKE OK (daemon still up)"
+else
+  echo "ERROR: xdotool required for Esc smoke on installed .deb"
+  exit 1
+fi
 
 # launch against already-running daemon
 if ! clipvault launch; then

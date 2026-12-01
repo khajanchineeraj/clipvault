@@ -5,6 +5,10 @@ Used at package-build time (deb / flatpak / snap / debian). Runtime never
 writes under the install tree — it only adds the prebuilt theme to the
 Gtk.IconTheme search path (or, as a last resort, materializes a copy under
 $XDG_CACHE_HOME/clipvault).
+
+Only ClipVault-specific icons are installed into the overlay so Adwaita's
+``*-symbolic`` glyphs (clear/pin/trash/…) keep GTK recoloring. Stock-name
+SVGs remain under ``data/icons/`` as file fallbacks when a theme lacks them.
 """
 
 from __future__ import annotations
@@ -17,7 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SRC = ROOT / "clipvault" / "data" / "icons"
 DEFAULT_DEST = ROOT / "clipvault" / "data" / "icon-theme"
 
-BUNDLED_SYMBOLIC = (
+APP_ICON_NAME = "io.github.khajanchineeraj.ClipVault"
+TRAY_ICON_NAME = "clipvault-symbolic"
+
+# Fallbacks kept on disk for ensure_image_fallback / missing themes — NOT
+# installed into the overlay (would shadow Adwaita's recolored symbolics).
+BUNDLED_SYMBOLIC_FALLBACKS = (
     "edit-paste-symbolic",
     "edit-clear-all-symbolic",
     "open-menu-symbolic",
@@ -38,49 +47,19 @@ BUNDLED_SYMBOLIC = (
     "list-add-symbolic",
 )
 
-ROUTING = {
-    "security-high-symbolic": "status",
-    "security-medium-symbolic": "status",
-    "network-offline-symbolic": "status",
-    "system-lock-screen-symbolic": "status",
-    "dialog-warning-symbolic": "status",
-    "preferences-system-symbolic": "categories",
-    "preferences-other-symbolic": "categories",
-    "input-keyboard-symbolic": "devices",
-    "user-trash-symbolic": "places",
-}
-
 INDEX_THEME = """\
 [Icon Theme]
 Name=ClipVaultFallback
-Comment=Bundled symbolic fallbacks for ClipVault
-Directories=scalable/actions,scalable/status,scalable/categories,scalable/devices,scalable/places
+Comment=ClipVault app + tray icons (Adwaita supplies UI symbolics)
+Directories=scalable/apps,scalable/status
 
-[scalable/actions]
-Size=16
+[scalable/apps]
+Size=128
 Type=Scalable
 MinSize=1
-MaxSize=256
+MaxSize=512
 
 [scalable/status]
-Size=16
-Type=Scalable
-MinSize=1
-MaxSize=256
-
-[scalable/categories]
-Size=16
-Type=Scalable
-MinSize=1
-MaxSize=256
-
-[scalable/devices]
-Size=16
-Type=Scalable
-MinSize=1
-MaxSize=256
-
-[scalable/places]
 Size=16
 Type=Scalable
 MinSize=1
@@ -94,29 +73,27 @@ def build_icon_theme(src: Path, dest: Path) -> Path:
         raise FileNotFoundError(f"icon source directory missing: {src}")
 
     hicolor = dest / "hicolor"
-    dirs = {
-        "actions": hicolor / "scalable" / "actions",
-        "status": hicolor / "scalable" / "status",
-        "categories": hicolor / "scalable" / "categories",
-        "devices": hicolor / "scalable" / "devices",
-        "places": hicolor / "scalable" / "places",
-    }
-    for d in dirs.values():
-        d.mkdir(parents=True, exist_ok=True)
+    apps = hicolor / "scalable" / "apps"
+    status = hicolor / "scalable" / "status"
+    apps.mkdir(parents=True, exist_ok=True)
+    status.mkdir(parents=True, exist_ok=True)
 
     (hicolor / "index.theme").write_text(INDEX_THEME, encoding="utf-8")
 
     copied = 0
-    for name in BUNDLED_SYMBOLIC:
-        svg = src / f"{name}.svg"
-        if not svg.exists():
-            continue
-        category = ROUTING.get(name, "actions")
-        shutil.copy2(svg, dirs[category] / f"{name}.svg")
+    tray = src / f"{TRAY_ICON_NAME}.svg"
+    if tray.is_file():
+        shutil.copy2(tray, apps / f"{TRAY_ICON_NAME}.svg")
+        shutil.copy2(tray, status / f"{TRAY_ICON_NAME}.svg")
+        copied += 1
+
+    app = src / f"{APP_ICON_NAME}.svg"
+    if app.is_file():
+        shutil.copy2(app, apps / f"{APP_ICON_NAME}.svg")
         copied += 1
 
     if copied == 0:
-        raise RuntimeError(f"no SVG icons found under {src}")
+        raise RuntimeError(f"no ClipVault app/tray SVG icons found under {src}")
     return dest
 
 

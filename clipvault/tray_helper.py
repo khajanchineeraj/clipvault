@@ -83,13 +83,14 @@ def describe_action_state(action: str) -> str:
 
 
 def _icon_theme_path() -> str | None:
-    """Directory containing a hicolor overlay with edit-paste-symbolic."""
-    from .icons import cache_icon_theme_root, packaged_icon_theme_root
+    """Directory containing a hicolor overlay with clipvault-symbolic."""
+    from .icons import TRAY_ICON_NAME, cache_icon_theme_root, packaged_icon_theme_root
 
     for root in (packaged_icon_theme_root(), cache_icon_theme_root()):
-        scalable = root / "hicolor" / "scalable" / "apps" / "edit-paste-symbolic.svg"
-        if scalable.is_file():
-            return str(root)
+        for sub in ("apps", "status"):
+            scalable = root / "hicolor" / "scalable" / sub / f"{TRAY_ICON_NAME}.svg"
+            if scalable.is_file():
+                return str(root)
     for candidate in (
         Path("/usr/share/icons"),
         Path("/usr/lib/clipvault/clipvault/data/icon-theme"),
@@ -100,23 +101,26 @@ def _icon_theme_path() -> str | None:
 
 
 def _absolute_icon_path() -> str | None:
-    """Prefer an absolute SVG/PNG path AppIndicator can load without a theme."""
-    from .icons import fallback_svg_path, packaged_icon_theme_root
+    """Absolute SVG path as last-resort fallback when theme lookup fails."""
+    from .icons import TRAY_ICON_NAME, fallback_svg_path, packaged_icon_theme_root
 
     svg = fallback_svg_path("app")
     if svg and svg.is_file():
         return str(svg.resolve())
-    packaged = (
-        packaged_icon_theme_root() / "hicolor" / "scalable" / "apps" / "edit-paste-symbolic.svg"
-    )
-    if packaged.is_file():
-        return str(packaged.resolve())
+    for sub in ("apps", "status"):
+        packaged = (
+            packaged_icon_theme_root() / "hicolor" / "scalable" / sub / f"{TRAY_ICON_NAME}.svg"
+        )
+        if packaged.is_file():
+            return str(packaged.resolve())
     return None
 
 
 def build_indicator():
     """Create an AppIndicator using Ayatana or classic AppIndicator3."""
     import gi
+
+    from .icons import TRAY_ICON_NAME
 
     Ind = None
     for ns in ("AyatanaAppIndicator3", "AppIndicator3"):
@@ -134,21 +138,22 @@ def build_indicator():
     gi.require_version("GLib", "2.0")
     from gi.repository import GLib, Gtk
 
-    abs_icon = _absolute_icon_path()
-    icon_name = abs_icon if abs_icon else "edit-paste-symbolic"
+    # Prefer theme icon *name* so panels can recolor symbolic SVGs. Absolute
+    # paths skip recoloring and look wrong on light/dark panels.
     indicator = Ind.Indicator.new(
         "clipvault",
-        icon_name,
+        TRAY_ICON_NAME,
         Ind.IndicatorCategory.APPLICATION_STATUS,
     )
 
     theme_path = _icon_theme_path()
     if theme_path and hasattr(indicator, "set_icon_theme_path"):
         indicator.set_icon_theme_path(theme_path)
-    if abs_icon and hasattr(indicator, "set_icon_full"):
+    if hasattr(indicator, "set_icon_full"):
+        indicator.set_icon_full(TRAY_ICON_NAME, "ClipVault")
+    abs_icon = _absolute_icon_path()
+    if theme_path is None and abs_icon and hasattr(indicator, "set_icon_full"):
         indicator.set_icon_full(abs_icon, "ClipVault")
-    elif hasattr(indicator, "set_icon_full"):
-        indicator.set_icon_full("edit-paste-symbolic", "ClipVault")
 
     indicator.set_status(Ind.IndicatorStatus.ACTIVE)
     indicator.set_title("ClipVault")

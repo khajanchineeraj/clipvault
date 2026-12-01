@@ -56,7 +56,7 @@ def _name_has_owner(name: str) -> bool:
     return r.returncode == 0 and "true" in (r.stdout or "").lower()
 
 
-def _history_texts() -> list[str]:
+def _history() -> list[dict]:
     # Use installed package modules
     sys.path.insert(0, "/usr/lib/clipvault")
     from clipvault.crypto import CryptoManager, get_keyring_manager
@@ -66,8 +66,38 @@ def _history_texts() -> list[str]:
     key = get_keyring_manager().retrieve_key()
     assert key, "no encryption key"
     crypto.set_key(key)
-    hist = ClipboardStorage(crypto_manager=crypto).get_history(limit=30)
-    return [e.get("text") for e in hist if e.get("type") == "text" and e.get("text")]
+    return ClipboardStorage(crypto_manager=crypto).get_history(limit=30)
+
+
+def _history_texts() -> list[str]:
+    return [e.get("text") for e in _history() if e.get("type") == "text" and e.get("text")]
+
+
+def _history_images() -> list[dict]:
+    return [e for e in _history() if str(e.get("type", "")).startswith("image/")]
+
+
+def _tiny_png_b64() -> str:
+    import base64
+    import struct
+    import zlib
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    raw = b"\x00\x00\x00\x00"
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+    return base64.b64encode(png).decode("ascii")
 
 
 def _wayland_socket(runtime: Path, preferred: str) -> str | None:
@@ -428,6 +458,87 @@ def main() -> int:
             _stop_shell(shell)
             return 1
         print("SHELL CLIPBOARD PIPELINE OK", flush=True)
+
+    # --- Image/png like GNOME Screenshot (Shell clipboard image/png) ---
+    # Text copy must still work in the same run (asserted below after image).
+    print("Injecting image/png via Shell (GNOME Screenshot path)…", flush=True)
+    png_b64 = _tiny_png_b64()
+    inj_img = subprocess.run(
+        [
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.Shell.Extensions.clipvault",
+            "--object-path",
+            "/org/gnome/Shell/Extensions/clipvault",
+            "--method",
+            "org.gnome.Shell.Extensions.clipvault.InjectClipboardImagePng",
+            png_b64,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if inj_img.returncode != 0:
+        print("InjectClipboardImagePng failed:", inj_img.stderr or inj_img.stdout, flush=True)
+        print(shell_err.read_text()[-8000:], flush=True)
+        _stop_daemon()
+        _stop_shell(shell)
+        return 1
+    time.sleep(3)
+    images = _history_images()
+    print(
+        "image entries after Shell PNG inject:",
+        len(images),
+        [e.get("type") for e in images],
+        flush=True,
+    )
+    if not images or not any((e.get("data") or b"").startswith(b"\x89PNG") for e in images):
+        print("ERROR: image/png capture path did not store a PNG history entry", flush=True)
+        print(shell_err.read_text()[-8000:], flush=True)
+        log = home / ".local/share/clipvault/daemon.log"
+        if log.exists():
+            print(log.read_text()[-4000:], flush=True)
+        _stop_daemon()
+        _stop_shell(shell)
+        return 1
+    print("SHELL IMAGE/PNG PIPELINE OK", flush=True)
+
+    # Text still works after an image capture in the same session
+    marker_text_after = _safe_marker("clipvaulttextafterimg")
+    inj_txt = subprocess.run(
+        [
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.Shell.Extensions.clipvault",
+            "--object-path",
+            "/org/gnome/Shell/Extensions/clipvault",
+            "--method",
+            "org.gnome.Shell.Extensions.clipvault.InjectClipboardText",
+            marker_text_after,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if inj_txt.returncode != 0:
+        print(
+            "post-image InjectClipboardText failed:", inj_txt.stderr or inj_txt.stdout, flush=True
+        )
+        _stop_daemon()
+        _stop_shell(shell)
+        return 1
+    time.sleep(3)
+    texts_after = _history_texts()
+    if not any(marker_text_after in (t or "") for t in texts_after):
+        print("ERROR: text capture broken after image capture", texts_after, flush=True)
+        _stop_daemon()
+        _stop_shell(shell)
+        return 1
+    print("TEXT AFTER IMAGE OK", flush=True)
 
     # SNI
     env = os.environ.copy()

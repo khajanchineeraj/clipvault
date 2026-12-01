@@ -20,7 +20,7 @@ OUR_CONTENT = """[Desktop Entry]
 Type=Application
 Name=ClipVault
 Exec=clipvault show
-Icon=edit-paste-symbolic
+Icon=io.github.khajanchineeraj.ClipVault
 Terminal=false
 Categories=Utility;GTK;
 """

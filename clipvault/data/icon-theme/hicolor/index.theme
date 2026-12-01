@@ -1,33 +1,15 @@
 [Icon Theme]
 Name=ClipVaultFallback
-Comment=Bundled symbolic fallbacks for ClipVault
-Directories=scalable/actions,scalable/status,scalable/categories,scalable/devices,scalable/places
+Comment=ClipVault app + tray icons (Adwaita supplies UI symbolics)
+Directories=scalable/apps,scalable/status
 
-[scalable/actions]
-Size=16
+[scalable/apps]
+Size=128
 Type=Scalable
 MinSize=1
-MaxSize=256
+MaxSize=512
 
 [scalable/status]
-Size=16
-Type=Scalable
-MinSize=1
-MaxSize=256
-
-[scalable/categories]
-Size=16
-Type=Scalable
-MinSize=1
-MaxSize=256
-
-[scalable/devices]
-Size=16
-Type=Scalable
-MinSize=1
-MaxSize=256
-
-[scalable/places]
 Size=16
 Type=Scalable
 MinSize=1

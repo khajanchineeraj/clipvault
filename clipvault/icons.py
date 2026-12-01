@@ -1,9 +1,14 @@
-"""Icon helpers: prefer Adwaita symbolic names, fall back to bundled SVGs.
+"""Icon helpers: prefer theme symbolic names (GTK-recolored), bundled SVG fallback.
 
 The hicolor overlay under ``data/icon-theme`` is built at *package build*
 time (see ``scripts/build_icon_theme.py``). Runtime never writes under the
 install tree — it only registers a prebuilt search path, or as a last resort
 materializes a copy under ``$XDG_CACHE_HOME/clipvault``.
+
+UI buttons use ``set_icon_name`` so Adwaita/libadwaita recolor ``*-symbolic``
+icons in light, dark, and high-contrast themes. Pixbuf loading of solid-fill
+SVGs is intentionally avoided for interactive controls (that broke dark theme
+contrast in 0.3.2).
 """
 
 from __future__ import annotations
@@ -15,9 +20,12 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-# Logical roles → stock Adwaita symbolic names on Ubuntu 22.04/24.04
+APP_ICON_NAME = "io.github.khajanchineeraj.ClipVault"
+TRAY_ICON_NAME = "clipvault-symbolic"
+
+# Logical roles → stock Adwaita symbolic names on Ubuntu 24.04/25.10/26.04
 ICON_NAMES = {
-    "app": "edit-paste-symbolic",
+    "app": TRAY_ICON_NAME,
     "clear": "edit-clear-all-symbolic",
     "menu": "open-menu-symbolic",
     "search": "system-search-symbolic",
@@ -36,30 +44,9 @@ ICON_NAMES = {
     "warning": "dialog-warning-symbolic",
     "add": "list-add-symbolic",
 }
-
-BUNDLED_SYMBOLIC = (
-    "edit-paste-symbolic",
-    "edit-clear-all-symbolic",
-    "open-menu-symbolic",
-    "system-search-symbolic",
-    "user-trash-symbolic",
-    "view-pin-symbolic",
-    "view-reveal-symbolic",
-    "view-conceal-symbolic",
-    "system-lock-screen-symbolic",
-    "security-high-symbolic",
-    "security-medium-symbolic",
-    "network-offline-symbolic",
-    "preferences-system-symbolic",
-    "preferences-other-symbolic",
-    "input-keyboard-symbolic",
-    "help-about-symbolic",
-    "dialog-warning-symbolic",
-    "list-add-symbolic",
-)
 
 FALLBACK_SVGS = {
-    "app": "edit-paste-symbolic",
+    "app": TRAY_ICON_NAME,
     "pin": "view-pin-symbolic",
     "reveal": "view-reveal-symbolic",
     "conceal": "view-conceal-symbolic",
@@ -79,27 +66,13 @@ FALLBACK_SVGS = {
     "add": "list-add-symbolic",
 }
 
-_ROUTING = {
-    "security-high-symbolic": "status",
-    "security-medium-symbolic": "status",
-    "network-offline-symbolic": "status",
-    "system-lock-screen-symbolic": "status",
-    "dialog-warning-symbolic": "status",
-    "preferences-system-symbolic": "categories",
-    "preferences-other-symbolic": "categories",
-    "input-keyboard-symbolic": "devices",
-    "user-trash-symbolic": "places",
-}
 
 _INDEX_THEME = (
-    "[Icon Theme]\nName=ClipVaultFallback\nComment=Bundled symbolic fallbacks\n"
-    "Directories=scalable/actions,scalable/status,scalable/categories,"
-    "scalable/devices,scalable/places\n"
-    "\n[scalable/actions]\nSize=16\nType=Scalable\nMinSize=1\nMaxSize=256\n"
+    "[Icon Theme]\nName=ClipVaultFallback\n"
+    "Comment=ClipVault app + tray icons (Adwaita supplies UI symbolics)\n"
+    "Directories=scalable/apps,scalable/status\n"
+    "\n[scalable/apps]\nSize=128\nType=Scalable\nMinSize=1\nMaxSize=512\n"
     "\n[scalable/status]\nSize=16\nType=Scalable\nMinSize=1\nMaxSize=256\n"
-    "\n[scalable/categories]\nSize=16\nType=Scalable\nMinSize=1\nMaxSize=256\n"
-    "\n[scalable/devices]\nSize=16\nType=Scalable\nMinSize=1\nMaxSize=256\n"
-    "\n[scalable/places]\nSize=16\nType=Scalable\nMinSize=1\nMaxSize=256\n"
 )
 
 _theme_installed = False
@@ -134,6 +107,11 @@ def fallback_svg_path(role: str) -> Path | None:
     return path if path.exists() else None
 
 
+def app_icon_svg_path() -> Path | None:
+    path = icons_dir() / f"{APP_ICON_NAME}.svg"
+    return path if path.is_file() else None
+
+
 def _theme_looks_complete(root: Path) -> bool:
     index = root / "hicolor" / "index.theme"
     if not index.is_file():
@@ -164,22 +142,19 @@ def _materialize_theme_to_cache(src_icons: Path) -> Path | None:
         return None
     try:
         hicolor = dest / "hicolor"
-        dirs = {
-            "actions": hicolor / "scalable" / "actions",
-            "status": hicolor / "scalable" / "status",
-            "categories": hicolor / "scalable" / "categories",
-            "devices": hicolor / "scalable" / "devices",
-            "places": hicolor / "scalable" / "places",
-        }
-        for d in dirs.values():
-            d.mkdir(parents=True, exist_ok=True)
+        apps = hicolor / "scalable" / "apps"
+        status = hicolor / "scalable" / "status"
+        apps.mkdir(parents=True, exist_ok=True)
+        status.mkdir(parents=True, exist_ok=True)
         (hicolor / "index.theme").write_text(_INDEX_THEME, encoding="utf-8")
-        for name in BUNDLED_SYMBOLIC:
-            svg = src_icons / f"{name}.svg"
-            if not svg.exists():
-                continue
-            category = _ROUTING.get(name, "actions")
-            shutil.copy2(svg, dirs[category] / f"{name}.svg")
+        # Only app + tray — do not shadow Adwaita UI symbolics.
+        tray = src_icons / f"{TRAY_ICON_NAME}.svg"
+        if tray.is_file():
+            shutil.copy2(tray, apps / f"{TRAY_ICON_NAME}.svg")
+            shutil.copy2(tray, status / f"{TRAY_ICON_NAME}.svg")
+        app = src_icons / f"{APP_ICON_NAME}.svg"
+        if app.is_file():
+            shutil.copy2(app, apps / f"{APP_ICON_NAME}.svg")
         return dest
     except OSError as e:
         logger.warning("Could not materialize icon theme at %s: %s", dest, e)
@@ -259,41 +234,56 @@ def _theme_has(name: str, widget=None) -> bool:
 
 
 def set_button_icon(button, role: str, size: int = 16) -> None:
-    """Set a Gtk.Button icon from bundled SVG when possible, else theme name."""
+    """Set a Gtk.Button / MenuButton icon via theme name (symbolic recolor).
+
+    Prefer ``set_icon_name`` so GTK/libadwaita recolor ``*-symbolic`` icons for
+    light, dark, and high-contrast. Only fall back to a pixbuf when the theme
+    cannot resolve the name at all.
+    """
     from gi.repository import GdkPixbuf, Gtk
 
     try:
         install_icon_theme()
         name = resolve_icon_name(role)
-        path = fallback_svg_path(role)
-        if path is not None:
-            try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), size, size)
-                button.set_child(Gtk.Image.new_from_pixbuf(pixbuf))
-                return
-            except Exception:
-                pass
-        button.set_icon_name(name)
+        if hasattr(button, "set_icon_name"):
+            button.set_icon_name(name)
+            child = button.get_child()
+            if isinstance(child, Gtk.Image):
+                child.set_pixel_size(size)
+            return
+        # Exotic widgets: Image child with icon-name
+        img = Gtk.Image.new_from_icon_name(name)
+        img.set_pixel_size(size)
+        button.set_child(img)
+        if not _theme_has(name, button):
+            path = fallback_svg_path(role)
+            if path is not None:
+                try:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), size, size)
+                    img.set_from_pixbuf(pixbuf)
+                except Exception:
+                    pass
     except Exception as e:
         logger.warning("set_button_icon(%s) failed: %s", role, e)
 
 
 def make_image(role: str, size: int = 16):
-    """Create a Gtk.Image, preferring bundled solid-fill SVGs."""
+    """Create a Gtk.Image from a theme icon name (symbolic when available)."""
     from gi.repository import GdkPixbuf, Gtk
 
     try:
         install_icon_theme()
         name = resolve_icon_name(role)
-        path = fallback_svg_path(role)
-        if path is not None:
-            try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), size, size)
-                return Gtk.Image.new_from_pixbuf(pixbuf)
-            except Exception:
-                pass
         img = Gtk.Image.new_from_icon_name(name)
         img.set_pixel_size(size)
+        if not _theme_has(name, img):
+            path = fallback_svg_path(role)
+            if path is not None:
+                try:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), size, size)
+                    img.set_from_pixbuf(pixbuf)
+                except Exception:
+                    pass
         return img
     except Exception as e:
         logger.warning("make_image(%s) failed: %s", role, e)

@@ -4,6 +4,25 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.3] — 2026-12-01
+
+### Fixed
+
+- **Dark-theme UI icons**: Clear / pin / auto-mask / delete use theme `*-symbolic` names (GTK/libadwaita recolor) instead of solid `#2e3436` pixbufs
+- **GNOME Screenshot images**: Shell extension prefers `image/png` (and other image MIME) over `get_text`, matching the X11 monitor — screenshots that also offer a text URI are captured as images
+- **Esc closes the history popup** even when search is focused (CAPTURE-phase key + ShortcutController); daemon stays running
+
+### Changed
+
+- New full-color app icon (`io.github.khajanchineeraj.ClipVault`) and monochrome tray symbolic (`clipvault-symbolic`)
+- Release/CI **version-sync gate**: user-facing docs and metadata must match `pyproject.toml`
+
+### Tests
+
+- Icon contrast smoke under Xvfb (light + dark Adw schemes, WCAG ≥ 3:1)
+- GNOME Wayland installed-`.deb` smoke: `InjectClipboardImagePng` (image+text offer) + text still works after
+- Esc / documented shortcut smoke in `smoke_ui.py`
+
 ## [0.3.2] — 2026-12-01
 
 ### Changed

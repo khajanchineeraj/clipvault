@@ -30,7 +30,7 @@ def main() -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, GLib, Gtk, Pango
+    from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
     # Contract checks that previously shipped broken
     from gi.repository import GLib as GLibMod
@@ -155,6 +155,30 @@ def main() -> int:
                 app.window.set_visible(True)
                 app.activate_action("toggle", None)
                 assert app.window.get_visible() is False
+                # Synthetic Escape (CAPTURE controller / ShortcutController)
+                app.window.set_visible(True)
+                app.window.present()
+                # Focus search so Esc would previously be swallowed by SearchEntry
+                if hasattr(app.window, "search_entry"):
+                    app.window.search_entry.grab_focus()
+                    app.window.search_entry.set_text("query")
+                handled = app.window._on_key_pressed(None, Gdk.KEY_Escape, 9, Gdk.ModifierType(0))
+                assert handled is True
+                assert app.window.get_visible() is False, "Esc must hide popup"
+                assert app.get_is_registered(), "daemon app must keep running after Esc"
+                # Documented shortcuts still wired (Ctrl+P / Delete / Enter return True)
+                app.window.set_visible(True)
+                app.window.refresh_history()
+                row = app.window.history_list.get_row_at_index(0)
+                if row is not None:
+                    app.window.history_list.select_row(row)
+                assert (
+                    app.window._on_key_pressed(None, Gdk.KEY_p, 0, Gdk.ModifierType.CONTROL_MASK)
+                    is True
+                )
+                assert (
+                    app.window._on_key_pressed(None, Gdk.KEY_Delete, 0, Gdk.ModifierType(0)) is True
+                )
             print("UI smoke OK", flush=True)
         except Exception as e:
             fail(e)

@@ -57,6 +57,9 @@ const DBUS_IFACE = `
     <method name="InjectClipboardSecret">
       <arg type="s" direction="in" name="text"/>
     </method>
+    <method name="InjectClipboardImagePng">
+      <arg type="s" direction="in" name="pngBase64"/>
+    </method>
     <method name="GetStatus">
       <arg type="b" direction="out" name="active"/>
     </method>
@@ -118,6 +121,35 @@ export default class ClipVaultExtension extends Extension {
         this._injectText(text, true);
     }
 
+    InjectClipboardImagePng(pngBase64) {
+        if (!this._clipboard)
+            return;
+        let bytes;
+        try {
+            bytes = GLib.base64_decode(pngBase64);
+        } catch (e) {
+            console.debug(`clipvault: bad image payload: ${e.message}`);
+            return;
+        }
+        if (!bytes || bytes.length === 0)
+            return;
+        const gbytes = GLib.Bytes.new(bytes);
+        // Mirror GNOME Screenshot: image/png plus a non-empty text offer
+        // (file URI / path). Image must win over get_text.
+        this._clipboard.set_text(CLIPBOARD_TYPE, 'file:///tmp/clipvault-screenshot-smoke.png');
+        this._clipboard.set_content(CLIPBOARD_TYPE, 'image/png', gbytes);
+        if (this._debounceId) {
+            GLib.source_remove(this._debounceId);
+            this._debounceId = 0;
+        }
+        this._debounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DEBOUNCE_MS, () => {
+            this._debounceId = 0;
+            // Prefer the same image-first path as a real screenshot copy.
+            this._readAndForward();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _injectText(text, forceSecret) {
         if (!this._clipboard)
             return;
@@ -164,27 +196,42 @@ export default class ClipVaultExtension extends Extension {
         if (this._paused || !this._clipboard)
             return;
 
-        // Detect password-manager MIME hints, then read text.
+        // Detect password-manager MIME hints first.
         this._detectPasswordHint(0, (hasHint) => {
             if (this._paused)
                 return;
-            this._clipboard.get_text(CLIPBOARD_TYPE, (_clip, text) => {
-                if (this._paused)
-                    return;
-                if (text) {
-                    let value = text;
-                    if (value.endsWith('\0'))
-                        value = value.slice(0, -1);
-                    if (value) {
-                        if (value.length > MAX_TEXT_CHARS)
-                            value = value.slice(0, MAX_TEXT_CHARS);
-                        this._forwardText(value, hasHint);
+            // GNOME Screenshot (and many apps) offer image/png alongside a
+            // text URI/path. Prefer image MIME — same rule as the X11 monitor —
+            // so PNG is not dropped when get_text returns a non-empty string.
+            if (!hasHint) {
+                this._tryMimeTypes(IMAGE_MIME_TYPES, 0, false, (gotImage) => {
+                    if (gotImage || this._paused)
                         return;
-                    }
+                    this._readTextOrMime(hasHint);
+                });
+                return;
+            }
+            this._readTextOrMime(hasHint);
+        });
+    }
+
+    _readTextOrMime(hasHint) {
+        this._clipboard.get_text(CLIPBOARD_TYPE, (_clip, text) => {
+            if (this._paused)
+                return;
+            if (text) {
+                let value = text;
+                if (value.endsWith('\0'))
+                    value = value.slice(0, -1);
+                if (value) {
+                    if (value.length > MAX_TEXT_CHARS)
+                        value = value.slice(0, MAX_TEXT_CHARS);
+                    this._forwardText(value, hasHint);
+                    return;
                 }
-                // Fall through to typed MIME reads (images + odd text labels).
-                this._tryMimeTypes([...TEXT_MIME_TYPES, ...IMAGE_MIME_TYPES], 0, hasHint);
-            });
+            }
+            // Fall through to typed MIME reads (odd text labels).
+            this._tryMimeTypes(TEXT_MIME_TYPES, 0, hasHint, null);
         });
     }
 
@@ -208,28 +255,36 @@ export default class ClipVaultExtension extends Extension {
         this._activateAction(action, value);
     }
 
-    _tryMimeTypes(types, index, hasHint = false) {
-        if (index >= types.length || this._paused)
+    _tryMimeTypes(types, index, hasHint = false, done = null) {
+        if (index >= types.length || this._paused) {
+            if (done)
+                done(false);
             return;
+        }
 
         const mime = types[index];
         this._clipboard.get_content(CLIPBOARD_TYPE, mime, (_clip, bytes) => {
-            if (this._paused)
+            if (this._paused) {
+                if (done)
+                    done(false);
                 return;
+            }
             if (bytes === null || bytes.get_size() === 0) {
-                this._tryMimeTypes(types, index + 1, hasHint);
+                this._tryMimeTypes(types, index + 1, hasHint, done);
                 return;
             }
 
             const data = bytes.get_data();
             if (!data || data.length === 0) {
-                this._tryMimeTypes(types, index + 1, hasHint);
+                this._tryMimeTypes(types, index + 1, hasHint, done);
                 return;
             }
 
             if (IMAGE_MIME_TYPES.includes(mime)) {
                 const b64 = GLib.base64_encode(data);
                 this._activateAction('capture-image', b64);
+                if (done)
+                    done(true);
                 return;
             }
 
@@ -237,18 +292,20 @@ export default class ClipVaultExtension extends Extension {
             try {
                 text = new TextDecoder('utf-8', {fatal: false}).decode(data);
             } catch (e) {
-                this._tryMimeTypes(types, index + 1, hasHint);
+                this._tryMimeTypes(types, index + 1, hasHint, done);
                 return;
             }
             if (text.endsWith('\0'))
                 text = text.slice(0, -1);
             if (!text) {
-                this._tryMimeTypes(types, index + 1, hasHint);
+                this._tryMimeTypes(types, index + 1, hasHint, done);
                 return;
             }
             if (text.length > MAX_TEXT_CHARS)
                 text = text.slice(0, MAX_TEXT_CHARS);
             this._forwardText(text, hasHint);
+            if (done)
+                done(true);
         });
     }
 

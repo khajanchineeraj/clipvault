@@ -129,37 +129,38 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
         action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
+        self.sens_btn = None
         if entry["type"] == "text":
             override = entry.get("mask_override", MASK_OVERRIDE_AUTO)
-            sens_btn = Gtk.Button()
+            self.sens_btn = Gtk.Button()
             if override == MASK_OVERRIDE_ALWAYS_MASK:
-                set_button_icon(sens_btn, "conceal")
-                sens_btn.set_tooltip_text("Always mask (click: Always show)")
+                set_button_icon(self.sens_btn, "conceal")
+                self.sens_btn.set_tooltip_text("Always mask (click: Always show)")
             elif override == MASK_OVERRIDE_ALWAYS_SHOW:
-                set_button_icon(sens_btn, "reveal")
-                sens_btn.set_tooltip_text("Always show (click: Auto)")
+                set_button_icon(self.sens_btn, "reveal")
+                self.sens_btn.set_tooltip_text("Always show (click: Auto)")
             else:
-                set_button_icon(sens_btn, "reveal")
-                sens_btn.set_tooltip_text("Auto mask (click: Always mask)")
-            sens_btn.add_css_class("flat")
-            sens_btn.connect("clicked", self._on_mask_override_clicked)
-            action_box.append(sens_btn)
+                set_button_icon(self.sens_btn, "reveal")
+                self.sens_btn.set_tooltip_text("Auto mask (click: Always mask)")
+            self.sens_btn.add_css_class("flat")
+            self.sens_btn.connect("clicked", self._on_mask_override_clicked)
+            action_box.append(self.sens_btn)
 
-        pin_btn = Gtk.Button()
-        set_button_icon(pin_btn, "pin")
-        pin_btn.set_tooltip_text("Unpin" if entry.get("pinned") else "Pin")
-        pin_btn.add_css_class("flat")
+        self.pin_btn = Gtk.Button()
+        set_button_icon(self.pin_btn, "pin")
+        self.pin_btn.set_tooltip_text("Unpin" if entry.get("pinned") else "Pin")
+        self.pin_btn.add_css_class("flat")
         if entry.get("pinned"):
-            pin_btn.add_css_class("accent")
-        pin_btn.connect("clicked", self._on_pin_clicked)
-        action_box.append(pin_btn)
+            self.pin_btn.add_css_class("accent")
+        self.pin_btn.connect("clicked", self._on_pin_clicked)
+        action_box.append(self.pin_btn)
 
-        del_btn = Gtk.Button()
-        set_button_icon(del_btn, "trash")
-        del_btn.set_tooltip_text("Delete")
-        del_btn.add_css_class("flat")
-        del_btn.connect("clicked", self._on_delete_clicked)
-        action_box.append(del_btn)
+        self.del_btn = Gtk.Button()
+        set_button_icon(self.del_btn, "trash")
+        self.del_btn.set_tooltip_text("Delete")
+        self.del_btn.add_css_class("flat")
+        self.del_btn.connect("clicked", self._on_delete_clicked)
+        action_box.append(self.del_btn)
 
         box.append(action_box)
         self.set_child(box)
@@ -257,9 +258,23 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self._build_unlock_view()
         self._build_main_view()
 
+        # CAPTURE so Esc closes even when SearchEntry would clear itself first.
         key_controller = Gtk.EventControllerKey()
+        key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_controller.connect("key-pressed", self._on_key_pressed)
         self.add_controller(key_controller)
+
+        # Also bind Escape via ShortcutController (documented close shortcut).
+        shortcut_controller = Gtk.ShortcutController()
+        shortcut_controller.set_scope(Gtk.ShortcutScope.MANAGED)
+        shortcut_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        shortcut_controller.add_shortcut(
+            Gtk.Shortcut.new(
+                Gtk.KeyvalTrigger.new(Gdk.KEY_Escape, 0),
+                Gtk.CallbackAction.new(self._on_escape_action),
+            )
+        )
+        self.add_controller(shortcut_controller)
 
         self.connect("map", self._on_map)
         self._update_lock_visibility()
@@ -305,20 +320,20 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
         header = Adw.HeaderBar()
-        clear_button = Gtk.Button()
-        set_button_icon(clear_button, "clear")
-        clear_button.set_tooltip_text("Clear History")
-        clear_button.connect("clicked", self._on_clear_clicked)
-        header.pack_end(clear_button)
+        self.clear_button = Gtk.Button()
+        set_button_icon(self.clear_button, "clear")
+        self.clear_button.set_tooltip_text("Clear History")
+        self.clear_button.connect("clicked", self._on_clear_clicked)
+        header.pack_end(self.clear_button)
 
-        menu_button = Gtk.MenuButton()
-        set_button_icon(menu_button, "menu")
+        self.menu_button = Gtk.MenuButton()
+        set_button_icon(self.menu_button, "menu")
         menu = Gio.Menu()
         menu.append("Preferences", "app.preferences")
         menu.append("About", "app.about")
         menu.append("Quit", "app.quit")
-        menu_button.set_menu_model(menu)
-        header.pack_end(menu_button)
+        self.menu_button.set_menu_model(menu)
+        header.pack_end(self.menu_button)
         self.main_box.append(header)
 
         # One-time GNOME Wayland capture hint (re-login / extensions disabled)
@@ -744,10 +759,18 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         dialog.connect("response", on_resp)
         dialog.present()
 
+    def _hide_popup(self) -> None:
+        """Hide the history window; daemon GtkApplication keeps running."""
+        self.set_visible(False)
+
+    def _on_escape_action(self, widget, args):
+        self._hide_popup()
+        return True
+
     def _on_key_pressed(self, controller, keyval, keycode, state):
         # Esc hides the popup (daemon keeps running)
         if keyval == Gdk.KEY_Escape:
-            self.set_visible(False)
+            self._hide_popup()
             return True
         # Ctrl+P pin selected
         if keyval in (Gdk.KEY_p, Gdk.KEY_P) and (state & Gdk.ModifierType.CONTROL_MASK):
@@ -889,7 +912,7 @@ class ClipVaultApp(Adw.Application):
 
         about = Adw.AboutWindow(
             application_name="ClipVault",
-            application_icon="edit-paste-symbolic",
+            application_icon="io.github.khajanchineeraj.ClipVault",
             developer_name="ClipVault Contributors",
             version=__version__,
             developers=["ClipVault Contributors"],

@@ -114,6 +114,16 @@ fail_on_traceback
 python3 "$ROOT/scripts/smoke_ui.py"
 fail_on_traceback
 
+# Icon contrast (light + dark) — needs ImageMagick `import`
+if command -v import >/dev/null 2>&1; then
+  CLIPVAULT_CONTRAST_OUT="${CLIPVAULT_CONTRAST_OUT:-/tmp/clipvault-icon-contrast}" \
+    python3 "$ROOT/scripts/smoke_icon_contrast.py"
+else
+  echo "ERROR: ImageMagick import required for icon contrast smoke"
+  exit 1
+fi
+fail_on_traceback
+
 # Stop via CLI (SIGTERM + PID file cleanup)
 python3 -m clipvault.cli stop
 for _ in $(seq 1 30); do

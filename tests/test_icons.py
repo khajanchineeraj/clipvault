@@ -60,7 +60,22 @@ class TestIconThemePaths(unittest.TestCase):
             share = Path(td) / "share" / "icons"
             mod.install_into_hicolor_share(dest, share)
             self.assertTrue(
-                (share / "hicolor" / "scalable" / "actions" / "edit-paste-symbolic.svg").is_file()
+                (share / "hicolor" / "scalable" / "apps" / "clipvault-symbolic.svg").is_file()
+            )
+            self.assertTrue(
+                (
+                    share
+                    / "hicolor"
+                    / "scalable"
+                    / "apps"
+                    / "io.github.khajanchineeraj.ClipVault.svg"
+                ).is_file()
+            )
+            # Must NOT shadow Adwaita UI symbolics in the overlay
+            self.assertFalse(
+                (
+                    share / "hicolor" / "scalable" / "actions" / "edit-clear-all-symbolic.svg"
+                ).exists()
             )
 
 

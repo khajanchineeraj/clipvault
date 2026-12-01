@@ -63,6 +63,7 @@ python3 -m pip install -q -r requirements.txt >/dev/null || true
 
 chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/null || true
 
+run_required "version-sync" python3 ./scripts/check_version_sync.py
 run_required "ruff-check" ruff check clipvault tests scripts
 run_required "ruff-format" ruff format --check clipvault tests scripts
 run_required "bandit" bandit -r clipvault -ll

@@ -46,11 +46,14 @@ exit; prints a summary table.
 Release without GHA:
 
 ```bash
-./scripts/release_local.sh 0.3.2
+./scripts/release_local.sh 0.3.3
 ```
 
 GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend
 minutes. Do not re-enable push triggers without checking the Actions quota.
+
+`ci_local.sh` / `release_local.sh` also run `scripts/check_version_sync.py` so
+README, man pages, AppStream, and related docs cannot ship a stale version.
 
 ## How to run locally
 
@@ -167,6 +170,19 @@ approval.
 | Incognito timer 5/15/30/60 / until-off + expiry | `tests/test_incognito.py` (injectable clock) |
 | Sticky incognito cleared on daemon start | installed-`.deb` smoke writes `incognito_mode=true` then relaunches |
 | PM MIME capture on real clipboard | installed-`.deb` smoke: `scripts/set_clipboard_pm_hint.py` + daemon log / detector |
+
+## Feature matrix (0.3.3)
+
+| Feature | How tested |
+|---------|------------|
+| Theme-aware Clear / pin / mask / delete icons (light + dark) | `scripts/smoke_icon_contrast.py` (Xvfb, Adw FORCE_LIGHT/DARK, WCAG ≥ 3:1) |
+| App icon + tray symbolic | `scripts/build_icon_theme.py` + packaged `hicolor` apps/status; desktop `Icon=` |
+| GNOME Screenshot `image/png` (image wins over text URI) | `smoke_gnome_wayland_inner.py` `InjectClipboardImagePng` on installed `.deb` |
+| Text capture still works after image | same GNOME Wayland smoke run |
+| Esc closes popup; daemon stays up | `scripts/smoke_ui.py` (CAPTURE Escape + search focused) |
+| Documented shortcuts Ctrl+P / Delete | `scripts/smoke_ui.py` |
+| Version sync (no stale README/man/metainfo) | `scripts/check_version_sync.py` in `ci_local` + `release_local` |
+| Installed `.deb` matrix | `ubuntu:24.04` + `25.10` + `26.04` (required) |
 
 ## Remaining gaps (accepted post-0.2.7; tracked here)
 

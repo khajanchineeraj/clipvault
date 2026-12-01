@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.3" date="2026-12-01">
+      <description>
+        <p>Theme-aware symbolic icons and new app/tray artwork; GNOME Screenshot image/png capture; Esc closes the history popup; docs version-sync gate.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.3</url>
+    </release>
     <release version="0.3.2" date="2026-12-01">
       <description>
         <p>Smarter password auto-mask (PM hint + token heuristics), per-item Always show/mask, and timed Incognito (5/15/30/60 or until off).</p>
