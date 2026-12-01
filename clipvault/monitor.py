@@ -88,9 +88,7 @@ class ClipboardMonitor:
         # Prefer image MIME when present so PNG is not ingested as text
         # (GDK/X11 can sometimes synthesize a text offer for image/png).
         if self._has_image_offer(clipboard) and not pm_hint:
-            clipboard.read_texture_async(
-                None, lambda c, r: self._on_texture_read(c, r, gen)
-            )
+            clipboard.read_texture_async(None, lambda c, r: self._on_texture_read(c, r, gen))
             return
 
         # Password-manager offers are captured (masked), not skipped, unless
