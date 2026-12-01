@@ -5,7 +5,7 @@ set -euo pipefail
 echo "Installing ClipVault..."
 
 if [[ "${OSTYPE:-}" != "linux-gnu"* ]]; then
-    echo "Error: ClipVault only supports Linux (Ubuntu 24.04/25.10 GNOME recommended)." >&2
+    echo "Error: ClipVault only supports Linux (Ubuntu 24.04/25.10/26.04 GNOME recommended)." >&2
     exit 1
 fi
 

@@ -87,19 +87,21 @@ run_required "deb-desktop-entries" env SKIP_BUILD=1 ./scripts/check_deb_desktop_
 
 if [[ "${#DOCKER[@]}" -eq 0 ]]; then
   record "installed-deb:24.04" "FAIL" "docker unavailable"
-  record "installed-deb:newest" "FAIL" "docker unavailable"
+  record "installed-deb:25.10" "FAIL" "docker unavailable"
+  record "installed-deb:26.04" "FAIL" "docker unavailable"
   record "debian-sid" "FAIL" "docker unavailable"
 else
+  # Installed-.deb matrix (non-root): all three must pass; do not silently skip.
   run_required "installed-deb:24.04" ./scripts/smoke_installed_deb.sh ubuntu:24.04
+  run_required "installed-deb:25.10" ./scripts/smoke_installed_deb.sh ubuntu:25.10
 
-  NEWEST_IMAGE="ubuntu:25.10"
-  if ! "${DOCKER[@]}" pull "$NEWEST_IMAGE" >/tmp/clipvault-pull-newest.log 2>&1; then
-    NEWEST_IMAGE="ubuntu:rolling"
-    "${DOCKER[@]}" pull "$NEWEST_IMAGE" >/tmp/clipvault-pull-newest.log 2>&1 \
-      || NEWEST_IMAGE="ubuntu:24.04"
+  if ! "${DOCKER[@]}" pull ubuntu:26.04 >/tmp/clipvault-pull-2604.log 2>&1; then
+    echo "ERROR: ubuntu:26.04 image unavailable (required for installed-.deb matrix)" >&2
+    cat /tmp/clipvault-pull-2604.log >&2 || true
+    record "installed-deb:26.04" "FAIL" "ubuntu:26.04 image unavailable"
+  else
+    run_required "installed-deb:26.04" ./scripts/smoke_installed_deb.sh ubuntu:26.04
   fi
-  run_required "installed-deb:${NEWEST_IMAGE#ubuntu:}" \
-    ./scripts/smoke_installed_deb.sh "$NEWEST_IMAGE"
 
   debian_sid_job() {
     local work

@@ -19,7 +19,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Docs
 
-- README Requirements: supported/tested Ubuntu **24.04 LTS** and **25.10** (GNOME Wayland + X11); installed `.deb` non-root smoke on both via `ci_local.sh`
+- README Requirements: supported/tested Ubuntu **24.04 LTS**, **25.10**, and **26.04 LTS** (GNOME Wayland + X11); installed `.deb` non-root smoke on all three via `ci_local.sh`
 
 ## [0.3.1] — 2026-12-01
 

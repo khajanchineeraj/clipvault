@@ -137,7 +137,7 @@ Maintainer: ClipVault Contributors <khajanchineeraj@users.noreply.github.com>
 Homepage: https://github.com/khajanchineeraj/clipvault
 Description: Secure offline clipboard history for GNOME
  ClipVault stores encrypted clipboard history locally with no network
- access and no AI. Supports Wayland and X11 on Ubuntu 24.04 and 25.10.
+ access and no AI. Supports Wayland and X11 on Ubuntu 24.04, 25.10, and 26.04.
 EOF
 chmod 644 "$DIST/DEBIAN/control"
 

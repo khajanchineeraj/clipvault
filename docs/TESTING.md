@@ -38,7 +38,7 @@ full suite on a Linux host/VM with Docker:
 
 This reproduces the reusable test suite: ruff, bandit, unit+coverage floor,
 daemon/X11/Wayland/network smokes, reproducible `.deb`, installed-`.deb` in
-`ubuntu:24.04` + newest Ubuntu containers, `debian:sid` lintian+autopkgtest,
+`ubuntu:24.04` + `ubuntu:25.10` + `ubuntu:26.04` containers, `debian:sid` lintian+autopkgtest,
 snap plugs unittest, and flatpak/snap **builds when the host tools exist**
 (otherwise those build steps are `SKIP` with a reason). Any `FAIL` → nonzero
 exit; prints a summary table.
@@ -125,7 +125,7 @@ Jobs:
 |-----|------|
 | `test` | ruff, bandit, unit+coverage, daemon smoke, X11 clipboard, Sway Wayland, network isolation, AppStream |
 | `reproducible-deb` | bit-for-bit `.deb` |
-| `installed-deb` | Ubuntu 24.04 + 25.10 container smoke |
+| `installed-deb` | Ubuntu 24.04 + 25.10 + 26.04 container smoke (all required) |
 | `debian` | `dpkg-buildpackage` + lintian + autopkgtest |
 | `flatpak` / `flatpak-lint` / `snap` | sandbox packaging gates |
 
