@@ -1,0 +1,15 @@
+.TH CLIPVAULT-TRAY 1 "December 2026" "clipvault 0.3.1" "User Commands"
+.SH NAME
+clipvault-tray \- ClipVault GTK3 StatusNotifierItem tray helper
+.SH SYNOPSIS
+.B clipvault-tray
+.SH DESCRIPTION
+Internal helper spawned by the ClipVault daemon. Hosts an Ayatana/AppIndicator
+tray icon (GTK3) and talks to the daemon over D-Bus. End users should not
+start this manually; the daemon starts it when AppIndicator libraries are
+available.
+.SH SEE ALSO
+.BR clipvault (1),
+.BR clipvault-daemon (1)
+.SH AUTHOR
+Neeraj Khajanchi and ClipVault contributors.

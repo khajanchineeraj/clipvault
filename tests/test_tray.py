@@ -38,7 +38,10 @@ class TestTrayIndicator(unittest.TestCase):
         fake_proc.stderr.readline.side_effect = iter([])
         with (
             mock.patch.object(TrayIndicator, "_indicator_libs_available", return_value=True),
-            mock.patch("clipvault.tray.shutil.which", side_effect=lambda c: "/usr/bin/gdbus" if c == "gdbus" else None),
+            mock.patch(
+                "clipvault.tray.shutil.which",
+                side_effect=lambda c: "/usr/bin/gdbus" if c == "gdbus" else None,
+            ),
             mock.patch("clipvault.tray.os.path.isfile", return_value=False),
             mock.patch("clipvault.tray.subprocess.Popen", return_value=fake_proc) as popen,
             mock.patch("clipvault.tray.time.sleep"),

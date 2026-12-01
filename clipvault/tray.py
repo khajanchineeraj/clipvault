@@ -210,8 +210,7 @@ class TrayIndicator:
                 rc = self._proc.returncode
                 self._last_exit_code = rc
                 self._last_error = (
-                    f"Tray helper exited immediately (rc={rc}); "
-                    f"check {self._log_path}"
+                    f"Tray helper exited immediately (rc={rc}); check {self._log_path}"
                 )
                 logger.error(self._last_error)
                 self._proc = None

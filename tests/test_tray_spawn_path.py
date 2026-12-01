@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
 
@@ -22,27 +21,30 @@ class TestTraySpawnPath(unittest.TestCase):
         env = python_module_env()
         parent = str(package_parent_dir())
         self.assertTrue(
-            env["PYTHONPATH"] == parent
-            or env["PYTHONPATH"].startswith(parent + os.pathsep),
+            env["PYTHONPATH"] == parent or env["PYTHONPATH"].startswith(parent + os.pathsep),
             env["PYTHONPATH"],
         )
 
     def test_resolve_prefers_clipvault_tray_binary(self):
         from clipvault import tray
 
-        with mock.patch("clipvault.tray.shutil.which", return_value="/usr/bin/clipvault-tray"):
-            with mock.patch("clipvault.tray.os.path.isfile", return_value=True):
-                with mock.patch("clipvault.tray.os.access", return_value=True):
-                    argv, env = tray.resolve_tray_helper_cmd()
+        with (
+            mock.patch("clipvault.tray.shutil.which", return_value="/usr/bin/clipvault-tray"),
+            mock.patch("clipvault.tray.os.path.isfile", return_value=True),
+            mock.patch("clipvault.tray.os.access", return_value=True),
+        ):
+            argv, env = tray.resolve_tray_helper_cmd()
         self.assertEqual(argv, ["/usr/bin/clipvault-tray"])
 
     def test_resolve_falls_back_to_module_with_pythonpath(self):
         from clipvault import tray
         from clipvault.paths import package_parent_dir
 
-        with mock.patch("clipvault.tray.shutil.which", return_value=None):
-            with mock.patch("clipvault.tray.os.path.isfile", return_value=False):
-                argv, env = tray.resolve_tray_helper_cmd()
+        with (
+            mock.patch("clipvault.tray.shutil.which", return_value=None),
+            mock.patch("clipvault.tray.os.path.isfile", return_value=False),
+        ):
+            argv, env = tray.resolve_tray_helper_cmd()
         self.assertEqual(argv[:2], [sys.executable, "-m"])
         self.assertEqual(argv[2], "clipvault.tray_helper")
         parent = str(package_parent_dir())

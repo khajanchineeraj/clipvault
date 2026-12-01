@@ -1,2 +1,3 @@
 debian/man/clipvault.1
 debian/man/clipvault-daemon.1
+debian/man/clipvault-tray.1

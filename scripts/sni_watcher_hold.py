@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import signal
-import sys
 from pathlib import Path
 
 import gi
@@ -56,9 +55,7 @@ def main() -> int:
         elif method_name == "RegisterStatusNotifierHost":
             invocation.return_value(None)
         else:
-            invocation.return_dbus_error(
-                "org.freedesktop.DBus.Error.UnknownMethod", method_name
-            )
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method_name)
 
     def on_get_property(connection, sender, object_path, interface_name, property_name):
         if property_name == "ProtocolVersion":

@@ -5,7 +5,7 @@ clipvault (0.3.1-1) UNRELEASED; urgency=medium
   * Surface tray helper non-zero exits in journal and status.
   * Installed-deb smoke asserts tray alive + SNI registration.
 
- -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 01 Dec 2026 04:10:00 +0000
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Tue, 01 Dec 2026 04:10:00 +0000
 
 clipvault (0.3.0-1) UNRELEASED; urgency=medium
 

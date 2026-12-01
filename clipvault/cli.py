@@ -327,9 +327,7 @@ def _print_tray_status() -> None:
             bad = [
                 ln
                 for ln in tail
-                if "ModuleNotFoundError" in ln
-                or "Traceback" in ln
-                or ln.startswith("ERROR:")
+                if "ModuleNotFoundError" in ln or "Traceback" in ln or ln.startswith("ERROR:")
             ]
             if bad:
                 print(f"Tray helper log ({log}):")
