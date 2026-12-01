@@ -1,7 +1,7 @@
 clipvault (0.3.6-1) UNRELEASED; urgency=medium
 
   * New upstream release.
-  * Raise pip cryptography floor to >=50.0.2 (OSV-clean); hashed requirements.lock.
+  * Raise pip cryptography floor to >=50.0.2 (OSV-clean); hashed lockfile.
   * Atheris fuzz targets under fuzz/; dep-vuln + fuzz gates in ci_local.
   * .deb still Depends on unversioned apt python3-cryptography.
 
