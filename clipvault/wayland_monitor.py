@@ -38,6 +38,7 @@ class WaylandClipboardMonitor:
         self._text_thread = None
         self._image_thread = None
         self.paused = False
+        self.skip_password_managers = False
 
     def start(self):
         """Start monitoring clipboard."""
@@ -121,8 +122,31 @@ class WaylandClipboardMonitor:
                 if self._monitoring:
                     time.sleep(1)
 
+    def _clipboard_has_pm_hint(self) -> bool:
+        """True if wl-paste --list-types includes a password-manager MIME."""
+        try:
+            from .secrets import mime_is_password_manager_hint
+
+            r = subprocess.run(
+                ["wl-paste", "--list-types"],
+                capture_output=True,
+                timeout=2,
+            )
+            if r.returncode != 0 or not r.stdout:
+                return False
+            for line in r.stdout.decode("utf-8", errors="ignore").splitlines():
+                if mime_is_password_manager_hint(line.strip()):
+                    return True
+        except Exception as e:
+            logger.debug("list-types failed: %s", e)
+        return False
+
     def _fetch_text(self):
         try:
+            pm_hint = self._clipboard_has_pm_hint()
+            if pm_hint and getattr(self, "skip_password_managers", False):
+                logger.info("Skipping password manager content (user preference)")
+                return
             r = subprocess.run(
                 ["wl-paste", "--no-newline"],
                 capture_output=True,
@@ -134,7 +158,11 @@ class WaylandClipboardMonitor:
             if text and text != self.last_text:
                 self.last_text = text
                 if self.on_text:
-                    self.on_text(text)
+                    if pm_hint:
+                        logger.info("Captured password-manager clipboard offer (Wayland)")
+                        self.on_text(text, password_manager_hint=True)
+                    else:
+                        self.on_text(text)
                 logger.debug("Text clipboard change detected")
         except Exception as e:
             logger.debug(f"Error processing text: {e}")

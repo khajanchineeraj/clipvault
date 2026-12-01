@@ -18,6 +18,7 @@ from .config import Config
 from .crypto import CryptoManager, get_keyring_manager
 from .gnome_monitor import GnomeShellClipboardMonitor
 from .gui import ClipVaultApp
+from .incognito import IncognitoTimer
 from .lock import LockManager
 from .memory_store import MemorySensitiveStore
 from .monitor import ClipboardMonitor
@@ -69,6 +70,10 @@ class ClipVaultDaemon:
         self.secret_detector = SecretDetector()
         self.lock_mgr = LockManager()
         self.memory_store = MemorySensitiveStore()
+        # Incognito never sticks across logout: clear any persisted flag on start.
+        if self.config.incognito_mode:
+            self.config.set("incognito_mode", False)
+        self.incognito = IncognitoTimer(on_expire=self._on_incognito_expired)
 
         # Clipboard monitor — GNOME Mutter has no data-control; use Shell extension.
         backend = choose_monitor_backend()
@@ -141,9 +146,8 @@ class ClipVaultDaemon:
             )
             self.monitor_type = "gtk" if is_wayland() else "x11"
 
-        if self.config.incognito_mode:
-            self.monitor.set_paused(True)
-
+        if hasattr(self.monitor, "skip_password_managers"):
+            self.monitor.skip_password_managers = self.config.skip_password_managers
         # Auto-clear
         self.auto_clear = AutoClearManager(
             timeout_seconds=self.config.auto_clear_seconds,
@@ -197,6 +201,8 @@ class ClipVaultDaemon:
 
         # Screen lock / suspend listeners (best-effort)
         GLib.idle_add(self._setup_session_signals)
+        # Incognito timer tick (1s)
+        GLib.timeout_add_seconds(1, self._incognito_tick)
 
         # Flatpak: request Background portal for autostart (best-effort; needs session)
         if self.sandbox.prefers_background_portal:
@@ -208,27 +214,35 @@ class ClipVaultDaemon:
 
     # ---- capture ----
 
-    def _on_text_captured(self, text: str):
+    def _on_text_captured(self, text: str, password_manager_hint: bool = False):
         # Defense in depth: never persist PNG/binary clipboard payloads as text
         if text and (
             text.startswith("\x89PNG") or "\x00" in text[:64] or text.startswith("PNG\r\n")
         ):
             logger.debug("Ignoring binary-looking text capture (%d chars)", len(text))
             return
+        if password_manager_hint and self.config.skip_password_managers:
+            logger.info("Skipping password manager content (user preference)")
+            return
         try:
-            is_sensitive, reason = self.secret_detector.is_sensitive(text)
+            is_sensitive, reason = self.secret_detector.is_sensitive(
+                text, password_manager_hint=password_manager_hint
+            )
             content_hash = AutoClearManager.hash_text(text)
 
             if is_sensitive and self.config.memory_only_sensitive:
                 if not self.memory_store.has_hash(content_hash):
-                    self.memory_store.add_text(text, content_hash)
+                    self.memory_store.add_text(
+                        text, content_hash, password_manager_hint=password_manager_hint
+                    )
                     logger.info("Sensitive text kept in memory only (%s)", reason)
                 self.auto_clear.schedule(content_hash)
+                self._notify_history_changed()
                 return
 
-            added = self.storage.add_text(text, marked_sensitive=False)
+            added = self.storage.add_text(text, marked_sensitive=is_sensitive)
             if added:
-                logger.info("Captured text entry (sensitive=%s)", is_sensitive)
+                logger.info("Captured text entry (sensitive=%s reason=%s)", is_sensitive, reason)
                 self._notify_history_changed()
             if is_sensitive:
                 self.auto_clear.schedule(content_hash)
@@ -294,11 +308,65 @@ class ClipVaultDaemon:
         if self.app and self.app.window:
             GLib.idle_add(self.app.window.update_clear_countdown, remaining)
 
-    # ---- tray / pause ----
+    # ---- tray / pause / incognito ----
 
     def _on_tray_pause(self, paused: bool):
-        self.config.set("incognito_mode", paused)
-        self.monitor.set_paused(paused)
+        if paused:
+            self.enable_incognito(self.config.incognito_duration_minutes)
+        else:
+            self.disable_incognito()
+
+    def enable_incognito(self, duration_minutes: int | None = None) -> None:
+        """Enable incognito for *duration_minutes* (None = until off)."""
+        mins = duration_minutes
+        if mins is None:
+            mins = self.config.incognito_duration_minutes
+        self.incognito.enable(mins)
+        self.config.set("incognito_mode", True)
+        # Remember last chosen duration for next enable (None = until off)
+        self.config.set("incognito_duration_minutes", mins)
+        self.monitor.set_paused(True)
+        self._sync_incognito_ui()
+
+    def disable_incognito(self) -> None:
+        self.incognito.disable()
+        self.config.set("incognito_mode", False)
+        self.monitor.set_paused(False)
+        self._sync_incognito_ui()
+
+    def _on_incognito_expired(self) -> None:
+        logger.info("Incognito timer expired — resuming capture")
+        self.config.set("incognito_mode", False)
+        self.monitor.set_paused(False)
+        self._sync_incognito_ui()
+
+    def _incognito_tick(self) -> bool:
+        if self.incognito.tick():
+            # expire callback already synced
+            pass
+        elif self.incognito.enabled:
+            self._sync_incognito_ui(label_only=True)
+        return True  # keep GLib timeout
+
+    def _sync_incognito_ui(self, label_only: bool = False) -> None:
+        def _apply():
+            status = self.incognito.status_dict()
+            if self.app and hasattr(self.app, "set_incognito_info_state"):
+                if status.get("enabled"):
+                    label = status.get("label") or "on"
+                    self.app.set_incognito_info_state(
+                        f"Incognito · {label}" if label else "Incognito"
+                    )
+                else:
+                    self.app.set_incognito_info_state("")
+            if self.app and self.app.window and hasattr(self.app.window, "update_incognito_ui"):
+                self.app.window.update_incognito_ui(status)
+            return False
+
+        GLib.idle_add(_apply)
+
+    def incognito_status(self) -> dict:
+        return self.incognito.status_dict()
 
     # ---- session lock / suspend ----
 

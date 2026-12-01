@@ -14,8 +14,12 @@ class Config:
         "max_history": 1000,
         "auto_expire_days": None,
         "auto_mask_secrets": True,
-        "skip_password_managers": True,
+        # Prefer capturing PM copies and masking them (skip is opt-in)
+        "skip_password_managers": False,
+        # Never sticky across logout — daemon clears True on start
         "incognito_mode": False,
+        # Last chosen timer: 5/15/30/60 or None (until off)
+        "incognito_duration_minutes": None,
         "ignored_apps": ["KeePassXC", "Bitwarden", "1Password", "LastPass"],
         "keyboard_shortcut": "<Control><Alt>v",
         "enable_tray_icon": True,
@@ -87,6 +91,16 @@ class Config:
     @property
     def incognito_mode(self) -> bool:
         return self.config["incognito_mode"]
+
+    @property
+    def incognito_duration_minutes(self) -> int | None:
+        val = self.config.get("incognito_duration_minutes", None)
+        if val is None:
+            return None
+        try:
+            return int(val)
+        except (TypeError, ValueError):
+            return None
 
     @property
     def ignored_apps(self) -> list[str]:

@@ -36,6 +36,8 @@ class ClipboardMonitor:
         self.display = None
         self._monitoring = False
         self.paused = paused
+        self.skip_password_managers = False
+        self._pending_pm_hint = False
 
         # MIME types that indicate sensitive content (password managers)
         self.sensitive_mime_types = {
@@ -78,17 +80,20 @@ class ClipboardMonitor:
         if not self._monitoring or self.paused:
             return
 
-        # Check if clipboard contains password manager hints
-        if self._has_password_hint(clipboard):
-            logger.info("Skipping password manager content")
-            return
-
+        pm_hint = self._has_password_hint(clipboard)
         # Prefer image MIME when present so PNG is not ingested as text
         # (GDK/X11 can sometimes synthesize a text offer for image/png).
-        if self._has_image_offer(clipboard):
+        if self._has_image_offer(clipboard) and not pm_hint:
             clipboard.read_texture_async(None, self._on_texture_read)
             return
 
+        # Password-manager offers are captured (masked), not skipped, unless
+        # the caller sets skip_password_managers on the monitor.
+        if pm_hint and getattr(self, "skip_password_managers", False):
+            logger.info("Skipping password manager content (user preference)")
+            return
+
+        self._pending_pm_hint = pm_hint
         clipboard.read_text_async(None, self._on_text_read)
 
     def _has_image_offer(self, clipboard) -> bool:
@@ -159,7 +164,13 @@ class ClipboardMonitor:
                 else:
                     self.last_text = text
                     if self.on_text:
-                        self.on_text(text)
+                        hint = bool(getattr(self, "_pending_pm_hint", False))
+                        self._pending_pm_hint = False
+                        if hint:
+                            logger.info("Captured password-manager clipboard offer")
+                            self.on_text(text, password_manager_hint=True)
+                        else:
+                            self.on_text(text)
                     logger.debug("Text clipboard change detected")
                     return
 

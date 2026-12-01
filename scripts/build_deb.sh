@@ -132,6 +132,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, python3-cryptography, python3-secretstorage, python3-argon2, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gdkpixbuf-2.0, gir1.2-ayatanaappindicator3-0.1, adwaita-icon-theme, librsvg2-common, wl-clipboard
+Recommends: wamerican | wordlist
 Maintainer: ClipVault Contributors <khajanchineeraj@users.noreply.github.com>
 Homepage: https://github.com/khajanchineeraj/clipvault
 Description: Secure offline clipboard history for GNOME

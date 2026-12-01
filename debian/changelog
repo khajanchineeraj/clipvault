@@ -1,3 +1,12 @@
+clipvault (0.3.2-1) UNRELEASED; urgency=medium
+
+  * New upstream release.
+  * Password auto-mask heuristics + PM hint capture; per-item mask override.
+  * Incognito timer with remaining time; clear sticky incognito on start.
+  * Recommends wamerican | wordlist.
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Tue, 01 Dec 2026 04:30:00 +0000
+
 clipvault (0.3.1-1) UNRELEASED; urgency=medium
 
   * New upstream release.

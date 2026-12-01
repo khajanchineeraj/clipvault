@@ -4,6 +4,19 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.2] — 2026-12-01
+
+### Changed
+
+- **Password auto-mask heuristics**: lean toward masking; strong signals (password-manager MIME hint, mixed-charset tokens, API key prefixes, JWT, PEM) always win; dictionary words / PATH commands / URLs / emails / paths / plain numbers / whitespace stay unmasked unless a strong signal applies
+- Password-manager clipboard offers are **captured and masked** by default (opt-in skip remains in Preferences); GNOME Shell extension preserves `x-kde-passwordManagerHint`
+- Per-item **Always show / Always mask** override persisted with the encrypted history entry
+- **Incognito timer**: choose 5/15/30/60 minutes or until off; remaining time in the window and tray; auto-off at expiry; cleared on logout/daemon restart
+
+### Packaging
+
+- Recommends `wamerican | wordlist` for local dictionary checks (graceful if missing)
+
 ## [0.3.1] — 2026-12-01
 
 ### Fixed

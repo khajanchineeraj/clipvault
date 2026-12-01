@@ -12,7 +12,12 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from .autoclear import AutoClearManager
 from .icons import install_icon_theme, make_image, set_button_icon
-from .secrets import SecretDetector
+from .secrets import (
+    MASK_OVERRIDE_ALWAYS_MASK,
+    MASK_OVERRIDE_ALWAYS_SHOW,
+    MASK_OVERRIDE_AUTO,
+    SecretDetector,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +85,14 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         if entry["type"] == "text":
             text = entry.get("text", "")
             marked = entry.get("marked_sensitive", False)
-            should_mask = secret_detector.should_mask_in_ui(text, marked, enable_masking)
+            override = entry.get("mask_override", MASK_OVERRIDE_AUTO)
+            should_mask = secret_detector.should_mask_in_ui(
+                text,
+                marked,
+                enable_masking,
+                mask_override=override,
+                password_manager_hint=bool(entry.get("password_manager_hint")),
+            )
 
             if should_mask and not self.revealed:
                 preview = secret_detector.get_masked_preview(text)
@@ -118,12 +130,19 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
         if entry["type"] == "text":
-            marked = entry.get("marked_sensitive", False)
+            override = entry.get("mask_override", MASK_OVERRIDE_AUTO)
             sens_btn = Gtk.Button()
-            set_button_icon(sens_btn, "conceal" if marked else "reveal")
-            sens_btn.set_tooltip_text("Unmark sensitive" if marked else "Mark sensitive")
+            if override == MASK_OVERRIDE_ALWAYS_MASK:
+                set_button_icon(sens_btn, "conceal")
+                sens_btn.set_tooltip_text("Always mask (click: Always show)")
+            elif override == MASK_OVERRIDE_ALWAYS_SHOW:
+                set_button_icon(sens_btn, "reveal")
+                sens_btn.set_tooltip_text("Always show (click: Auto)")
+            else:
+                set_button_icon(sens_btn, "reveal")
+                sens_btn.set_tooltip_text("Auto mask (click: Always mask)")
             sens_btn.add_css_class("flat")
-            sens_btn.connect("clicked", self._on_sensitive_clicked)
+            sens_btn.connect("clicked", self._on_mask_override_clicked)
             action_box.append(sens_btn)
 
         pin_btn = Gtk.Button()
@@ -156,13 +175,24 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             self.text_label.set_label(self.secret_detector.get_masked_preview(text))
             self.text_label.set_tooltip_text("Click to reveal")
 
-    def _on_sensitive_clicked(self, button):
+    def _on_mask_override_clicked(self, button):
         if self.entry.get("in_memory"):
-            return  # already sensitive / memory-only
+            # Memory-only: cycle in-memory override only
+            order = (MASK_OVERRIDE_AUTO, MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_ALWAYS_SHOW)
+            cur = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
+            try:
+                nxt = order[(order.index(cur) + 1) % len(order)]
+            except ValueError:
+                nxt = MASK_OVERRIDE_ALWAYS_MASK
+            self.entry["mask_override"] = nxt
+            if self.on_changed:
+                self.on_changed()
+            return
         eid = self.entry["id"]
         if isinstance(eid, int):
-            new_status = self.storage.toggle_sensitive(eid)
-            self.entry["marked_sensitive"] = new_status
+            nxt = self.storage.cycle_mask_override(eid)
+            self.entry["mask_override"] = nxt
+            self.entry["marked_sensitive"] = nxt == MASK_OVERRIDE_ALWAYS_MASK
         if self.on_changed:
             self.on_changed()
 
@@ -319,6 +349,11 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.incognito_switch.connect("notify::active", self._on_incognito_toggled)
         incognito_box.append(Gtk.Label(label="Incognito"))
         incognito_box.append(self.incognito_switch)
+        self.incognito_remaining = Gtk.Label(label="")
+        self.incognito_remaining.add_css_class("dim-label")
+        self.incognito_remaining.add_css_class("caption")
+        self.incognito_remaining.set_visible(False)
+        incognito_box.append(self.incognito_remaining)
         search_row.append(incognito_box)
         self.main_box.append(search_row)
 
@@ -473,10 +508,87 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 
     def _on_incognito_toggled(self, switch, _):
         paused = switch.get_active()
-        if self.config:
-            self.config.set("incognito_mode", paused)
-        if self.monitor:
-            self.monitor.set_paused(paused)
+        if not paused:
+            if self.daemon and hasattr(self.daemon, "disable_incognito"):
+                self.daemon.disable_incognito()
+            elif self.config:
+                self.config.set("incognito_mode", False)
+                if self.monitor:
+                    self.monitor.set_paused(False)
+            self.update_incognito_ui({"enabled": False, "label": ""})
+            return
+        # Enabling: ask for duration
+        self._choose_incognito_duration()
+
+    def _choose_incognito_duration(self):
+        """Popover: 5 / 15 / 30 / 60 min or until off."""
+        pop = Gtk.Popover()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_margin_start(8)
+        box.set_margin_end(8)
+        box.set_margin_top(8)
+        box.set_margin_bottom(8)
+        title = Gtk.Label(label="Pause recording for…")
+        title.add_css_class("heading")
+        box.append(title)
+
+        def _pick(minutes):
+            def _handler(*_a):
+                pop.popdown()
+                if self.daemon and hasattr(self.daemon, "enable_incognito"):
+                    self.daemon.enable_incognito(minutes)
+                else:
+                    if self.config:
+                        self.config.set("incognito_mode", True)
+                        self.config.set("incognito_duration_minutes", minutes)
+                    if self.monitor:
+                        self.monitor.set_paused(True)
+                # Keep switch on without re-entrancy
+                self.incognito_switch.handler_block_by_func(self._on_incognito_toggled)
+                self.incognito_switch.set_active(True)
+                self.incognito_switch.handler_unblock_by_func(self._on_incognito_toggled)
+
+            return _handler
+
+        for label, mins in [
+            ("5 minutes", 5),
+            ("15 minutes", 15),
+            ("30 minutes", 30),
+            ("60 minutes", 60),
+            ("Until I turn it off", None),
+        ]:
+            btn = Gtk.Button(label=label)
+            btn.connect("clicked", _pick(mins))
+            box.append(btn)
+
+        def _cancel(*_a):
+            pop.popdown()
+            self.incognito_switch.handler_block_by_func(self._on_incognito_toggled)
+            self.incognito_switch.set_active(False)
+            self.incognito_switch.handler_unblock_by_func(self._on_incognito_toggled)
+
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", _cancel)
+        box.append(cancel)
+        pop.set_child(box)
+        pop.set_parent(self.incognito_switch)
+        pop.popup()
+
+    def update_incognito_ui(self, status: dict | None = None):
+        """Refresh switch + remaining-time label from daemon IncognitoTimer."""
+        status = status or {}
+        enabled = bool(status.get("enabled", self.config and self.config.incognito_mode))
+        label = status.get("label") or ""
+        if self.incognito_switch.get_active() != enabled:
+            self.incognito_switch.handler_block_by_func(self._on_incognito_toggled)
+            self.incognito_switch.set_active(enabled)
+            self.incognito_switch.handler_unblock_by_func(self._on_incognito_toggled)
+        if enabled and label:
+            self.incognito_remaining.set_label(label)
+            self.incognito_remaining.set_visible(True)
+        else:
+            self.incognito_remaining.set_label("")
+            self.incognito_remaining.set_visible(False)
 
     def update_clear_countdown(self, remaining: int):
         if remaining > 0:
@@ -708,9 +820,17 @@ class ClipVaultApp(Adw.Application):
         capture_text = Gio.SimpleAction.new("capture-text", GLib.VariantType.new("s"))
         capture_text.connect("activate", self._on_capture_text)
         self.add_action(capture_text)
+        capture_secret = Gio.SimpleAction.new("capture-text-secret", GLib.VariantType.new("s"))
+        capture_secret.connect("activate", self._on_capture_text_secret)
+        self.add_action(capture_secret)
         capture_image = Gio.SimpleAction.new("capture-image", GLib.VariantType.new("s"))
         capture_image.connect("activate", self._on_capture_image)
         self.add_action(capture_image)
+        # Stateful action so the tray helper can Describe() remaining time.
+        self._incognito_info = Gio.SimpleAction.new_stateful(
+            "incognito-info", None, GLib.Variant.new_string("")
+        )
+        self.add_action(self._incognito_info)
 
     def do_activate(self):
         try:
@@ -803,17 +923,29 @@ class ClipVaultApp(Adw.Application):
             self.window.refresh_history()
 
     def _on_toggle_incognito(self, action, param):
-        if not self.config:
+        if not self.daemon:
             return
-        new_val = not self.config.incognito_mode
-        self.config.set("incognito_mode", new_val)
-        if self.daemon and getattr(self.daemon, "monitor", None):
-            self.daemon.monitor.set_paused(new_val)
-        if self.window and hasattr(self.window, "incognito_switch"):
-            self.window.incognito_switch.set_active(new_val)
+        if self.daemon.incognito.enabled:
+            self.daemon.disable_incognito()
+        else:
+            # Tray uses last chosen duration (None = until off)
+            self.daemon.enable_incognito(
+                self.config.incognito_duration_minutes if self.config else None
+            )
+
+    def set_incognito_info_state(self, label: str) -> None:
+        if hasattr(self, "_incognito_info"):
+            self._incognito_info.set_state(GLib.Variant.new_string(label or ""))
 
     def _on_capture_text(self, action, param):
         """Receive text from the GNOME Shell extension (or tests)."""
+        self._ingest_captured_text(param, password_manager_hint=False)
+
+    def _on_capture_text_secret(self, action, param):
+        """Receive password-manager clipboard text (PM MIME hint present)."""
+        self._ingest_captured_text(param, password_manager_hint=True)
+
+    def _ingest_captured_text(self, param, *, password_manager_hint: bool):
         if param is None:
             return
         text = param.get_string()
@@ -821,9 +953,9 @@ class ClipVaultApp(Adw.Application):
             return
         mon = getattr(self.daemon, "monitor", None) if self.daemon else None
         if mon is not None and hasattr(mon, "ingest_text"):
-            mon.ingest_text(text)
+            mon.ingest_text(text, password_manager_hint=password_manager_hint)
         elif self.daemon is not None:
-            self.daemon._on_text_captured(text)
+            self.daemon._on_text_captured(text, password_manager_hint=password_manager_hint)
 
     def _on_capture_image(self, action, param):
         """Receive base64 image from the GNOME Shell extension (or tests)."""

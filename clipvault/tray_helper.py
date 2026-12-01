@@ -44,6 +44,44 @@ def activate(action: str) -> None:
     )
 
 
+def describe_action_state(action: str) -> str:
+    """Return the string state of a stateful GTK action, or ''."""
+    try:
+        r = subprocess.run(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                APP_ID,
+                "--object-path",
+                APP_PATH,
+                "--method",
+                "org.gtk.Actions.Describe",
+                action,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if r.returncode != 0 or not r.stdout:
+            return ""
+        # Typical: (true, '', <'Incognito · 4:59'>)
+        out = r.stdout.strip()
+        if "<'" in out and "'>" in out:
+            start = out.index("<'") + 2
+            end = out.index("'>", start)
+            return out[start:end]
+        if '<"' in out and '">' in out:
+            start = out.index('<"') + 2
+            end = out.index('">', start)
+            return out[start:end]
+    except Exception:
+        return ""
+    return ""
+
+
 def _icon_theme_path() -> str | None:
     """Directory containing a hicolor overlay with edit-paste-symbolic."""
     from .icons import cache_icon_theme_root, packaged_icon_theme_root
@@ -52,7 +90,6 @@ def _icon_theme_path() -> str | None:
         scalable = root / "hicolor" / "scalable" / "apps" / "edit-paste-symbolic.svg"
         if scalable.is_file():
             return str(root)
-    # System hicolor (adwaita / packaged share/icons)
     for candidate in (
         Path("/usr/share/icons"),
         Path("/usr/lib/clipvault/clipvault/data/icon-theme"),
@@ -94,11 +131,10 @@ def build_indicator():
         return None, None
 
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk
+    gi.require_version("GLib", "2.0")
+    from gi.repository import GLib, Gtk
 
     abs_icon = _absolute_icon_path()
-    # Start with a theme name; then pin theme path / absolute icon so the panel
-    # can resolve it even when the helper runs under a sandboxed daemon.
     icon_name = abs_icon if abs_icon else "edit-paste-symbolic"
     indicator = Ind.Indicator.new(
         "clipvault",
@@ -110,7 +146,6 @@ def build_indicator():
     if theme_path and hasattr(indicator, "set_icon_theme_path"):
         indicator.set_icon_theme_path(theme_path)
     if abs_icon and hasattr(indicator, "set_icon_full"):
-        # Absolute path is the reliable path on Ubuntu GNOME + Ayatana
         indicator.set_icon_full(abs_icon, "ClipVault")
     elif hasattr(indicator, "set_icon_full"):
         indicator.set_icon_full("edit-paste-symbolic", "ClipVault")
@@ -131,9 +166,23 @@ def build_indicator():
 
     menu.append(Gtk.SeparatorMenuItem())
 
+    syncing = {"v": False}
+
     pause = Gtk.CheckMenuItem(label="Pause recording (Incognito)")
-    pause.connect("toggled", lambda *_: activate("toggle-incognito"))
+
+    def _on_pause_toggled(*_a):
+        if syncing["v"]:
+            return
+        activate("toggle-incognito")
+
+    pause.connect("toggled", _on_pause_toggled)
     menu.append(pause)
+
+    remaining = Gtk.MenuItem(label="")
+    remaining.set_sensitive(False)
+    remaining.set_no_show_all(True)
+    remaining.set_visible(False)
+    menu.append(remaining)
 
     menu.append(Gtk.SeparatorMenuItem())
 
@@ -163,6 +212,28 @@ def build_indicator():
 
     menu.show_all()
     indicator.set_menu(menu)
+
+    def _refresh_incognito():
+        label = describe_action_state("incognito-info")
+        syncing["v"] = True
+        try:
+            if label:
+                remaining.set_label(label)
+                remaining.set_visible(True)
+                if not pause.get_active():
+                    pause.set_active(True)
+            else:
+                remaining.set_label("")
+                remaining.set_visible(False)
+                if pause.get_active():
+                    pause.set_active(False)
+        finally:
+            syncing["v"] = False
+        return True  # keep timeout
+
+    # Refresh every 2s so remaining time stays current
+    GLib.timeout_add_seconds(2, _refresh_incognito)
+
     return indicator, Gtk
 
 
@@ -170,7 +241,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ClipVault tray helper (GTK3)")
     parser.parse_args(argv)
 
-    # Make sure diagnostic output reaches the daemon log when stderr is a pipe
     with contextlib.suppress(Exception):
         sys.stderr.reconfigure(line_buffering=True)  # type: ignore[attr-defined]
 

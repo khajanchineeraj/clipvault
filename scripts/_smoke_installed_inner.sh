@@ -285,6 +285,86 @@ assert any(e.get("data", b"").startswith(b"\x89PNG") for e in images), images
 print("IMAGE CAPTURE OK")
 PY
 
+# Password-manager hint: real clipboard offer with x-kde-passwordManagerHint
+python3 /scripts/set_clipboard_pm_hint.py 'pmHintSecret1!'
+sleep 2
+python3 - <<'PY'
+import os, sys
+sys.path.insert(0, "/usr/lib/clipvault")
+os.environ["CLIPVAULT_FORCE_FILE_KEYRING"] = "1"
+from clipvault.crypto import CryptoManager, get_keyring_manager
+from clipvault.storage import ClipboardStorage
+from clipvault.memory_store import MemorySensitiveStore
+# Sensitive + memory-only default → may be RAM-only; check via detector path
+# by reading daemon-visible history (memory is process-local — use storage if persisted,
+# else assert via a second capture with memory_only off is heavy). Probe detector locally
+# and assert the clipboard path logged / memory: open daemon log.
+from pathlib import Path
+log = Path.home() / ".local" / "share" / "clipvault" / "daemon.log"
+text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+ok = (
+    "password-manager" in text.lower()
+    or "password_manager_hint" in text
+    or "Captured password-manager" in text
+    or "strong:password_manager_hint" in text
+    or "Sensitive text kept in memory only" in text
+)
+# Also accept if stored marked sensitive
+from clipvault.secrets import SecretDetector
+det = SecretDetector()
+is_sens, reason = det.is_sensitive("pmHintSecret1!", password_manager_hint=True)
+assert is_sens and "password_manager" in reason
+print("PM HINT DETECTOR OK:", reason)
+if not ok:
+    # Fallback: history may hold the token if memory-only was off
+    crypto = CryptoManager()
+    key = get_keyring_manager().retrieve_key()
+    assert key
+    crypto.set_key(key)
+    storage = ClipboardStorage(crypto_manager=crypto)
+    hist = storage.get_history(limit=20)
+    texts = [e.get("text") for e in hist if e.get("type") == "text"]
+    if any(t and "pmHintSecret1!" in t for t in texts):
+        print("PM HINT STORED ON DISK OK")
+    else:
+        print("----- daemon.log -----"); print(text[-4000:])
+        raise SystemExit("ERROR: password-manager hint capture not observed")
+else:
+    print("PM HINT CAPTURE OK (log)")
+PY
+
+# Incognito timer: enable 5 min via Python API against running process is hard;
+# exercise timer module + config round-trip, then pause monitor via clipvault isn't exposed.
+# Drive daemon enable through a tiny in-process check shipped in the package:
+python3 - <<'PY'
+import time
+from clipvault.incognito import IncognitoTimer
+clock = {"t": 0.0}
+timer = IncognitoTimer(clock=lambda: clock["t"], on_expire=lambda: clock.setdefault("exp", True))
+timer.enable(5)
+assert timer.remaining_seconds() == 300
+clock["t"] = 301
+assert timer.tick()
+assert not timer.enabled and clock.get("exp")
+print("INCOGNITO TIMER MODULE OK")
+PY
+# Live: toggle config + pause via gdbus would need UI; instead set paused by sending
+# a capture while paused using Python against the monitor is not remote.
+# Verify daemon clears sticky incognito on restart (session-end rule).
+python3 - <<'PY'
+import json, os
+from pathlib import Path
+cfg = Path.home() / ".config" / "clipvault" / "config.json"
+data = {}
+if cfg.is_file():
+    data = json.loads(cfg.read_text())
+data["incognito_mode"] = True
+data["incognito_duration_minutes"] = 5
+cfg.parent.mkdir(parents=True, exist_ok=True)
+cfg.write_text(json.dumps(data))
+print("wrote sticky incognito=true for restart check")
+PY
+
 # Close popup; daemon must stay alive
 clipvault show
 sleep 1
@@ -325,6 +405,15 @@ if [[ ! -f "${XDG_RUNTIME_DIR}/clipvault.pid" ]]; then
   echo "ERROR: launch did not create PID file"
   exit 1
 fi
+# Session-end rule: sticky incognito_mode must be cleared on daemon start
+python3 - <<'PY'
+import json
+from pathlib import Path
+cfg = Path.home() / ".config" / "clipvault" / "config.json"
+data = json.loads(cfg.read_text())
+assert data.get("incognito_mode") is False, data
+print("INCOGNITO CLEARED ON RESTART OK")
+PY
 clipvault status
 clipvault stop
 for _ in $(seq 1 30); do

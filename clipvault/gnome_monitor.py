@@ -50,7 +50,7 @@ class GnomeShellClipboardMonitor:
         else:
             logger.info("GNOME clipboard monitoring resumed")
 
-    def ingest_text(self, text: str) -> bool:
+    def ingest_text(self, text: str, password_manager_hint: bool = False) -> bool:
         """Called from the capture-text action. Returns True if forwarded."""
         if not self._monitoring or self.paused:
             return False
@@ -58,7 +58,10 @@ class GnomeShellClipboardMonitor:
             return False
         self.last_text = text
         if self.on_text:
-            self.on_text(text)
+            if password_manager_hint:
+                self.on_text(text, password_manager_hint=True)
+            else:
+                self.on_text(text)
         return True
 
     def ingest_image_b64(self, b64: str) -> bool:

@@ -1,253 +1,317 @@
-"""Secret and sensitive data detection for clipboard content."""
+"""Secret and sensitive data detection for clipboard content.
+
+Principle: lean toward masking. Negative signals are reasons NOT to mask,
+but strong positive signals always win.
+"""
+
+from __future__ import annotations
 
 import logging
-import math
+import os
 import re
+import shutil
+from functools import lru_cache
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# Clipboard MIME labels that mean a password manager offered the selection.
+PASSWORD_MANAGER_HINT_MIMES = frozenset(
+    {
+        "x-kde-passwordManagerHint",
+        "x-kde-password",
+        "chromium/x-password",
+        "application/x-kde-passwordManagerHint",
+        "x-unity-password",
+    }
+)
+
+MASK_OVERRIDE_AUTO = "auto"
+MASK_OVERRIDE_ALWAYS_MASK = "always_mask"
+MASK_OVERRIDE_ALWAYS_SHOW = "always_show"
+VALID_MASK_OVERRIDES = frozenset(
+    {MASK_OVERRIDE_AUTO, MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_ALWAYS_SHOW}
+)
+
+_URL_RE = re.compile(r"(?i)^(https?|ftp|file)://\S+$")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_FILE_PATH_RE = re.compile(r"^(?:~|/|\./|\.\./|[A-Za-z]:[\\/])[\w.\- /\\]+$")
+_PLAIN_NUMBER_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+_JWT_RE = re.compile(
+    r"^eyJ[A-Za-z0-9_\-]+(?:={0,2})\.eyJ[A-Za-z0-9_\-]+(?:={0,2})\.[A-Za-z0-9_\-]+(?:={0,2})$"
+)
+_PEM_PRIVATE_RE = re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
+
+# Strong API/token prefixes (prefix match on the whole trimmed token).
+_API_PREFIXES = (
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "sk-",
+    "sk_live_",
+    "sk_test_",
+    "AKIA",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "xoxr-",
+    "xoxs-",
+    "glpat-",
+    "AIza",
+)
+
+
+@lru_cache(maxsize=1)
+def _load_dictionary_words() -> frozenset[str] | None:
+    """Load /usr/share/dict/words if present; None means unavailable."""
+    for path in (
+        Path("/usr/share/dict/words"),
+        Path("/usr/share/dict/american-english"),
+        Path("/usr/share/dict/british-english"),
+    ):
+        try:
+            if not path.is_file():
+                continue
+            words: set[str] = set()
+            with path.open(encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
+                    w = line.strip()
+                    if w and w.isalpha():
+                        words.add(w.lower())
+            if words:
+                logger.debug("Loaded %d dictionary words from %s", len(words), path)
+                return frozenset(words)
+        except OSError as e:
+            logger.debug("Could not read dictionary %s: %s", path, e)
+    return None
+
+
+@lru_cache(maxsize=1)
+def _path_executables() -> frozenset[str]:
+    """Basenames of executables found on PATH (best-effort, local only)."""
+    names: set[str] = set()
+    path_env = os.environ.get("PATH", "")
+    for directory in path_env.split(os.pathsep):
+        if not directory:
+            continue
+        try:
+            for entry in Path(directory).iterdir():
+                try:
+                    if entry.is_file() and os.access(entry, os.X_OK):
+                        names.add(entry.name.lower())
+                except OSError:
+                    continue
+        except OSError:
+            continue
+    # Also include common names even if PATH scan missed them
+    for cmd in ("htop", "git", "ls", "cat", "python", "python3", "bash", "zsh"):
+        if shutil.which(cmd):
+            names.add(cmd.lower())
+    return frozenset(names)
+
+
+def clear_detector_caches() -> None:
+    """Test helper: reset cached dict / PATH lookups."""
+    _load_dictionary_words.cache_clear()
+    _path_executables.cache_clear()
+
+
+def mime_is_password_manager_hint(mime: str) -> bool:
+    """True if a clipboard MIME type indicates a password-manager offer."""
+    if not mime:
+        return False
+    lower = mime.lower()
+    for hint in PASSWORD_MANAGER_HINT_MIMES:
+        if hint.lower() in lower:
+            return True
+    return "passwordmanagerhint" in lower.replace("-", "").replace("_", "")
+
+
+def charset_classes(text: str) -> set[str]:
+    """Return which of lowercase/uppercase/digits/symbols appear."""
+    classes: set[str] = set()
+    for ch in text:
+        if ch.islower():
+            classes.add("lower")
+        elif ch.isupper():
+            classes.add("upper")
+        elif ch.isdigit():
+            classes.add("digit")
+        elif not ch.isspace():
+            classes.add("symbol")
+    return classes
 
 
 class SecretDetector:
     """Detects potentially sensitive content in clipboard data."""
 
-    # Patterns for known secret formats
-    PATTERNS = {
-        # API Keys and tokens
-        "github_token": re.compile(r"ghp_[A-Za-z0-9]{36}"),
-        "github_oauth": re.compile(r"gho_[A-Za-z0-9]{36}"),
-        "github_app": re.compile(r"(ghu|ghs)_[A-Za-z0-9]{36}"),
-        "github_refresh": re.compile(r"ghr_[A-Za-z0-9]{36}"),
-        "gitlab_token": re.compile(r"glpat-[A-Za-z0-9_\-]{20,}"),
-        "openai_key": re.compile(r"sk-[A-Za-z0-9]{20,}"),
-        "openai_org": re.compile(r"org-[A-Za-z0-9]{24}"),
-        "anthropic_key": re.compile(r"sk-ant-api03-[A-Za-z0-9_\-]{95,}"),
-        "aws_access_key": re.compile(r"AKIA[0-9A-Z]{16}"),
-        "aws_secret_key": re.compile(r'(?i)aws(.{0,20})?[\'"\\s][A-Za-z0-9/+=]{40}[\'"\\s]'),
-        "stripe_live": re.compile(r"sk_live_[A-Za-z0-9]{24,}"),
-        "stripe_test": re.compile(r"sk_test_[A-Za-z0-9]{24,}"),
-        "slack_token": re.compile(r"xox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[A-Za-z0-9]{24,}"),
-        "slack_webhook": re.compile(
-            r"https://hooks\.slack\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{24,}"
-        ),
-        "discord_webhook": re.compile(
-            r"https://discord(?:app)?\.com/api/webhooks/[0-9]{17,19}/[A-Za-z0-9_\-]{60,}"
-        ),
-        "discord_token": re.compile(
-            r"[MNO][A-Za-z0-9_\-]{23,25}\.[A-Za-z0-9_\-]{6}\.[A-Za-z0-9_\-]{27,}"
-        ),
-        "jwt": re.compile(r"eyJ[A-Za-z0-9_\-]+\.eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"),
-        "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-        "generic_api_key": re.compile(
-            r'(?i)(?:api[_\-]?key|apikey|access[_\-]?token|secret[_\-]?key)[\s:=]+[\'"]?([A-Za-z0-9_\-]{20,})[\'"]?'
-        ),
-        # Password-like patterns
-        "password_field": re.compile(
-            r'(?i)(?:password|passwd|pwd)[\s:=]+[\'"]?([^\s\'"]{6,})[\'"]?'
-        ),
-        # OTP codes (6-8 digits)
-        "otp_code": re.compile(r"^\d{6,8}$"),
-        # SSH private key
-        "ssh_key": re.compile(r"-----BEGIN OPENSSH PRIVATE KEY-----"),
-        # Certificate
-        "certificate": re.compile(r"-----BEGIN CERTIFICATE-----"),
-        # Database connection strings
-        "connection_string": re.compile(r"(?i)(mongodb|postgresql|mysql|redis)://[^\s]+:[^\s]+@"),
-        # Bearer tokens
-        "bearer_token": re.compile(r"(?i)bearer\s+[A-Za-z0-9_\-\.]{20,}"),
-    }
-
-    def __init__(self, enable_heuristics: bool = True):
+    def __init__(
+        self,
+        enable_heuristics: bool = True,
+        dictionary_words: frozenset[str] | None = ...,  # type: ignore[assignment]
+        path_names: frozenset[str] | None = ...,  # type: ignore[assignment]
+    ):
         """Initialize secret detector.
 
         Args:
-            enable_heuristics: Enable entropy-based heuristic detection
+            enable_heuristics: Enable mixed-charset / token heuristics
+            dictionary_words: Optional inject for tests; ``...`` loads system dict
+            path_names: Optional inject for tests; ``...`` scans PATH
         """
         self.enable_heuristics = enable_heuristics
+        if dictionary_words is ...:
+            self._dictionary = _load_dictionary_words()
+        else:
+            self._dictionary = dictionary_words
+        if path_names is ...:
+            self._path_names = _path_executables()
+        else:
+            self._path_names = path_names if path_names is not None else frozenset()
 
-    def is_sensitive(self, text: str) -> tuple[bool, str]:
-        """Check if text contains sensitive data.
+    def is_sensitive(
+        self,
+        text: str,
+        *,
+        password_manager_hint: bool = False,
+    ) -> tuple[bool, str]:
+        """Check if text should be treated as sensitive (mask + memory-only).
 
         Args:
-            text: Text to analyze
+            text: Clipboard text
+            password_manager_hint: True when the offer included a PM MIME hint
 
         Returns:
-            Tuple of (is_sensitive, reason)
+            ``(is_sensitive, reason)``
         """
+        if password_manager_hint:
+            return True, "strong:password_manager_hint"
+
         if not text or not isinstance(text, str):
             return False, ""
 
-        # Strip whitespace for analysis
-        text_stripped = text.strip()
+        # Absolute strong signals always win (including over whitespace / paths).
+        absolute = self._absolute_strong_signal(text)
+        if absolute:
+            return True, absolute
 
-        # Check known patterns
-        for pattern_name, pattern in self.PATTERNS.items():
-            if pattern.search(text_stripped):
-                logger.debug(f"Detected sensitive content: {pattern_name}")
-                return True, f"pattern:{pattern_name}"
+        if not self.enable_heuristics:
+            return False, ""
 
-        # Heuristic checks
-        if self.enable_heuristics:
-            # Check for high-entropy short strings (likely tokens)
-            if self._is_high_entropy_token(text_stripped):
-                logger.debug("Detected high-entropy token")
-                return True, "heuristic:high_entropy"
+        # Structural / lexical negatives: do not mask.
+        negative = self._negative_signal(text)
+        if negative:
+            return False, f"not_secret:{negative}"
 
-            # Check for base64-like strings
-            if self._looks_like_base64(text_stripped):
-                logger.debug("Detected base64-like content")
-                return True, "heuristic:base64"
-
-            # Check for hex strings (potential keys/hashes)
-            if self._looks_like_hex_key(text_stripped):
-                logger.debug("Detected hex key")
-                return True, "heuristic:hex_key"
+        # Mixed-charset token only when no negative applies.
+        mixed = self._mixed_charset_token(text)
+        if mixed:
+            return True, mixed
 
         return False, ""
 
-    def _is_high_entropy_token(self, text: str) -> bool:
-        """Check if text is a high-entropy token without spaces.
+    def _absolute_strong_signal(self, text: str) -> str | None:
+        """PM-independent strong signals that override negatives (API/JWT/PEM)."""
+        stripped = text.strip()
+        if not stripped:
+            return None
 
-        High entropy suggests random/cryptographic content.
-        """
-        # Must be between 16 and 200 characters
-        if len(text) < 16 or len(text) > 200:
-            return False
+        # PEM private key (may be multi-line)
+        if _PEM_PRIVATE_RE.search(text):
+            return "strong:pem_private_key"
 
-        # Must have no spaces (tokens are usually single strings)
-        if " " in text or "\n" in text or "\t" in text:
-            return False
+        # JWT: three base64url segments
+        if _JWT_RE.match(stripped) and "\n" not in stripped and " " not in stripped:
+            return "strong:jwt"
 
-        # Calculate Shannon entropy
-        entropy = self._calculate_entropy(text)
+        if "\n" not in stripped and " " not in stripped and "\t" not in stripped:
+            for prefix in _API_PREFIXES:
+                if stripped.startswith(prefix) and len(stripped) >= len(prefix) + 8:
+                    return f"strong:api_prefix:{prefix.rstrip('_-')}"
+        return None
 
-        # High entropy threshold (> 4.0 is quite random)
-        # For comparison: "password123" ≈ 3.0, random base64 ≈ 5.2
-        return entropy > 4.5
+    def _mixed_charset_token(self, text: str) -> str | None:
+        stripped = text.strip()
+        if not stripped or "\n" in stripped or any(ch.isspace() for ch in stripped):
+            return None
+        if not (8 <= len(stripped) <= 64):
+            return None
+        if len(charset_classes(stripped)) >= 3:
+            return "strong:mixed_charset_token"
+        return None
 
-    def _calculate_entropy(self, text: str) -> float:
-        """Calculate Shannon entropy of text.
+    def _negative_signal(self, text: str) -> str | None:
+        """Return why this is NOT a password (when no absolute strong signal)."""
+        stripped = text.strip()
+        if not stripped:
+            return "empty"
 
-        Args:
-            text: Text to analyze
+        # Multi-line (after trim of outer whitespace — inner newlines count)
+        if "\n" in stripped or "\r" in stripped:
+            return "multiline"
 
-        Returns:
-            Entropy value (higher = more random)
-        """
-        if not text:
-            return 0.0
+        # Inner whitespace → passphrase / sentence (accept passphrases missed)
+        if any(ch.isspace() for ch in stripped):
+            return "inner_whitespace"
 
-        # Count character frequencies
-        freq = {}
-        for char in text:
-            freq[char] = freq.get(char, 0) + 1
+        if len(stripped) > 64:
+            return "too_long"
 
-        # Calculate entropy
-        length = len(text)
-        entropy = 0.0
+        if _URL_RE.match(stripped):
+            return "url"
+        if _EMAIL_RE.match(stripped):
+            return "email"
+        if _FILE_PATH_RE.match(stripped) and (
+            "/" in stripped or "\\" in stripped or stripped.startswith("~")
+        ):
+            return "file_path"
+        if _PLAIN_NUMBER_RE.match(stripped):
+            return "plain_number"
 
-        for count in freq.values():
-            if count > 0:
-                probability = count / length
-                entropy -= probability * math.log2(probability)
+        lower = stripped.lower()
+        if self._dictionary is not None and lower in self._dictionary:
+            return "dictionary_word"
 
-        return entropy
+        if lower in self._path_names:
+            return "path_executable"
 
-    def _looks_like_base64(self, text: str) -> bool:
-        """Check if text looks like a base64-encoded secret."""
-        # Must be reasonable length
-        if len(text) < 20 or len(text) > 500:
-            return False
-
-        # Must be primarily base64 characters
-        base64_chars = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
-
-        # At least 90% base64 characters
-        base64_count = sum(1 for c in text if c in base64_chars)
-        if base64_count / len(text) < 0.9:
-            return False
-
-        # Has typical base64 characteristics
-        # - Length is multiple of 4 (or close to it with padding)
-        # - Ends with 0-2 '=' padding characters
-        if (text.endswith("==") or text.endswith("=")) and len(text) % 4 == 0:
-            # High entropy base64 without spaces is suspicious
-            entropy = self._calculate_entropy(text.rstrip("="))
-            if entropy > 4.0:
-                return True
-
-        return False
-
-    def _looks_like_hex_key(self, text: str) -> bool:
-        """Check if text looks like a hexadecimal key."""
-        # Must be hex characters only
-        try:
-            int(text, 16)
-        except ValueError:
-            return False
-
-        # Common key lengths in hex: 32 (16 bytes), 40 (20 bytes), 64 (32 bytes), 128 (64 bytes)
-        length = len(text)
-        if length in [32, 40, 64, 128, 256]:
-            return True
-
-        # Also check for reasonably long hex strings (potential keys/tokens)
-        return 40 <= length <= 256
+        return None
 
     def should_mask_in_ui(
-        self, text: str, is_marked_sensitive: bool = False, enable_masking: bool = True
+        self,
+        text: str,
+        is_marked_sensitive: bool = False,
+        enable_masking: bool = True,
+        *,
+        mask_override: str = MASK_OVERRIDE_AUTO,
+        password_manager_hint: bool = False,
     ) -> bool:
-        """Determine if text should be masked in the UI.
-
-        Args:
-            text: Text content
-            is_marked_sensitive: Whether user explicitly marked as sensitive
-            enable_masking: Whether auto-masking is enabled globally
-
-        Returns:
-            True if should be masked
-        """
-        # Always mask if manually marked
+        """Determine if text should be masked in the UI."""
+        override = mask_override if mask_override in VALID_MASK_OVERRIDES else MASK_OVERRIDE_AUTO
+        if override == MASK_OVERRIDE_ALWAYS_SHOW:
+            return False
+        if override == MASK_OVERRIDE_ALWAYS_MASK:
+            return True
         if is_marked_sensitive:
             return True
-
-        # Check auto-detection if enabled
-        if enable_masking:
-            is_sensitive, _ = self.is_sensitive(text)
-            return is_sensitive
-
-        return False
+        if not enable_masking:
+            return False
+        is_sens, _ = self.is_sensitive(text, password_manager_hint=password_manager_hint)
+        return is_sens
 
     def get_masked_preview(self, text: str, preview_chars: int = 0) -> str:
-        """Return a fully opaque mask that reveals neither content nor length.
-
-        Args:
-            text: Text to mask (unused for display; kept for API compatibility)
-            preview_chars: Ignored. Secrets are always fully hidden.
-
-        Returns:
-            Fixed-length mask plus a short label, e.g. ``••••••••  Hidden secret``.
-        """
+        """Return a fully opaque mask that reveals neither content nor length."""
         return "••••••••  Hidden secret"
 
     def get_safe_notification_text(self, text: str, is_sensitive: bool = False) -> str:
-        """Get safe text for notifications (never show sensitive content).
-
-        Args:
-            text: Text content
-            is_sensitive: Whether marked as sensitive
-
-        Returns:
-            Safe text for notification
-        """
+        """Get safe text for notifications (never show sensitive content)."""
         if is_sensitive:
             return "Sensitive content (hidden)"
-
-        # Check for auto-detected sensitive content
-        detected_sensitive, reason = self.is_sensitive(text)
+        detected_sensitive, _reason = self.is_sensitive(text)
         if detected_sensitive:
             return "Sensitive content detected (hidden)"
-
-        # Return truncated text for non-sensitive content
         max_len = 50
         if len(text) > max_len:
             return text[:max_len] + "..."

@@ -37,6 +37,8 @@ class MemoryEntry:
     pinned: bool = False
     marked_sensitive: bool = True
     content_hash: str = ""
+    mask_override: str = "auto"
+    password_manager_hint: bool = False
 
     def to_dict(self) -> dict:
         """Convert to dict matching storage entry shape."""
@@ -46,6 +48,8 @@ class MemoryEntry:
             "timestamp": self.timestamp,
             "pinned": self.pinned,
             "marked_sensitive": True,
+            "mask_override": self.mask_override,
+            "password_manager_hint": self.password_manager_hint,
             "in_memory": True,
         }
         if self.content_type == "text":
@@ -77,13 +81,22 @@ class MemorySensitiveStore:
         self._next_id = 1
         self._mlock_attempted = False
 
-    def add_text(self, text: str, content_hash: str) -> MemoryEntry:
+    def add_text(
+        self,
+        text: str,
+        content_hash: str,
+        *,
+        password_manager_hint: bool = False,
+        mask_override: str = "auto",
+    ) -> MemoryEntry:
         """Add a sensitive text item to memory only."""
         entry = MemoryEntry(
             id=f"mem-{self._next_id}",
             content_type="text",
             text=text,
             content_hash=content_hash,
+            password_manager_hint=password_manager_hint,
+            mask_override=mask_override,
         )
         self._next_id += 1
         self._entries.insert(0, entry)

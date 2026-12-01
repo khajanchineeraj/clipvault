@@ -7,6 +7,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .crypto import CryptoManager
+from .secrets import (
+    MASK_OVERRIDE_ALWAYS_MASK,
+    MASK_OVERRIDE_ALWAYS_SHOW,
+    MASK_OVERRIDE_AUTO,
+    VALID_MASK_OVERRIDES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +64,17 @@ class ClipboardStorage:
                 timestamp TEXT NOT NULL,
                 pinned INTEGER DEFAULT 0,
                 marked_sensitive INTEGER DEFAULT 0,
+                mask_override TEXT DEFAULT 'auto',
                 UNIQUE(content_hash)
             )
         """)
+        # Migrate older DBs that lack mask_override
+        cursor.execute("PRAGMA table_info(clipboard_history)")
+        cols = {row[1] for row in cursor.fetchall()}
+        if "mask_override" not in cols:
+            cursor.execute(
+                "ALTER TABLE clipboard_history ADD COLUMN mask_override TEXT DEFAULT 'auto'"
+            )
 
         cursor.execute("""
             CREATE INDEX IF NOT EXISTS idx_timestamp ON clipboard_history(timestamp DESC)
@@ -85,15 +99,24 @@ class ClipboardStorage:
         hasher.update(content)
         return hasher.hexdigest()
 
-    def add_text(self, text: str, marked_sensitive: bool = False) -> bool:
+    def add_text(
+        self,
+        text: str,
+        marked_sensitive: bool = False,
+        mask_override: str = MASK_OVERRIDE_AUTO,
+    ) -> bool:
         """Add text entry to history (encrypted).
 
         Args:
             text: Text content to add
+            marked_sensitive: Persist as sensitive for memory-only / clear policies
+            mask_override: ``auto`` / ``always_mask`` / ``always_show``
 
         Returns:
             True if added (not duplicate), False if duplicate
         """
+        if mask_override not in VALID_MASK_OVERRIDES:
+            mask_override = MASK_OVERRIDE_AUTO
         content_hash = self._compute_hash("text", text.encode())
         timestamp = datetime.now().isoformat()
 
@@ -110,10 +133,20 @@ class ClipboardStorage:
         try:
             cursor.execute(
                 """
-                INSERT INTO clipboard_history (content_type, encrypted_content, content_hash, timestamp, marked_sensitive)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO clipboard_history (
+                    content_type, encrypted_content, content_hash, timestamp,
+                    marked_sensitive, mask_override
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
             """,
-                ("text", encrypted_content, content_hash, timestamp, 1 if marked_sensitive else 0),
+                (
+                    "text",
+                    encrypted_content,
+                    content_hash,
+                    timestamp,
+                    1 if marked_sensitive else 0,
+                    mask_override,
+                ),
             )
 
             self._cleanup_old_entries(cursor)
@@ -236,7 +269,8 @@ class ClipboardStorage:
         cursor = conn.cursor()
 
         query = """
-            SELECT id, content_type, encrypted_content, timestamp, pinned, marked_sensitive
+            SELECT id, content_type, encrypted_content, timestamp, pinned,
+                   marked_sensitive, COALESCE(mask_override, 'auto')
             FROM clipboard_history
         """
         params = []
@@ -256,7 +290,15 @@ class ClipboardStorage:
 
         result = []
         for row in rows:
-            entry_id, content_type, encrypted_content, timestamp, pinned, marked_sensitive = row
+            (
+                entry_id,
+                content_type,
+                encrypted_content,
+                timestamp,
+                pinned,
+                marked_sensitive,
+                mask_override,
+            ) = row
 
             try:
                 # Decrypt content
@@ -274,6 +316,7 @@ class ClipboardStorage:
                         "timestamp": timestamp,
                         "pinned": bool(pinned),
                         "marked_sensitive": bool(marked_sensitive),
+                        "mask_override": mask_override or MASK_OVERRIDE_AUTO,
                     }
                 else:
                     decrypted_data = self.crypto.decrypt(encrypted_content)
@@ -285,6 +328,7 @@ class ClipboardStorage:
                         "timestamp": timestamp,
                         "pinned": bool(pinned),
                         "marked_sensitive": bool(marked_sensitive),
+                        "mask_override": mask_override or MASK_OVERRIDE_AUTO,
                     }
 
                 result.append(entry)
@@ -306,7 +350,8 @@ class ClipboardStorage:
 
         cursor.execute(
             """
-            SELECT id, content_type, encrypted_content, timestamp, pinned, marked_sensitive
+            SELECT id, content_type, encrypted_content, timestamp, pinned,
+                   marked_sensitive, COALESCE(mask_override, 'auto')
             FROM clipboard_history
             WHERE id = ?
         """,
@@ -319,7 +364,15 @@ class ClipboardStorage:
         if not row:
             return None
 
-        entry_id, content_type, encrypted_content, timestamp, pinned, marked_sensitive = row
+        (
+            entry_id,
+            content_type,
+            encrypted_content,
+            timestamp,
+            pinned,
+            marked_sensitive,
+            mask_override,
+        ) = row
 
         try:
             # Decrypt content
@@ -332,6 +385,7 @@ class ClipboardStorage:
                     "timestamp": timestamp,
                     "pinned": bool(pinned),
                     "marked_sensitive": bool(marked_sensitive),
+                    "mask_override": mask_override or MASK_OVERRIDE_AUTO,
                 }
             else:
                 decrypted_data = self.crypto.decrypt(encrypted_content)
@@ -342,6 +396,7 @@ class ClipboardStorage:
                     "timestamp": timestamp,
                     "pinned": bool(pinned),
                     "marked_sensitive": bool(marked_sensitive),
+                    "mask_override": mask_override or MASK_OVERRIDE_AUTO,
                 }
 
             return entry
@@ -349,6 +404,51 @@ class ClipboardStorage:
         except Exception as e:
             logger.error(f"Failed to decrypt entry {entry_id}: {e}")
             return None
+
+    def set_mask_override(self, entry_id: int, override: str) -> str:
+        """Persist per-item mask override (``auto`` / ``always_mask`` / ``always_show``)."""
+        if override not in VALID_MASK_OVERRIDES:
+            override = MASK_OVERRIDE_AUTO
+        conn = sqlite3.connect(str(self.db_path))
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE clipboard_history SET mask_override = ? WHERE id = ?",
+            (override, entry_id),
+        )
+        # Keep marked_sensitive aligned with always_mask for legacy callers
+        if override == MASK_OVERRIDE_ALWAYS_MASK:
+            cursor.execute(
+                "UPDATE clipboard_history SET marked_sensitive = 1 WHERE id = ?",
+                (entry_id,),
+            )
+        elif override == MASK_OVERRIDE_ALWAYS_SHOW:
+            cursor.execute(
+                "UPDATE clipboard_history SET marked_sensitive = 0 WHERE id = ?",
+                (entry_id,),
+            )
+        conn.commit()
+        conn.close()
+        return override
+
+    def cycle_mask_override(self, entry_id: int) -> str:
+        """Cycle auto → always_mask → always_show → auto."""
+        conn = sqlite3.connect(str(self.db_path))
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT COALESCE(mask_override, 'auto') FROM clipboard_history WHERE id = ?",
+            (entry_id,),
+        )
+        row = cursor.fetchone()
+        conn.close()
+        if not row:
+            return MASK_OVERRIDE_AUTO
+        current = row[0] or MASK_OVERRIDE_AUTO
+        order = (MASK_OVERRIDE_AUTO, MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_ALWAYS_SHOW)
+        try:
+            nxt = order[(order.index(current) + 1) % len(order)]
+        except ValueError:
+            nxt = MASK_OVERRIDE_ALWAYS_MASK
+        return self.set_mask_override(entry_id, nxt)
 
     def toggle_pin(self, entry_id: int) -> bool:
         """Toggle pin status of an entry.

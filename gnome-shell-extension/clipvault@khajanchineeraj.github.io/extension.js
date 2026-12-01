@@ -39,10 +39,22 @@ const IMAGE_MIME_TYPES = [
     'image/svg+xml',
 ];
 
+// KeePassXC / KDE / Chromium password-manager clipboard hints
+const PASSWORD_HINT_MIMES = [
+    'x-kde-passwordManagerHint',
+    'application/x-kde-passwordManagerHint',
+    'x-kde-password',
+    'chromium/x-password',
+    'x-unity-password',
+];
+
 const DBUS_IFACE = `
 <node>
   <interface name="org.gnome.Shell.Extensions.clipvault">
     <method name="InjectClipboardText">
+      <arg type="s" direction="in" name="text"/>
+    </method>
+    <method name="InjectClipboardSecret">
       <arg type="s" direction="in" name="text"/>
     </method>
     <method name="GetStatus">
@@ -98,6 +110,15 @@ export default class ClipVaultExtension extends Extension {
     // cannot take the Wayland clipboard. Injecting via St.Clipboard exercises
     // the same Meta.Selection → forward path used for real app copies.
     InjectClipboardText(text) {
+        this._injectText(text, false);
+    }
+
+    InjectClipboardSecret(text) {
+        // Force password-manager path (capture-text-secret) for smoke tests.
+        this._injectText(text, true);
+    }
+
+    _injectText(text, forceSecret) {
         if (!this._clipboard)
             return;
         this._clipboard.set_text(CLIPBOARD_TYPE, text);
@@ -109,7 +130,10 @@ export default class ClipVaultExtension extends Extension {
         }
         this._debounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DEBOUNCE_MS, () => {
             this._debounceId = 0;
-            this._readAndForward();
+            if (forceSecret)
+                this._forwardText(text, true);
+            else
+                this._readAndForward();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -140,27 +164,51 @@ export default class ClipVaultExtension extends Extension {
         if (this._paused || !this._clipboard)
             return;
 
-        // Fast path: St.Clipboard.get_text covers the common text MIME set.
-        this._clipboard.get_text(CLIPBOARD_TYPE, (_clip, text) => {
+        // Detect password-manager MIME hints, then read text.
+        this._detectPasswordHint(0, (hasHint) => {
             if (this._paused)
                 return;
-            if (text) {
-                let value = text;
-                if (value.endsWith('\0'))
-                    value = value.slice(0, -1);
-                if (value) {
-                    if (value.length > MAX_TEXT_CHARS)
-                        value = value.slice(0, MAX_TEXT_CHARS);
-                    this._activateAction('capture-text', value);
+            this._clipboard.get_text(CLIPBOARD_TYPE, (_clip, text) => {
+                if (this._paused)
                     return;
+                if (text) {
+                    let value = text;
+                    if (value.endsWith('\0'))
+                        value = value.slice(0, -1);
+                    if (value) {
+                        if (value.length > MAX_TEXT_CHARS)
+                            value = value.slice(0, MAX_TEXT_CHARS);
+                        this._forwardText(value, hasHint);
+                        return;
+                    }
                 }
-            }
-            // Fall through to typed MIME reads (images + odd text labels).
-            this._tryMimeTypes([...TEXT_MIME_TYPES, ...IMAGE_MIME_TYPES], 0);
+                // Fall through to typed MIME reads (images + odd text labels).
+                this._tryMimeTypes([...TEXT_MIME_TYPES, ...IMAGE_MIME_TYPES], 0, hasHint);
+            });
         });
     }
 
-    _tryMimeTypes(types, index) {
+    _detectPasswordHint(index, callback) {
+        if (index >= PASSWORD_HINT_MIMES.length) {
+            callback(false);
+            return;
+        }
+        const mime = PASSWORD_HINT_MIMES[index];
+        this._clipboard.get_content(CLIPBOARD_TYPE, mime, (_clip, bytes) => {
+            if (bytes !== null && bytes.get_size() > 0) {
+                callback(true);
+                return;
+            }
+            this._detectPasswordHint(index + 1, callback);
+        });
+    }
+
+    _forwardText(value, hasHint) {
+        const action = hasHint ? 'capture-text-secret' : 'capture-text';
+        this._activateAction(action, value);
+    }
+
+    _tryMimeTypes(types, index, hasHint = false) {
         if (index >= types.length || this._paused)
             return;
 
@@ -169,13 +217,13 @@ export default class ClipVaultExtension extends Extension {
             if (this._paused)
                 return;
             if (bytes === null || bytes.get_size() === 0) {
-                this._tryMimeTypes(types, index + 1);
+                this._tryMimeTypes(types, index + 1, hasHint);
                 return;
             }
 
             const data = bytes.get_data();
             if (!data || data.length === 0) {
-                this._tryMimeTypes(types, index + 1);
+                this._tryMimeTypes(types, index + 1, hasHint);
                 return;
             }
 
@@ -189,18 +237,18 @@ export default class ClipVaultExtension extends Extension {
             try {
                 text = new TextDecoder('utf-8', {fatal: false}).decode(data);
             } catch (e) {
-                this._tryMimeTypes(types, index + 1);
+                this._tryMimeTypes(types, index + 1, hasHint);
                 return;
             }
             if (text.endsWith('\0'))
                 text = text.slice(0, -1);
             if (!text) {
-                this._tryMimeTypes(types, index + 1);
+                this._tryMimeTypes(types, index + 1, hasHint);
                 return;
             }
             if (text.length > MAX_TEXT_CHARS)
                 text = text.slice(0, MAX_TEXT_CHARS);
-            this._activateAction('capture-text', text);
+            this._forwardText(text, hasHint);
         });
     }
 

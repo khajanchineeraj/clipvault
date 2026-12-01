@@ -46,7 +46,7 @@ exit; prints a summary table.
 Release without GHA:
 
 ```bash
-./scripts/release_local.sh 0.2.9
+./scripts/release_local.sh 0.3.2
 ```
 
 GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend
@@ -157,6 +157,16 @@ reason string **must** start with `EXPLICIT:` and be listed here with owner
 approval.
 
 *(None currently.)*
+
+## Password auto-mask + Incognito (0.3.2)
+
+| Area | How tested |
+|------|------------|
+| Heuristics table (PM hint, tokens, JWT/PEM/API, `sunshine`, passphrase, `htop`, URL/email/path/number) | `tests/test_secrets.py` (injectable dict/PATH) |
+| Mask override always_show / always_mask | `tests/test_secrets.py` + storage `mask_override` column |
+| Incognito timer 5/15/30/60 / until-off + expiry | `tests/test_incognito.py` (injectable clock) |
+| Sticky incognito cleared on daemon start | installed-`.deb` smoke writes `incognito_mode=true` then relaunches |
+| PM MIME capture on real clipboard | installed-`.deb` smoke: `scripts/set_clipboard_pm_hint.py` + daemon log / detector |
 
 ## Remaining gaps (accepted post-0.2.7; tracked here)
 

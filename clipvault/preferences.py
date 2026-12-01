@@ -59,16 +59,44 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
         skip_pm_row = Adw.SwitchRow()
         skip_pm_row.set_title("Skip password manager copies")
-        skip_pm_row.set_subtitle("Don't save copies from password managers")
+        skip_pm_row.set_subtitle(
+            "Ignore KeePassXC / Bitwarden offers entirely (default: capture and mask)"
+        )
         skip_pm_row.set_active(self.config.skip_password_managers)
         skip_pm_row.connect(
             "notify::active", lambda r, _: self.config.set("skip_password_managers", r.get_active())
         )
         general_group.add(skip_pm_row)
 
+        duration_row = Adw.ComboRow()
+        duration_row.set_title("Incognito duration")
+        duration_row.set_subtitle("Default when enabling from the tray; the window asks each time")
+        duration_model = Gtk.StringList.new(
+            ["Until I turn it off", "5 minutes", "15 minutes", "30 minutes", "60 minutes"]
+        )
+        duration_row.set_model(duration_model)
+        _dur_map = [None, 5, 15, 30, 60]
+        cur = self.config.incognito_duration_minutes
+        try:
+            duration_row.set_selected(_dur_map.index(cur))
+        except ValueError:
+            duration_row.set_selected(0)
+
+        def _on_duration(_row, _pspec):
+            idx = int(duration_row.get_selected())
+            self.config.set(
+                "incognito_duration_minutes",
+                _dur_map[idx] if idx < len(_dur_map) else None,
+            )
+
+        duration_row.connect("notify::selected", _on_duration)
+        general_group.add(duration_row)
+
         incognito_row = Adw.SwitchRow()
         incognito_row.set_title("Incognito mode")
-        incognito_row.set_subtitle("Don't record clipboard history while enabled")
+        incognito_row.set_subtitle(
+            "Don't record clipboard history while enabled (ends at logout or when the timer expires)"
+        )
         incognito_row.set_active(self.config.incognito_mode)
         incognito_row.connect("notify::active", self._on_incognito_changed)
         general_group.add(incognito_row)
@@ -375,6 +403,12 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
     def _on_incognito_changed(self, row, _):
         paused = row.get_active()
+        if self.daemon and hasattr(self.daemon, "enable_incognito"):
+            if paused:
+                self.daemon.enable_incognito(self.config.incognito_duration_minutes)
+            else:
+                self.daemon.disable_incognito()
+            return
         self.config.set("incognito_mode", paused)
         if self.daemon and self.daemon.monitor:
             self.daemon.monitor.set_paused(paused)
