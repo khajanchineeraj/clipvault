@@ -61,6 +61,25 @@ echo "Full SHA: $(git rev-parse HEAD)"
 echo "Repo: $ROOT"
 echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
 
+# Scope repo-policy credentials to the access-check process only.
+# If CLIPVAULT_REPO_ACCESS_TOKEN / GITHUB_TOKEN / GH_TOKEN stay exported for the
+# whole suite, pip/docker/checkout-controlled steps inherit them.
+REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-}"
+unset CLIPVAULT_REPO_ACCESS_TOKEN || true
+# Do not leave generic GitHub tokens in the suite environment either; the
+# access checker may still resolve via `gh auth token` (process-local).
+unset GITHUB_TOKEN GH_TOKEN || true
+
+run_repo_access_check() {
+  if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
+    # Pass the admin-read credential only to this one child process.
+    env CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
+      python3 ./scripts/check_repo_access.py
+  else
+    python3 ./scripts/check_repo_access.py
+  fi
+}
+
 python3 -m pip install -q --upgrade pip >/dev/null
 python3 -m pip install -q ruff bandit coverage >/dev/null
 python3 -m pip install -q -r requirements.txt >/dev/null || true
@@ -69,7 +88,7 @@ chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/nul
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
 run_required "commitlint" ./scripts/check_commitlint.sh
-run_required "repo-access" python3 ./scripts/check_repo_access.py
+run_required "repo-access" run_repo_access_check
 run_required "dep-vulns" ./scripts/check_dep_vulns.sh
 run_required "ruff-check" ruff check clipvault tests scripts fuzz
 run_required "ruff-format" ruff format --check clipvault tests scripts fuzz

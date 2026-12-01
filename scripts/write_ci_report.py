@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import html
 import sys
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree.ElementTree import Element, ElementTree, SubElement
@@ -36,15 +37,19 @@ def write_markdown(
     coverage: str,
     ubuntu: str,
     rows: list[tuple[str, str, str]],
+    run_id: str,
 ) -> None:
     passed = sum(1 for _, s, _ in rows if s == "PASS")
     failed = sum(1 for _, s, _ in rows if s == "FAIL")
     skipped = sum(1 for _, s, _ in rows if s == "SKIP")
+    result = "PASS" if failed == 0 else "FAIL"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = [
         "# ClipVault local CI report",
         "",
         f"- **Commit:** `{sha}`",
+        f"- **Run ID:** `{run_id}`",
+        f"- **Result:** `{result}`",
         f"- **Generated:** {now}",
         f"- **Coverage:** {coverage}",
         f"- **Ubuntu images tested:** {ubuntu}",
@@ -66,15 +71,19 @@ def write_junit(
     *,
     sha: str,
     rows: list[tuple[str, str, str]],
+    run_id: str,
 ) -> None:
+    failures = sum(1 for _, s, _ in rows if s == "FAIL")
     suite = Element(
         "testsuite",
         name="ci_local",
         tests=str(len(rows)),
-        failures=str(sum(1 for _, s, _ in rows if s == "FAIL")),
+        failures=str(failures),
         skipped=str(sum(1 for _, s, _ in rows if s == "SKIP")),
     )
     suite.set("commit", sha)
+    suite.set("run_id", run_id)
+    suite.set("result", "PASS" if failures == 0 else "FAIL")
     for name, status, note in rows:
         case = SubElement(suite, "testcase", classname="ci_local", name=name)
         if status == "FAIL":
@@ -97,9 +106,17 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     text = args.results.read_text(encoding="utf-8") if args.results else sys.stdin.read()
     rows = parse_results(text)
-    write_markdown(args.md, sha=args.sha, coverage=args.coverage, ubuntu=args.ubuntu, rows=rows)
-    write_junit(args.junit, sha=args.sha, rows=rows)
-    print(f"Wrote {args.md} and {args.junit}")
+    run_id = uuid.uuid4().hex
+    write_markdown(
+        args.md,
+        sha=args.sha,
+        coverage=args.coverage,
+        ubuntu=args.ubuntu,
+        rows=rows,
+        run_id=run_id,
+    )
+    write_junit(args.junit, sha=args.sha, rows=rows, run_id=run_id)
+    print(f"Wrote {args.md} and {args.junit} (run_id={run_id})")
     return 0
 
 

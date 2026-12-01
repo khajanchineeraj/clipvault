@@ -16,6 +16,7 @@ Checks:
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import subprocess
@@ -78,9 +79,42 @@ def resolve_token() -> str:
     tok = _token_from_env() or _token_from_gh()
     if not tok:
         raise AccessError(
-            "No GitHub token available (set GITHUB_TOKEN/GH_TOKEN or run gh auth login)"
+            "No GitHub token available (set CLIPVAULT_REPO_ACCESS_TOKEN for "
+            "this process only, or run gh auth login)"
         )
     return tok
+
+
+def scrub_token_env() -> None:
+    """Remove repo-policy credentials from this process environment.
+
+    Call after resolve_token() so accidental child processes cannot inherit an
+    exported admin-read PAT. Prefer passing CLIPVAULT_REPO_ACCESS_TOKEN only to
+    this script (see scripts/ci_local.sh).
+    """
+    for key in ("CLIPVAULT_REPO_ACCESS_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"):
+        os.environ.pop(key, None)
+
+
+def exclude_hits_default_branch(exclude: list[Any], default_branch: str) -> list[str]:
+    """Return exclude patterns that effectively match the default branch.
+
+    GitHub ruleset ``ref_name.exclude`` entries are glob-style patterns; a match
+    removes the ref from the ruleset even when ``~DEFAULT_BRANCH`` is included.
+    """
+    refs = (
+        f"refs/heads/{default_branch}",
+        default_branch,
+        "~DEFAULT_BRANCH",
+    )
+    hits: list[str] = []
+    for raw in exclude:
+        pat = str(raw)
+        for ref in refs:
+            if pat == ref or fnmatch.fnmatchcase(ref, pat):
+                hits.append(pat)
+                break
+    return sorted(set(hits))
 
 
 def api_get(token: str, path: str, *, accept: str | None = None) -> Any:
@@ -144,9 +178,21 @@ def api_get_paginated(token: str, path: str) -> list[Any]:
     return items
 
 
-def api_get_paginated_keyed(token: str, path: str, key: str) -> list[Any]:
-    """Paginate GitHub envelope responses like {key: [...], total_count: N}."""
+def api_get_paginated_keyed(
+    token: str,
+    path: str,
+    key: str,
+    *,
+    require_total_count: bool = False,
+) -> list[Any]:
+    """Paginate GitHub envelope responses like {key: [...], total_count: N}.
+
+    When ``require_total_count`` is true (app installations), every page must
+    include ``total_count`` and the aggregated length must equal it — otherwise
+    fail closed as incomplete inventory.
+    """
     items: list[Any] = []
+    reported_total: int | None = None
     url = path if path.startswith("http") else f"{API}{path}"
     if "?" not in url:
         url = f"{url}?per_page=100"
@@ -169,6 +215,23 @@ def api_get_paginated_keyed(token: str, path: str, key: str) -> list[Any]:
                     raise AccessError(
                         f"Expected object with {key!r} from {url}, got {type(payload)}"
                     )
+                if "total_count" in payload:
+                    tc = payload["total_count"]
+                    if not isinstance(tc, int) or tc < 0:
+                        raise AccessError(
+                            f"Invalid total_count={tc!r} from {url} (want non-negative int)"
+                        )
+                    if reported_total is None:
+                        reported_total = tc
+                    elif reported_total != tc:
+                        raise AccessError(
+                            f"total_count changed across pages for {path}: "
+                            f"{reported_total} -> {tc}"
+                        )
+                elif require_total_count:
+                    raise AccessError(
+                        f"Incomplete inventory from {url}: total_count omitted"
+                    )
                 chunk = payload.get(key) or []
                 if not isinstance(chunk, list):
                     raise AccessError(f"Expected list at {key!r} from {url}")
@@ -185,6 +248,22 @@ def api_get_paginated_keyed(token: str, path: str, key: str) -> list[Any]:
             raise AccessError(f"GitHub API HTTP {e.code} for {url}: {detail}") from e
         except urllib.error.URLError as e:
             raise AccessError(f"GitHub API unreachable for {url}: {e}") from e
+
+    if require_total_count:
+        if reported_total is None:
+            raise AccessError(
+                f"Incomplete inventory for {path}: total_count never reported"
+            )
+        if len(items) != reported_total:
+            raise AccessError(
+                f"Incomplete pagination for {path}: got {len(items)} items, "
+                f"total_count={reported_total}"
+            )
+    elif reported_total is not None and len(items) != reported_total:
+        raise AccessError(
+            f"Incomplete pagination for {path}: got {len(items)} items, "
+            f"total_count={reported_total}"
+        )
     return items
 
 
@@ -193,8 +272,12 @@ def check_collaborators(token: str) -> list[str]:
     collabs = api_get_paginated(token, f"/repos/{OWNER}/{REPO}/collaborators?affiliation=all")
     privileged: list[str] = []
     for c in collabs:
-        login = c.get("login") or ""
-        perms = c.get("permissions") or {}
+        login = c.get("login") or "?"
+        if "permissions" not in c or not isinstance(c.get("permissions"), dict):
+            raise AccessError(
+                f"Collaborator {login!r}: permissions omitted/invalid (incomplete)"
+            )
+        perms = c["permissions"]
         if perms.get("admin") or perms.get("maintain") or perms.get("push"):
             privileged.append(login)
     unexpected = sorted({p for p in privileged if p != ALLOWED_OWNER})
@@ -230,13 +313,14 @@ def check_ruleset(token: str) -> list[str]:
         raise AccessError(
             f"{REQUIRED_RULESET}: conditions.ref_name.include={include!r}, want '~DEFAULT_BRANCH'"
         )
-    # Exclusions win over includes — reject if default branch is excluded.
-    blocked = {
-        f"refs/heads/{default_branch}",
-        default_branch,
-        "~DEFAULT_BRANCH",
-    }
-    hit = sorted(set(exclude) & blocked)
+    # Exclusions win over includes — reject if any exclude pattern effectively
+    # matches the default branch (exact or glob), not only string equality.
+    if not isinstance(exclude, list):
+        raise AccessError(
+            f"{REQUIRED_RULESET}: conditions.ref_name.exclude invalid "
+            f"(want list, got {type(exclude)})"
+        )
+    hit = exclude_hits_default_branch(exclude, default_branch)
     if hit:
         raise AccessError(
             f"{REQUIRED_RULESET}: default branch excluded from ruleset "
@@ -297,7 +381,9 @@ def check_app_installations(token: str) -> list[str]:
     notes: list[str] = []
     path = f"/repos/{OWNER}/{REPO}/installations"
     try:
-        installations = api_get_paginated_keyed(token, path, "installations")
+        installations = api_get_paginated_keyed(
+            token, path, "installations", require_total_count=True
+        )
     except AccessError as e:
         raise AccessError(
             "Cannot inventory GitHub App installations for this repository "
@@ -316,8 +402,16 @@ def check_app_installations(token: str) -> list[str]:
     seen: list[str] = []
     for inst in installations:
         slug = str(inst.get("app_slug") or inst.get("app_id") or "?")
-        perms = inst.get("permissions") or {}
-        contents = (perms.get("contents") or "").lower()
+        if "permissions" not in inst or not isinstance(inst.get("permissions"), dict):
+            raise AccessError(
+                f"GitHub App {slug}: permissions omitted/invalid (incomplete inventory)"
+            )
+        perms = inst["permissions"]
+        if "contents" not in perms:
+            raise AccessError(
+                f"GitHub App {slug}: permissions.contents omitted (incomplete inventory)"
+            )
+        contents = str(perms.get("contents") or "").lower()
         seen.append(f"{slug}:contents={contents or 'none'}")
         if contents == "write":
             writers.append(slug)
@@ -353,8 +447,11 @@ def main(argv: list[str] | None = None) -> int:
     del argv  # unused; kept for testability
     try:
         token = resolve_token()
+        # Drop env credentials immediately so only this process holds ``token``.
+        scrub_token_env()
         notes = run_checks(token)
     except AccessError as e:
+        scrub_token_env()
         print(f"REPO ACCESS CHECK FAILED: {e}", file=sys.stderr)
         return 1
     print("REPO ACCESS CHECK OK")

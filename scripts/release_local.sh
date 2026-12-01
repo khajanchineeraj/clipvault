@@ -55,37 +55,58 @@ MARKER=".ci_local_green_${HEAD_SHA}"
 date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
 
 # Preserve ci_local reports across dist/ wipe (build_deb recreates dist/).
-# Only keep reports whose embedded commit already matches HEAD_SHA — never
-# re-stamp a mismatched leftover from another run / --skip-ci checkout.
+# Require a matching PASS pair (same commit + run_id); never re-stamp leftovers.
 REPORT_STAGE="$(mktemp -d /tmp/clipvault-ci-reports.XXXXXX)"
 cleanup_report_stage() { rm -rf "$REPORT_STAGE"; }
 trap cleanup_report_stage EXIT
-report_embedded_sha() {
-  local f="$1"
-  case "$f" in
-    *.md)
-      sed -n 's/^- \*\*Commit:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1
-      ;;
-    *.xml)
-      # write_ci_report sets <testsuite ... commit="...">
-      sed -n 's/.*[[:space:]]commit="\([^"]*\)".*/\1/p' "$f" | head -1
-      ;;
-    *)
-      echo ""
-      ;;
-  esac
+report_field() {
+  # report_field <file> <commit|run_id|result>
+  local f="$1" field="$2"
+  if [[ "$f" == *.md ]]; then
+    case "$field" in
+      commit) sed -n 's/^- \*\*Commit:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      run_id) sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      result) sed -n 's/^- \*\*Result:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      *) echo "" ;;
+    esac
+  elif [[ "$f" == *.xml ]]; then
+    case "$field" in
+      commit) sed -n 's/.*[[:space:]]commit="\([^"]*\)".*/\1/p' "$f" | head -1 ;;
+      run_id) sed -n 's/.*[[:space:]]run_id="\([^"]*\)".*/\1/p' "$f" | head -1 ;;
+      result) sed -n 's/.*[[:space:]]result="\([^"]*\)".*/\1/p' "$f" | head -1 ;;
+      *) echo "" ;;
+    esac
+  else
+    echo ""
+  fi
 }
-for f in ci-report.md ci-report.junit.xml; do
-  if [[ -f "dist/$f" ]]; then
-    embedded="$(report_embedded_sha "dist/$f")"
-    if [[ -n "$embedded" && "$embedded" == "$HEAD_SHA" ]]; then
-      cp -a "dist/$f" "$REPORT_STAGE/$f"
-      printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/${f}.sha"
+MD_REPORT="dist/ci-report.md"
+XML_REPORT="dist/ci-report.junit.xml"
+if [[ -f "$MD_REPORT" || -f "$XML_REPORT" ]]; then
+  if [[ ! -f "$MD_REPORT" || ! -f "$XML_REPORT" ]]; then
+    echo "WARNING: omitting CI reports (need both md+junit from the same run)"
+  else
+    md_sha="$(report_field "$MD_REPORT" commit)"
+    xml_sha="$(report_field "$XML_REPORT" commit)"
+    md_run="$(report_field "$MD_REPORT" run_id)"
+    xml_run="$(report_field "$XML_REPORT" run_id)"
+    md_res="$(report_field "$MD_REPORT" result)"
+    xml_res="$(report_field "$XML_REPORT" result)"
+    if [[ "$md_sha" != "$HEAD_SHA" || "$xml_sha" != "$HEAD_SHA" ]]; then
+      echo "WARNING: omitting CI reports (commit md=${md_sha:-none} xml=${xml_sha:-none} want $HEAD_SHA)"
+    elif [[ -z "$md_run" || "$md_run" != "$xml_run" ]]; then
+      echo "WARNING: omitting CI reports (run_id mismatch md=${md_run:-none} xml=${xml_run:-none})"
+    elif [[ "$md_res" != "PASS" || "$xml_res" != "PASS" ]]; then
+      echo "WARNING: omitting CI reports (result md=${md_res:-none} xml=${xml_res:-none}; want PASS)"
     else
-      echo "WARNING: omitting dist/$f (embedded commit '${embedded:-none}' != $HEAD_SHA)"
+      for f in ci-report.md ci-report.junit.xml; do
+        cp -a "dist/$f" "$REPORT_STAGE/$f"
+        printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/${f}.sha"
+      done
+      echo "Staged CI reports for $HEAD_SHA (run_id=$md_run, result=PASS)"
     fi
   fi
-done
+fi
 
 echo "=== Build release assets ==="
 rm -rf dist
@@ -250,8 +271,32 @@ if [[ "$SIGN_OK" -eq 1 ]]; then
 fi
 
 if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
-  echo "Release $TAG exists; uploading assets"
+  echo "Release $TAG exists; refreshing notes and uploading assets"
+  # Drop stale CI evidence not included in this run so SHA256SUMS stays consistent.
+  mapfile -t EXISTING_ASSETS < <(
+    gh release view "$TAG" -R khajanchineeraj/clipvault --json assets \
+      --jq '.assets[].name' 2>/dev/null || true
+  )
+  for stale in ci-report.md ci-report.junit.xml; do
+    want=0
+    for a in "${ASSETS[@]}"; do
+      if [[ "$(basename "$a")" == "$stale" ]]; then
+        want=1
+        break
+      fi
+    done
+    if [[ "$want" -eq 0 ]]; then
+      for existing in "${EXISTING_ASSETS[@]:-}"; do
+        if [[ "$existing" == "$stale" ]]; then
+          echo "Removing stale release asset $stale (not in this run)"
+          gh release delete-asset "$TAG" "$stale" -R khajanchineeraj/clipvault --yes
+          break
+        fi
+      done
+    fi
+  done
   gh release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+  gh release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
 else
   gh release create "$TAG" "${ASSETS[@]}" \
     -R khajanchineeraj/clipvault \
