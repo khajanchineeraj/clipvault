@@ -90,14 +90,16 @@ def describe_action_state(action: str) -> str:
             "org.gtk.Actions",
             "Describe",
             GLib.Variant("(s)", (action,)),
-            GLib.VariantType("(basv)"),
+            None,  # reply type varies across GLib/GTK (avoid (basv) mismatch)
             0,
             3000,
             None,
         )
-        # (b enabled, as parameter_types, v state)
+        # Typical: (b enabled, as/av parameter_types, v state)
         unpacked = result.unpack()
-        state = unpacked[2] if len(unpacked) >= 3 else ""
+        state = unpacked[2] if isinstance(unpacked, tuple) and len(unpacked) >= 3 else unpacked
+        if isinstance(state, tuple) and len(state) >= 3:
+            state = state[2]
         if isinstance(state, str):
             return state
         if hasattr(state, "get_string"):

@@ -46,26 +46,54 @@ def _bus():
 
 
 def _describe_tray_recent() -> dict:
+    """Read tray-recent action state via org.gtk.Actions.Describe.
+
+    Reply typing differs across GLib/GTK builds (``(basv)`` vs looser nesting),
+    so accept any reply type and fall back to the tray helper's parser.
+    """
     from gi.repository import GLib
 
     from clipvault import APP_ID, APP_PATH
 
     bus = _bus()
-    result = bus.call_sync(
-        APP_ID,
-        APP_PATH,
-        "org.gtk.Actions",
-        "Describe",
-        GLib.Variant("(s)", ("tray-recent",)),
-        GLib.VariantType("(basv)"),
-        0,
-        5000,
-        None,
-    )
-    state = result.unpack()[2]
-    if not isinstance(state, str):
-        state = state.unpack() if hasattr(state, "unpack") else str(state)
-    return json.loads(state or "{}")
+    raw = ""
+    try:
+        result = bus.call_sync(
+            APP_ID,
+            APP_PATH,
+            "org.gtk.Actions",
+            "Describe",
+            GLib.Variant("(s)", ("tray-recent",)),
+            None,  # accept platform-specific Describe reply type
+            0,
+            5000,
+            None,
+        )
+        unpacked = result.unpack()
+        # Typical: (enabled: bool, param_types, state)
+        state = unpacked[2] if isinstance(unpacked, tuple) and len(unpacked) >= 3 else unpacked
+        if isinstance(state, tuple) and len(state) >= 3:
+            state = state[2]
+        if isinstance(state, str):
+            raw = state
+        elif hasattr(state, "get_string"):
+            raw = state.get_string()
+        elif hasattr(state, "unpack"):
+            val = state.unpack()
+            raw = val if isinstance(val, str) else (json.dumps(val) if val is not None else "")
+        elif state is not None:
+            raw = str(state)
+    except Exception as e:
+        print(f"Describe via Gio failed ({e}); trying tray_helper", flush=True)
+        from clipvault.tray_helper import describe_action_state
+
+        raw = describe_action_state("tray-recent")
+
+    if not raw:
+        from clipvault.tray_helper import describe_action_state
+
+        raw = describe_action_state("tray-recent")
+    return json.loads(raw or "{}")
 
 
 def _activate(action: str, param: str | None = None) -> None:
