@@ -4,6 +4,7 @@ clipvault (0.3.6-1) UNRELEASED; urgency=medium
   * Raise pip cryptography floor to >=50.0.2 (OSV-clean); hashed lockfile.
   * Atheris fuzz targets under fuzz/; dep-vuln + fuzz gates in ci_local.
   * .deb still Depends on unversioned apt python3-cryptography.
+  * Fix X11 clipboard smoke race (xclip vs paste-back); invalidate stale reads.
 
  -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Tue, 01 Dec 2026 12:00:00 +0000
 

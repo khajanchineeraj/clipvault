@@ -126,6 +126,30 @@ class TestClipboardMonitorHelpers(unittest.TestCase):
         self.assertEqual(seen[0][1], "png")
         texture.save_to_png_bytes.assert_called_once()
 
+    def test_stale_texture_read_ignored_after_gen_bump(self):
+        """In-flight reads from a previous clipboard owner must not fire on_image."""
+        seen = []
+        mon = ClipboardMonitor(on_image=lambda d, f: seen.append((d, f)))
+        mon._clipboard_gen = 1
+        gbytes = mock.Mock()
+        gbytes.get_data.return_value = b"\x89PNG\r\n\x1a\nstale"
+        texture = mock.Mock()
+        texture.save_to_png_bytes.return_value = gbytes
+        clipboard = mock.Mock()
+        clipboard.read_texture_finish.return_value = texture
+        mon._on_texture_read(clipboard, mock.Mock(), gen=0)
+        self.assertEqual(seen, [])
+        clipboard.read_texture_finish.assert_not_called()
+
+    def test_set_clipboard_text_bumps_generation(self):
+        mon = ClipboardMonitor()
+        mon.clipboard = mock.Mock()
+        before = mon._clipboard_gen
+        mon.set_clipboard_text("paste-back")
+        self.assertEqual(mon._clipboard_gen, before + 1)
+        self.assertEqual(mon.last_text, "paste-back")
+        mon.clipboard.set_content.assert_called_once()
+
     def test_set_clipboard_text_noop_without_clipboard(self):
         mon = ClipboardMonitor()
         mon.clipboard = None

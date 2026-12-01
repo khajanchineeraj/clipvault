@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Real X11/GTK clipboard capture under Xvfb + dbus (no mocks, no skips).
 # Exercises ClipboardMonitor text + image paths. Failures and tracebacks exit non-zero.
+#
+# Capture uses external xclip only (simulates another app). Do NOT call
+# set_clipboard_* during the capture step — paste-back sets last_* / bumps
+# _clipboard_gen and races with in-flight Gdk async reads (CI flake:
+# "image capture timeout" with text OK). Paste-back is checked separately
+# via a Gdk read_texture finish callback (real readiness, not sleeps).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +52,7 @@ export CLIPVAULT_FORCE_FILE_KEYRING=1
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
 python3 - <<'PY'
-import os, sys, time, struct, zlib, subprocess, tempfile, pathlib
+import os, sys, struct, zlib, subprocess, tempfile, pathlib
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
@@ -56,105 +62,129 @@ from clipvault.monitor import ClipboardMonitor
 
 assert hasattr(Gdk.Texture, "save_to_png_bytes")
 
-got = {"text": None, "image": None}
+got = {"text": None, "image": None, "pasteback_ok": False}
+# Explicit phases so callbacks advance exactly once (no poll loops).
+phase = {"n": "start"}
 # GApplication ids must be lowercase
 app = Gtk.Application(application_id="io.github.khajanchineeraj.clipvault.x11smoke")
 app.hold()
+mon_holder = {"mon": None}
+marker = "clipvault-x11-smoke-text"
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(
+        ">I", zlib.crc32(tag + data) & 0xffffffff
+    )
+
+raw = b"\x00\x00\x00\x00"
+png = (
+    b"\x89PNG\r\n\x1a\n"
+    + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+    + chunk(b"IDAT", zlib.compress(raw))
+    + chunk(b"IEND", b"")
+)
 
 def fail(msg):
     print("ERROR:", msg, got, file=sys.stderr)
+    mon = mon_holder["mon"]
+    if mon is not None:
+        try:
+            mon.stop()
+        except Exception:
+            pass
     app.release()
     app.quit()
     return False
 
+def succeed():
+    print("X11 CLIPBOARD SMOKE OK", flush=True)
+    mon = mon_holder["mon"]
+    if mon is not None:
+        mon.stop()
+    app.release()
+    app.quit()
+    return False
+
+def on_text(t):
+    got["text"] = t
+    # Readiness: text callback itself advances the state machine (once).
+    if phase["n"] == "await_text" and marker in (t or ""):
+        phase["n"] = "await_image"
+        GLib.idle_add(step_image)
+
+def on_image(data, fmt):
+    got["image"] = (data, fmt)
+    # Readiness: image callback advances to paste-back check (once).
+    if phase["n"] == "await_image" and data and data.startswith(b"\x89PNG"):
+        phase["n"] = "await_pasteback"
+        GLib.idle_add(step_pasteback)
+
 def step_text():
     mon = ClipboardMonitor(on_text=on_text, on_image=on_image)
+    mon_holder["mon"] = mon
     mon.start()
     if not mon._monitoring:
         return fail("monitor failed to start (no display?)")
-    marker = "clipvault-x11-smoke-text"
-    # External xclip simulates another app. set_clipboard_text sets last_text
-    # first to avoid echo (daemon paste-back) — that would skip the callback.
+    phase["n"] = "await_text"
+    # External xclip only — set_clipboard_text would suppress the capture echo.
     subprocess.run(
         ["xclip", "-selection", "clipboard", "-i"],
         input=marker.encode(),
         check=True,
     )
-
-    polls = {"n": 0}
-
-    def check_text(_):
-        polls["n"] += 1
-        if got["text"] and marker in got["text"]:
-            GLib.idle_add(step_image, mon)
-            return False
-        if polls["n"] > 80:
-            fail("text capture timeout")
-            return False
-        return True
-
-    GLib.timeout_add(100, check_text, None)
     return False
 
-def on_text(t):
-    got["text"] = t
-
-def on_image(data, fmt):
-    got["image"] = (data, fmt)
-
-def step_image(mon):
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(
-            ">I", zlib.crc32(tag + data) & 0xffffffff
-        )
-    raw = b"\x00\x00\x00\x00"
-    png = (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw))
-        + chunk(b"IEND", b"")
-    )
-    # External image via xclip (simulates another app)
+def step_image():
+    # External image via xclip only. Mixing set_clipboard_image here races:
+    # it steals ownership (cancelling the xclip texture read) and suppresses
+    # its own paste-back echo via last_image_hash / _clipboard_gen.
     p = pathlib.Path(tempfile.gettempdir()) / "clipvault-x11-smoke.png"
     p.write_bytes(png)
     subprocess.run(
         ["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(p)],
         check=True,
     )
-    # Also set via monitor API so we exercise set_clipboard_image
+    return False
+
+def step_pasteback():
+    """Exercise set_clipboard_image; prove content via Gdk finish callback."""
+    mon = mon_holder["mon"]
     mon.set_clipboard_image(png)
 
-    polls = {"n": 0}
-
-    def check_image(_):
-        polls["n"] += 1
-        if got["image"] and got["image"][0].startswith(b"\x89PNG"):
-            # Also prove xclip text round-trip into GDK
+    def on_pasteback_texture(clipboard, result):
+        try:
+            texture = clipboard.read_texture_finish(result)
+            if texture is None:
+                fail("paste-back texture missing")
+                return
+            gbytes = texture.save_to_png_bytes()
+            buf = bytes(gbytes.get_data()) if gbytes is not None else b""
+            if not buf.startswith(b"\x89PNG"):
+                fail("paste-back not PNG")
+                return
+            got["pasteback_ok"] = True
+            phase["n"] = "done"
+            # External text round-trip into GDK still works after image paste-back
             subprocess.run(
                 ["xclip", "-selection", "clipboard", "-i"],
                 input=b"clipvault-x11-external-text",
                 check=True,
             )
-            print("X11 CLIPBOARD SMOKE OK", flush=True)
-            mon.stop()
-            app.release()
-            app.quit()
-            return False
-        if polls["n"] > 200:
-            fail("image capture timeout")
-            return False
-        return True
+            succeed()
+        except Exception as e:
+            fail(f"paste-back read failed: {e}")
 
-    GLib.timeout_add(100, check_image, None)
+    mon.clipboard.read_texture_async(None, on_pasteback_texture)
     return False
 
-def on_activate(a):
+def on_activate(_a):
     GLib.idle_add(step_text)
 
 app.connect("activate", on_activate)
+# Hard deadline only — success path is callback-driven, not sleep/poll based.
 GLib.timeout_add_seconds(40, lambda: fail("hard timeout"))
 app.run(None)
-if not (got["text"] and got["image"]):
+if not (got["text"] and got["image"] and got["pasteback_ok"]):
     print("ERROR: incomplete capture", got, file=sys.stderr)
     sys.exit(1)
 sys.exit(0)

@@ -38,6 +38,9 @@ class ClipboardMonitor:
         self.paused = paused
         self.skip_password_managers = False
         self._pending_pm_hint = False
+        # Bumped on local paste-back so in-flight async reads from a previous
+        # clipboard owner are ignored (avoids races with xclip/wl-copy).
+        self._clipboard_gen = 0
 
         # MIME types that indicate sensitive content (password managers)
         self.sensitive_mime_types = {
@@ -81,10 +84,13 @@ class ClipboardMonitor:
             return
 
         pm_hint = self._has_password_hint(clipboard)
+        gen = self._clipboard_gen
         # Prefer image MIME when present so PNG is not ingested as text
         # (GDK/X11 can sometimes synthesize a text offer for image/png).
         if self._has_image_offer(clipboard) and not pm_hint:
-            clipboard.read_texture_async(None, self._on_texture_read)
+            clipboard.read_texture_async(
+                None, lambda c, r: self._on_texture_read(c, r, gen)
+            )
             return
 
         # Password-manager offers are captured (masked), not skipped, unless
@@ -94,7 +100,7 @@ class ClipboardMonitor:
             return
 
         self._pending_pm_hint = pm_hint
-        clipboard.read_text_async(None, self._on_text_read)
+        clipboard.read_text_async(None, lambda c, r: self._on_text_read(c, r, gen))
 
     def _has_image_offer(self, clipboard) -> bool:
         """True if the clipboard advertises an image MIME type."""
@@ -153,8 +159,10 @@ class ClipboardMonitor:
         non_text = sum(1 for ch in sample if ord(ch) < 9 or (13 < ord(ch) < 32))
         return non_text > max(8, len(sample) // 8)
 
-    def _on_text_read(self, clipboard, result):
+    def _on_text_read(self, clipboard, result, gen: int | None = None):
         """Handle text read result."""
+        if gen is not None and gen != self._clipboard_gen:
+            return
         try:
             text = clipboard.read_text_finish(result)
 
@@ -178,10 +186,14 @@ class ClipboardMonitor:
             logger.debug(f"No text content or error: {e}")
 
         # If no usable text, check for image
-        clipboard.read_texture_async(None, self._on_texture_read)
+        clipboard.read_texture_async(
+            None, lambda c, r: self._on_texture_read(c, r, self._clipboard_gen)
+        )
 
-    def _on_texture_read(self, clipboard, result):
+    def _on_texture_read(self, clipboard, result, gen: int | None = None):
         """Handle texture/image read result."""
+        if gen is not None and gen != self._clipboard_gen:
+            return
         try:
             texture = clipboard.read_texture_finish(result)
 
@@ -211,6 +223,8 @@ class ClipboardMonitor:
         if not self.clipboard:
             return
 
+        # Invalidate in-flight reads from the previous owner before we paste back.
+        self._clipboard_gen += 1
         self.last_text = text
         self.clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
         logger.debug("Clipboard text set (%d chars)", len(text))
@@ -232,12 +246,16 @@ class ClipboardMonitor:
             pixbuf = loader.get_pixbuf()
 
             if pixbuf:
-                # Create texture from pixbuf
-                from gi.repository import Gdk
-
                 texture = Gdk.Texture.new_for_pixbuf(pixbuf)
-
-                self.last_image_hash = hash(image_data)
+                # Hash the same PNG encoding the capture path uses so paste-back
+                # echo is suppressed; hashing the input file bytes can mismatch
+                # save_to_png_bytes() output and either re-ingest or race.
+                gbytes = texture.save_to_png_bytes()
+                encoded = bytes(gbytes.get_data()) if gbytes is not None else b""
+                self.last_image_hash = hash(encoded) if encoded else hash(image_data)
+                # Invalidate in-flight async reads (e.g. from a concurrent xclip
+                # owner-change) before replacing clipboard content.
+                self._clipboard_gen += 1
                 self.clipboard.set_content(Gdk.ContentProvider.new_for_value(texture))
                 logger.debug(f"Set clipboard to image: {len(image_data)} bytes")
 
