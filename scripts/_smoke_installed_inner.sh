@@ -13,7 +13,7 @@ apt-get install -y --no-install-recommends \
   gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
   gir1.2-ayatanaappindicator3-0.1 \
   adwaita-icon-theme librsvg2-common wl-clipboard \
-  xvfb dbus-x11 xclip xdotool libglib2.0-bin \
+  xvfb dbus-x11 xclip xdotool imagemagick libglib2.0-bin \
   adduser sudo
 
 DEB="$(ls -1 /deb/clipvault_*_all.deb | head -1)"
@@ -304,6 +304,12 @@ assert images, f"expected at least one image/* history entry, got {hist!r}"
 assert any(e.get("data", b"").startswith(b"\x89PNG") for e in images), images
 print("IMAGE CAPTURE OK")
 PY
+
+# Image row thumbnails (Gtk.Picture in-memory; no plaintext cache dumps)
+CLIPVAULT_USE_INSTALLED=1 \
+CLIPVAULT_IMAGE_PREVIEW_OUT="$HOME/image-preview" \
+  python3 /scripts/smoke_image_preview.py
+echo "IMAGE PREVIEW UI OK"
 
 # Password-manager hint: real clipboard offer with x-kde-passwordManagerHint
 python3 /scripts/set_clipboard_pm_hint.py 'pmHintSecret1!'

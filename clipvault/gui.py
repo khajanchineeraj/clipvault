@@ -12,6 +12,12 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from .autoclear import AutoClearManager
 from .icons import install_icon_theme, make_image, set_button_icon
+from .image_preview import (
+    POPOVER_PREVIEW_MAX,
+    ROW_THUMB_MAX,
+    load_scaled_texture,
+    make_picture,
+)
 from .secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
     MASK_OVERRIDE_ALWAYS_SHOW,
@@ -62,6 +68,11 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         self.on_changed = on_changed
         self.revealed = False
         self.locked = locked
+        self.thumb_picture = None
+        self.preview_popover = None
+        self._row_texture = None
+        self._popover_texture = None
+        self._image_full_size = (0, 0)
 
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         box.set_margin_start(12)
@@ -81,6 +92,8 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             self.set_child(box)
             self.set_activatable(False)
             return
+
+        is_image = str(entry.get("type", "")).startswith("image")
 
         if entry["type"] == "text":
             text = entry.get("text", "")
@@ -111,26 +124,34 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
                 gesture.connect("pressed", self._on_reveal_clicked)
                 self.text_label.add_controller(gesture)
                 self.text_label.set_tooltip_text("Click to reveal")
+        elif is_image:
+            self._build_image_preview(box, content_box)
         else:
-            label = Gtk.Label(label=f"Image ({entry['type']})")
+            label = Gtk.Label(label=f"{entry.get('type', 'item')}")
             label.set_xalign(0)
             content_box.append(label)
 
         meta = _relative_time(entry.get("timestamp", ""))
         if entry.get("in_memory"):
             meta = (meta + " · memory-only").strip(" ·")
+        if is_image and self._image_full_size[0] > 0:
+            meta = (
+                f"{self._image_full_size[0]}×{self._image_full_size[1]}"
+                + (f" · {meta}" if meta else "")
+            ).strip(" ·")
         time_label = Gtk.Label(label=meta)
         time_label.set_xalign(0)
         time_label.add_css_class("dim-label")
         time_label.add_css_class("caption")
         content_box.append(time_label)
 
-        box.append(content_box)
+        if content_box.get_parent() is None:
+            box.append(content_box)
 
         action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
         self.sens_btn = None
-        if entry["type"] == "text":
+        if entry["type"] == "text" or is_image:
             override = entry.get("mask_override", MASK_OVERRIDE_AUTO)
             self.sens_btn = Gtk.Button()
             if override == MASK_OVERRIDE_ALWAYS_MASK:
@@ -164,6 +185,119 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
         box.append(action_box)
         self.set_child(box)
+
+    def _image_should_mask(self) -> bool:
+        """True when the thumbnail must stay hidden (masking / not revealed)."""
+        if not self.enable_masking:
+            return False
+        override = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
+        if override == MASK_OVERRIDE_ALWAYS_SHOW:
+            return False
+        if override == MASK_OVERRIDE_ALWAYS_MASK:
+            return not self.revealed
+        # Auto: hide when explicitly marked sensitive (images have no text heuristics)
+        if self.entry.get("marked_sensitive"):
+            return not self.revealed
+        return False
+
+    def _build_image_preview(self, box: Gtk.Box, content_box: Gtk.Box) -> None:
+        """Attach in-memory thumbnail + label; optional larger popover on hover."""
+        ctype = str(self.entry.get("type", "image"))
+        data = self.entry.get("data") or b""
+        masked = self._image_should_mask()
+
+        thumb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        thumb_box.set_valign(Gtk.Align.CENTER)
+
+        if masked or not data:
+            placeholder = Gtk.Label(label="••••")
+            placeholder.add_css_class("dim-label")
+            placeholder.set_size_request(ROW_THUMB_MAX, ROW_THUMB_MAX)
+            placeholder.set_tooltip_text("Hidden image — click to reveal")
+            gesture = Gtk.GestureClick.new()
+            gesture.connect("pressed", self._on_image_reveal_clicked)
+            placeholder.add_controller(gesture)
+            thumb_box.append(placeholder)
+            self.thumb_picture = None
+            label = Gtk.Label(label="Hidden image")
+            label.set_xalign(0)
+            label.add_css_class("dim-label")
+            content_box.append(label)
+        else:
+            loaded = load_scaled_texture(data, ROW_THUMB_MAX)
+            if loaded is None:
+                label = Gtk.Label(label=f"Image ({ctype})")
+                label.set_xalign(0)
+                content_box.append(label)
+            else:
+                self._row_texture = loaded.texture
+                self._image_full_size = (loaded.full_width, loaded.full_height)
+                self.thumb_picture = make_picture(
+                    loaded.texture, width=loaded.width, height=loaded.height
+                )
+                self.thumb_picture.set_tooltip_text("Hover for larger preview · Enter to paste")
+                thumb_box.append(self.thumb_picture)
+
+                label = Gtk.Label(label="Image")
+                label.set_xalign(0)
+                content_box.append(label)
+
+                # Larger preview popover (still in-memory only)
+                pop_loaded = load_scaled_texture(data, POPOVER_PREVIEW_MAX)
+                if pop_loaded is not None:
+                    self._popover_texture = pop_loaded.texture
+                    pop_pic = make_picture(
+                        pop_loaded.texture, width=pop_loaded.width, height=pop_loaded.height
+                    )
+                    pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                    pop_box.set_margin_start(8)
+                    pop_box.set_margin_end(8)
+                    pop_box.set_margin_top(8)
+                    pop_box.set_margin_bottom(8)
+                    pop_box.append(pop_pic)
+                    dims = Gtk.Label(
+                        label=f"{pop_loaded.full_width}×{pop_loaded.full_height} · in memory only"
+                    )
+                    dims.add_css_class("dim-label")
+                    dims.add_css_class("caption")
+                    pop_box.append(dims)
+                    self.preview_popover = Gtk.Popover()
+                    self.preview_popover.set_child(pop_box)
+                    self.preview_popover.set_parent(self.thumb_picture)
+                    self.preview_popover.set_autohide(True)
+
+                    motion = Gtk.EventControllerMotion()
+                    motion.connect("enter", self._on_thumb_hover_enter)
+                    motion.connect("leave", self._on_thumb_hover_leave)
+                    self.thumb_picture.add_controller(motion)
+                    self.connect("state-flags-changed", self._on_row_state_flags)
+
+        box.prepend(thumb_box)
+
+    def _on_thumb_hover_enter(self, controller, x, y):
+        if self.preview_popover and self.thumb_picture and not self._image_should_mask():
+            self.preview_popover.popup()
+
+    def _on_thumb_hover_leave(self, controller):
+        if self.preview_popover:
+            self.preview_popover.popdown()
+
+    def _on_row_state_flags(self, widget, previous):
+        # Show larger preview while the row is selected (keyboard nav)
+        flags = self.get_state_flags()
+        selected = bool(flags & Gtk.StateFlags.SELECTED)
+        if not self.preview_popover or self._image_should_mask():
+            return
+        if selected:
+            self.preview_popover.popup()
+        else:
+            self.preview_popover.popdown()
+
+    def _on_image_reveal_clicked(self, gesture, n_press, x, y):
+        self.revealed = not self.revealed
+        if self.on_changed:
+            # Rebuild row via refresh
+            self.on_changed()
 
     def _on_reveal_clicked(self, gesture, n_press, x, y):
         self.revealed = not self.revealed

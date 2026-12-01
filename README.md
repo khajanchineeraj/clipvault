@@ -28,6 +28,7 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 ## Features
 
 - Encrypted clipboard history (text and images) with dedupe, pin, search, and filters
+- Image rows show in-memory thumbnails (and a larger hover/select preview); originals stay encrypted on disk
 - Wayland capture (GNOME Shell extension on Mutter; `wl-paste --watch` on data-control compositors) and X11 capture
 - Deterministic secret detection and UI masking (`••••••••  Hidden secret`)
 - Memory-only sensitive items (optional); auto-clear of the live clipboard
@@ -65,7 +66,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.3.3_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.3.4_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -75,10 +76,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.3.3`):
+From the release asset directory (example for `v0.3.4`):
 
 ```bash
-VERSION=0.3.3
+VERSION=0.3.4
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)

@@ -118,8 +118,10 @@ fail_on_traceback
 if command -v import >/dev/null 2>&1; then
   CLIPVAULT_CONTRAST_OUT="${CLIPVAULT_CONTRAST_OUT:-/tmp/clipvault-icon-contrast}" \
     python3 "$ROOT/scripts/smoke_icon_contrast.py"
+  CLIPVAULT_IMAGE_PREVIEW_OUT="${CLIPVAULT_IMAGE_PREVIEW_OUT:-/tmp/clipvault-image-preview}" \
+    python3 "$ROOT/scripts/smoke_image_preview.py"
 else
-  echo "ERROR: ImageMagick import required for icon contrast smoke"
+  echo "ERROR: ImageMagick import required for icon contrast / image preview smoke"
   exit 1
 fi
 fail_on_traceback

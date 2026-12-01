@@ -1,0 +1,112 @@
+"""In-memory image thumbnails for the history UI.
+
+Decodes clipboard image bytes with GdkPixbuf (no temp files). Thumbnails are
+scaled during decode when possible so large screenshots stay cheap. Nothing
+here writes plaintext image bytes to disk or cache.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
+
+# Row thumbnail max edge (px); popover preview max edge (px)
+ROW_THUMB_MAX = 72
+POPOVER_PREVIEW_MAX = 360
+
+
+@dataclass(frozen=True)
+class ImageTexture:
+    """Decoded texture kept only in process memory."""
+
+    texture: object  # Gdk.Texture
+    width: int
+    height: int
+    full_width: int
+    full_height: int
+
+
+def _scale_to_max(width: int, height: int, max_edge: int) -> tuple[int, int]:
+    if width <= 0 or height <= 0:
+        return 1, 1
+    longest = max(width, height)
+    if longest <= max_edge:
+        return width, height
+    scale = max_edge / float(longest)
+    return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
+
+
+def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> ImageTexture | None:
+    """Decode *image_data* in memory and return a scaled Gdk.Texture.
+
+    Uses PixbufLoader size-prepared to avoid full-resolution decode when the
+    loader supports it. Never writes to the filesystem.
+    """
+    if not image_data:
+        return None
+    try:
+        import gi
+
+        gi.require_version("Gdk", "4.0")
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import Gdk, GdkPixbuf
+
+        full_w = full_h = 0
+
+        def on_size_prepared(loader, width, height):
+            nonlocal full_w, full_h
+            full_w, full_h = int(width), int(height)
+            tw, th = _scale_to_max(full_w, full_h, max_edge)
+            if (tw, th) != (full_w, full_h):
+                loader.set_size(tw, th)
+
+        loader = GdkPixbuf.PixbufLoader()
+        loader.connect("size-prepared", on_size_prepared)
+        try:
+            loader.write(image_data)
+            loader.close()
+        except Exception:
+            # Some formats dislike incremental size-prepared; retry plain load + scale
+            loader = GdkPixbuf.PixbufLoader()
+            loader.write(image_data)
+            loader.close()
+
+        pixbuf = loader.get_pixbuf()
+        if pixbuf is None:
+            return None
+        if full_w <= 0 or full_h <= 0:
+            full_w, full_h = pixbuf.get_width(), pixbuf.get_height()
+
+        tw, th = pixbuf.get_width(), pixbuf.get_height()
+        # If loader ignored set_size, scale explicitly
+        want_w, want_h = _scale_to_max(full_w, full_h, max_edge)
+        if (tw, th) != (want_w, want_h) and (full_w > max_edge or full_h > max_edge):
+            pixbuf = pixbuf.scale_simple(want_w, want_h, GdkPixbuf.InterpType.BILINEAR)
+            tw, th = want_w, want_h
+
+        texture = Gdk.Texture.new_for_pixbuf(pixbuf)
+        return ImageTexture(
+            texture=texture,
+            width=tw,
+            height=th,
+            full_width=full_w,
+            full_height=full_h,
+        )
+    except Exception as e:
+        logger.warning("Failed to decode image preview in memory: %s", e)
+        return None
+
+
+def make_picture(texture: object, *, width: int, height: int, css_class: str | None = None):
+    """Build a Gtk.Picture showing *texture* at the given pixel size."""
+    from gi.repository import Gtk
+
+    picture = Gtk.Picture.new_for_paintable(texture)
+    picture.set_can_shrink(True)
+    picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+    picture.set_size_request(width, height)
+    if css_class:
+        picture.add_css_class(css_class)
+    return picture

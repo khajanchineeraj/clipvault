@@ -540,6 +540,47 @@ def main() -> int:
         return 1
     print("TEXT AFTER IMAGE OK", flush=True)
 
+    # --- Image row thumbnails (in-memory Gtk.Picture; no plaintext cache) ---
+    # Uses the same HOME/keyring as the daemon so the injected PNG is visible.
+    print("Checking image row preview UI against installed package…", flush=True)
+    repo_root = Path(os.environ.get("ROOT", str(Path(__file__).resolve().parents[1])))
+    preview_script = repo_root / "scripts" / "smoke_image_preview.py"
+    preview_env = {
+        **os.environ,
+        "CLIPVAULT_FORCE_FILE_KEYRING": "1",
+        "CLIPVAULT_USE_INSTALLED": "1",
+        "HOME": str(home),
+        "XDG_CACHE_HOME": str(home / ".cache"),
+        "XDG_CONFIG_HOME": str(home / ".config"),
+        "XDG_DATA_HOME": str(home / ".local" / "share"),
+        "CLIPVAULT_IMAGE_PREVIEW_OUT": str(home / "image-preview"),
+        "GDK_BACKEND": "x11",
+    }
+    preview_env.pop("PYTHONPATH", None)
+    preview = subprocess.run(
+        [
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x800x24",
+            sys.executable,
+            str(preview_script),
+        ],
+        capture_output=True,
+        text=True,
+        env=preview_env,
+        timeout=90,
+        check=False,
+    )
+    print(preview.stdout or "", flush=True)
+    if preview.returncode != 0:
+        print(preview.stderr or "", flush=True)
+        print("ERROR: image preview smoke failed after GNOME image inject", flush=True)
+        _stop_daemon()
+        _stop_shell(shell)
+        return 1
+    print("IMAGE PREVIEW UI OK", flush=True)
+
     # SNI
     env = os.environ.copy()
     root = Path(os.environ.get("ROOT", "/agent/repos/tmp-b445ebb74fe7d1a8"))

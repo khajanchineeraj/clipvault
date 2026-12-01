@@ -4,6 +4,19 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.4] — 2026-12-01
+
+### Added
+
+- **Image thumbnails** in history rows (Gtk.Picture from decrypted bytes in memory only; never written plaintext to disk/cache)
+- Larger image preview popover on hover/select; aspect ratio preserved with max-edge scaling
+- Image entries respect Always mask / marked-sensitive hiding; paste still restores the original image
+
+### Tests
+
+- `smoke_image_preview.py` + GNOME/installed-`.deb` path: Picture dimensions, light/dark screenshots, no plaintext image files under `~/.cache` or `/tmp`
+- `tests/test_image_preview.py` for in-memory decode/scale
+
 ## [0.3.3] — 2026-12-01
 
 ### Fixed

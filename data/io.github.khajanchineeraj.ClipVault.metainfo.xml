@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.4" date="2026-12-01">
+      <description>
+        <p>Visible image thumbnails and hover preview in history (in-memory only); paste still uses the original image.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.4</url>
+    </release>
     <release version="0.3.3" date="2026-12-01">
       <description>
         <p>Theme-aware symbolic icons and new app/tray artwork; GNOME Screenshot image/png capture; Esc closes the history popup; docs version-sync gate.</p>
