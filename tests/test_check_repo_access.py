@@ -216,9 +216,7 @@ class TestRepoAccessGuard(unittest.TestCase):
         self.assertIn("permissions", str(ctx.exception))
 
     def test_app_missing_contents_perm_fails(self):
-        installations = [
-            {"id": 7, "app_slug": "dependabot", "permissions": {"metadata": "read"}}
-        ]
+        installations = [{"id": 7, "app_slug": "dependabot", "permissions": {"metadata": "read"}}]
 
         def fake_keyed(_token, path, key, **_kwargs):
             return installations
@@ -332,9 +330,7 @@ class TestRepoAccessGuard(unittest.TestCase):
         listing = [{"id": 1, "name": "protect-main"}]
         detail = {
             "enforcement": "active",
-            "conditions": {
-                "ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}
-            },
+            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
             "bypass_actors": [],
             "rules": [
                 {"type": "deletion"},

@@ -62,20 +62,20 @@ echo "Repo: $ROOT"
 echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
 
 # Scope repo-policy credentials to the access-check process only.
-# If CLIPVAULT_REPO_ACCESS_TOKEN / GITHUB_TOKEN / GH_TOKEN stay exported for the
-# whole suite, pip/docker/checkout-controlled steps inherit them.
-REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-}"
-unset CLIPVAULT_REPO_ACCESS_TOKEN || true
-# Do not leave generic GitHub tokens in the suite environment either; the
-# access checker may still resolve via `gh auth token` (process-local).
-unset GITHUB_TOKEN GH_TOKEN || true
+# If these stay exported for the whole suite, pip/docker/checkout-controlled
+# steps inherit them. Prefer CLIPVAULT_REPO_ACCESS_TOKEN (owner admin-read);
+# fall back to a captured GITHUB_TOKEN/GH_TOKEN for this one child only.
+REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
+unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
 
 run_repo_access_check() {
   if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
-    # Pass the admin-read credential only to this one child process.
-    env CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
+    # Inject only into this child; suite env stays scrubbed.
+    env -u GITHUB_TOKEN -u GH_TOKEN \
+      CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
       python3 ./scripts/check_repo_access.py
   else
+    # Last resort: process-local `gh auth token` (no exported suite token).
     python3 ./scripts/check_repo_access.py
   fi
 }

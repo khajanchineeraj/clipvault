@@ -225,13 +225,10 @@ def api_get_paginated_keyed(
                         reported_total = tc
                     elif reported_total != tc:
                         raise AccessError(
-                            f"total_count changed across pages for {path}: "
-                            f"{reported_total} -> {tc}"
+                            f"total_count changed across pages for {path}: {reported_total} -> {tc}"
                         )
                 elif require_total_count:
-                    raise AccessError(
-                        f"Incomplete inventory from {url}: total_count omitted"
-                    )
+                    raise AccessError(f"Incomplete inventory from {url}: total_count omitted")
                 chunk = payload.get(key) or []
                 if not isinstance(chunk, list):
                     raise AccessError(f"Expected list at {key!r} from {url}")
@@ -251,9 +248,7 @@ def api_get_paginated_keyed(
 
     if require_total_count:
         if reported_total is None:
-            raise AccessError(
-                f"Incomplete inventory for {path}: total_count never reported"
-            )
+            raise AccessError(f"Incomplete inventory for {path}: total_count never reported")
         if len(items) != reported_total:
             raise AccessError(
                 f"Incomplete pagination for {path}: got {len(items)} items, "
@@ -274,9 +269,7 @@ def check_collaborators(token: str) -> list[str]:
     for c in collabs:
         login = c.get("login") or "?"
         if "permissions" not in c or not isinstance(c.get("permissions"), dict):
-            raise AccessError(
-                f"Collaborator {login!r}: permissions omitted/invalid (incomplete)"
-            )
+            raise AccessError(f"Collaborator {login!r}: permissions omitted/invalid (incomplete)")
         perms = c["permissions"]
         if perms.get("admin") or perms.get("maintain") or perms.get("push"):
             privileged.append(login)
@@ -306,7 +299,7 @@ def check_ruleset(token: str) -> list[str]:
         raise AccessError(
             f"{REQUIRED_RULESET}: enforcement={detail.get('enforcement')!r}, want 'active'"
         )
-    ref_cond = ((detail.get("conditions") or {}).get("ref_name") or {})
+    ref_cond = (detail.get("conditions") or {}).get("ref_name") or {}
     include = ref_cond.get("include") or []
     exclude = ref_cond.get("exclude") or []
     if "~DEFAULT_BRANCH" not in include:
