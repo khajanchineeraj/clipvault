@@ -11,6 +11,7 @@ repos:
       - id: commitlint
         name: commitlint (commitlint.config.cjs)
         language: system
+        # pass_filenames true so $1 is COMMIT_EDITMSG / MERGE_MSG (not a stale path).
         entry: bash -c 'npx --no-install commitlint --edit "$1"' --
         stages: [commit-msg]
-        pass_filenames: false
+        pass_filenames: true

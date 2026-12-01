@@ -55,14 +55,35 @@ MARKER=".ci_local_green_${HEAD_SHA}"
 date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
 
 # Preserve ci_local reports across dist/ wipe (build_deb recreates dist/).
+# Only keep reports whose embedded commit already matches HEAD_SHA — never
+# re-stamp a mismatched leftover from another run / --skip-ci checkout.
 REPORT_STAGE="$(mktemp -d /tmp/clipvault-ci-reports.XXXXXX)"
 cleanup_report_stage() { rm -rf "$REPORT_STAGE"; }
 trap cleanup_report_stage EXIT
+report_embedded_sha() {
+  local f="$1"
+  case "$f" in
+    *.md)
+      sed -n 's/^- \*\*Commit:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1
+      ;;
+    *.xml)
+      # write_ci_report sets <testsuite ... commit="...">
+      sed -n 's/.*[[:space:]]commit="\([^"]*\)".*/\1/p' "$f" | head -1
+      ;;
+    *)
+      echo ""
+      ;;
+  esac
+}
 for f in ci-report.md ci-report.junit.xml; do
   if [[ -f "dist/$f" ]]; then
-    cp -a "dist/$f" "$REPORT_STAGE/$f"
-    # Stamp with the release commit so we only publish matching reports.
-    printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/${f}.sha"
+    embedded="$(report_embedded_sha "dist/$f")"
+    if [[ -n "$embedded" && "$embedded" == "$HEAD_SHA" ]]; then
+      cp -a "dist/$f" "$REPORT_STAGE/$f"
+      printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/${f}.sha"
+    else
+      echo "WARNING: omitting dist/$f (embedded commit '${embedded:-none}' != $HEAD_SHA)"
+    fi
   fi
 done
 
