@@ -4,6 +4,13 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-01
+
+### Fixed
+
+- **Tray icon missing on installed .deb**: spawn `clipvault-tray` (sys.path baked in) or `python -m clipvault.tray_helper` with `PYTHONPATH=/usr/lib/clipvault`; non-zero helper exits go to the journal and `clipvault status`
+- Installed-.deb smoke asserts tray helper stays alive, registers a StatusNotifierItem with a real watcher, and `tray-helper.log` has no `ModuleNotFoundError`
+
 ## [0.3.0] — 2026-11-30
 
 ### Changed

@@ -1,3 +1,12 @@
+clipvault (0.3.1-1) UNRELEASED; urgency=medium
+
+  * New upstream release.
+  * Fix tray helper spawn on installed .deb (clipvault-tray + PYTHONPATH).
+  * Surface tray helper non-zero exits in journal and status.
+  * Installed-deb smoke asserts tray alive + SNI registration.
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 01 Dec 2026 04:10:00 +0000
+
 clipvault (0.3.0-1) UNRELEASED; urgency=medium
 
   * New upstream release.

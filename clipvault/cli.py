@@ -161,13 +161,14 @@ def _spawn_daemon_background() -> None:
             cwd=os.path.expanduser("~"),
         )
         return
-    env = os.environ.copy()
+    from .paths import python_module_argv, python_module_env
+
     subprocess.Popen(
-        [sys.executable, "-m", "clipvault.daemon"],
+        python_module_argv("clipvault.daemon"),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
-        env=env,
+        env=python_module_env(),
         cwd=os.path.expanduser("~"),
     )
 
@@ -290,6 +291,54 @@ def stop_daemon():
     return 0
 
 
+def _print_tray_status() -> None:
+    """Best-effort tray helper status from the log / process table."""
+    import subprocess
+
+    from .paths import data_dir
+
+    log = data_dir() / "tray-helper.log"
+    # Look for a live python tray helper / clipvault-tray
+    helper_pids: list[int] = []
+    try:
+        r = subprocess.run(
+            ["pgrep", "-f", r"(clipvault-tray|clipvault\.tray_helper)"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if r.returncode == 0:
+            for line in (r.stdout or "").splitlines():
+                line = line.strip()
+                if line.isdigit():
+                    helper_pids.append(int(line))
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+
+    if helper_pids:
+        print(f"Tray helper: running (PID {', '.join(str(p) for p in helper_pids)})")
+    else:
+        print("Tray helper: not running")
+        if log.is_file():
+            try:
+                tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-8:]
+            except OSError:
+                tail = []
+            bad = [
+                ln
+                for ln in tail
+                if "ModuleNotFoundError" in ln
+                or "Traceback" in ln
+                or ln.startswith("ERROR:")
+            ]
+            if bad:
+                print(f"Tray helper log ({log}):")
+                for ln in bad[-4:]:
+                    print(f"  {ln}")
+            elif tail:
+                print(f"Tray helper log: {log}")
+
+
 def status():
     # Prefer systemd status when the user unit is active
     if _systemd_is_active():
@@ -298,11 +347,13 @@ def status():
             print(f"ClipVault daemon is running (systemd, PID {pid})")
         else:
             print("ClipVault daemon is running (systemd)")
+        _print_tray_status()
         return 0
 
     pid = _resolve_daemon_pid()
     if pid is not None:
         print(f"ClipVault daemon is running (PID {pid})")
+        _print_tray_status()
         return 0
 
     # Clean any leftover stale files

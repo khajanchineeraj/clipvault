@@ -97,9 +97,23 @@ def main() -> int:
         None,
     )
 
-    env = os.environ.copy()
+    # Prefer installed clipvault-tray / PYTHONPATH-aware spawn (same as daemon).
+    sys.path.insert(0, os.environ.get("PYTHONPATH", "").split(os.pathsep)[0] or ".")
+    try:
+        from clipvault.tray import resolve_tray_helper_cmd
+
+        argv, env = resolve_tray_helper_cmd()
+    except Exception:
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(root) + (
+            os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+        )
+        argv = [sys.executable, "-m", "clipvault.tray_helper"]
     proc = subprocess.Popen(
-        [sys.executable, "-m", "clipvault.tray_helper"],
+        argv,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         env=env,

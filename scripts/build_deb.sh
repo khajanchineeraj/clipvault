@@ -77,6 +77,15 @@ main()
 EOF
 chmod 755 "$DIST/usr/bin/clipvault-daemon"
 
+cat > "$DIST/usr/bin/clipvault-tray" << 'EOF'
+#!/usr/bin/env python3
+import sys
+sys.path.insert(0, "/usr/lib/clipvault")
+from clipvault.tray_helper import main
+raise SystemExit(main())
+EOF
+chmod 755 "$DIST/usr/bin/clipvault-tray"
+
 # Systemd user unit for system install
 sed 's|%h/.local/bin/clipvault-daemon|/usr/bin/clipvault-daemon|;s|Environment=PYTHONPATH=%h/.local/share/clipvault|Environment=PYTHONPATH=/usr/lib/clipvault|' \
   "$ROOT/clipvault.service" > "$DIST/usr/lib/systemd/user/clipvault.service"
@@ -171,7 +180,7 @@ chmod 644 "$DIST/DEBIAN/md5sums"
 # Normalize modes: dirs 755, files keep executable bit only when set
 find "$DIST" -type d -exec chmod 755 {} +
 # Re-apply intentional modes after find
-chmod 755 "$DIST/usr/bin/clipvault" "$DIST/usr/bin/clipvault-daemon" "$DIST/DEBIAN/postinst"
+chmod 755 "$DIST/usr/bin/clipvault" "$DIST/usr/bin/clipvault-daemon" "$DIST/usr/bin/clipvault-tray" "$DIST/DEBIAN/postinst"
 chmod 644 "$DIST/DEBIAN/control" "$DIST/DEBIAN/md5sums"
 
 # Clamp all mtimes (including symlinks) to SOURCE_DATE_EPOCH

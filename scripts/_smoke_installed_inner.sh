@@ -65,13 +65,37 @@ export NO_AT_BRIDGE=1
 export PYTHONPATH=/usr/lib/clipvault
 mkdir -p "$HOME/.local/share/clipvault" "$HOME/.config/clipvault" "$HOME/.cache/clipvault"
 
-echo "Using $(command -v clipvault) / $(command -v clipvault-daemon)"
+echo "Using $(command -v clipvault) / $(command -v clipvault-daemon) / $(command -v clipvault-tray)"
+test -x /usr/bin/clipvault-tray
 python3 - <<'PY'
 import clipvault, pathlib
 p = pathlib.Path(clipvault.__file__).resolve()
 print("clipvault module:", p)
 assert str(p).startswith("/usr/lib/clipvault"), p
 PY
+
+# Real StatusNotifierWatcher before the daemon so the tray helper can register.
+export CLIPVAULT_SNI_LOG="$HOME/sni-registrations.txt"
+: >"$CLIPVAULT_SNI_LOG"
+python3 /scripts/sni_watcher_hold.py >"$HOME/sni-watcher.out" 2>"$HOME/sni-watcher.err" &
+SNI_WATCHER_PID=$!
+for _ in $(seq 1 50); do
+  if grep -q SNI_WATCHER_READY "$HOME/sni-watcher.out" 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "$SNI_WATCHER_PID" 2>/dev/null; then
+    echo "ERROR: SNI watcher exited early"
+    cat "$HOME/sni-watcher.out" "$HOME/sni-watcher.err" || true
+    exit 1
+  fi
+  sleep 0.1
+done
+if ! grep -q SNI_WATCHER_READY "$HOME/sni-watcher.out" 2>/dev/null; then
+  echo "ERROR: SNI watcher never became ready"
+  cat "$HOME/sni-watcher.out" "$HOME/sni-watcher.err" || true
+  exit 1
+fi
+echo "SNI watcher ready (PID $SNI_WATCHER_PID)"
 
 clipvault-daemon >"$HOME/daemon.out" 2>"$HOME/daemon.err" &
 DAEMON_PID=$!
@@ -102,6 +126,8 @@ dump_daemon() {
   echo "----- daemon.out -----"; cat "$HOME/daemon.out" || true
   echo "----- daemon.err -----"; cat "$HOME/daemon.err" || true
   echo "----- daemon.log -----"; cat "$HOME/.local/share/clipvault/daemon.log" || true
+  echo "----- tray-helper.log -----"; cat "$HOME/.local/share/clipvault/tray-helper.log" || true
+  echo "----- sni -----"; cat "$CLIPVAULT_SNI_LOG" "$HOME/sni-watcher.out" "$HOME/sni-watcher.err" || true
 }
 
 # Wait until the GTK app owns its D-Bus name (PID file alone is too early).
@@ -128,6 +154,39 @@ if ! gdbus call --session --dest org.freedesktop.DBus \
   dump_daemon
   exit 1
 fi
+
+# Tray helper must stay alive and register with the real watcher (not silent ModuleNotFoundError).
+echo "Waiting 5s for tray helper settle…"
+sleep 5
+if ! pgrep -f '(clipvault-tray|clipvault\.tray_helper)' >/dev/null; then
+  echo "ERROR: tray helper not alive 5s after daemon start"
+  dump_daemon
+  exit 1
+fi
+echo "TRAY HELPER ALIVE: $(pgrep -af '(clipvault-tray|clipvault\.tray_helper)' || true)"
+TRAY_LOG="$HOME/.local/share/clipvault/tray-helper.log"
+if [[ -f "$TRAY_LOG" ]]; then
+  if grep -E 'ModuleNotFoundError|Traceback \(most recent call last\)' "$TRAY_LOG"; then
+    echo "ERROR: tray-helper.log contains ModuleNotFoundError/Traceback"
+    cat "$TRAY_LOG"
+    dump_daemon
+    exit 1
+  fi
+fi
+# Wait up to ~5s more for SNI registration
+for _ in $(seq 1 25); do
+  if [[ -s "$CLIPVAULT_SNI_LOG" ]]; then
+    break
+  fi
+  sleep 0.2
+done
+if [[ ! -s "$CLIPVAULT_SNI_LOG" ]]; then
+  echo "ERROR: tray helper never registered StatusNotifierItem with watcher"
+  dump_daemon
+  exit 1
+fi
+echo "SNI REGISTRATION OK: $(tr '\n' ' ' <"$CLIPVAULT_SNI_LOG")"
+echo "TRAY HELPER PATH OK"
 
 # Exactly one visible ClipVault launcher entry in the package
 # clipvault.desktop must not exist; only the reverse-DNS name
@@ -245,6 +304,11 @@ if kill -0 "$DAEMON_PID" 2>/dev/null; then
   echo "ERROR: daemon still alive after stop"
   exit 1
 fi
+# Tray helper should exit with the daemon; watcher can stay for the relaunch.
+for _ in $(seq 1 20); do
+  pgrep -f '(clipvault-tray|clipvault\.tray_helper)' >/dev/null || break
+  sleep 0.2
+done
 
 # launch must start a fresh daemon and show (no terminal clipvault start)
 if ! clipvault launch; then
@@ -283,6 +347,8 @@ clipvault autostart off
 echo "AUTOSTART CLI OK"
 
 fail_on_traceback
+kill "$SNI_WATCHER_PID" 2>/dev/null || true
+wait "$SNI_WATCHER_PID" 2>/dev/null || true
 echo "USER SMOKE OK"
 USEREOF
 

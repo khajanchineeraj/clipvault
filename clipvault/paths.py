@@ -143,3 +143,35 @@ def claim_pid_file(path: Path | None = None) -> tuple[bool, str]:
         with contextlib.suppress(OSError):
             legacy.unlink()
     return True, f"Wrote PID file {target}"
+
+
+def package_parent_dir() -> Path:
+    """Directory that should be on ``sys.path`` to import ``clipvault``.
+
+    For the .deb layout this is ``/usr/lib/clipvault`` (parent of the
+    ``clipvault/`` package). For an editable/source checkout it is the
+    repository root. Dist-packages installs already have the parent on
+    ``sys.path``; returning it is still harmless.
+    """
+    # clipvault/paths.py → package dir → parent
+    return Path(__file__).resolve().parent.parent
+
+
+def python_module_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment for spawning ``python -m clipvault.*`` subprocesses."""
+    env = os.environ.copy()
+    parent = str(package_parent_dir())
+    existing = env.get("PYTHONPATH", "")
+    parts = [p for p in existing.split(os.pathsep) if p]
+    if parent not in parts:
+        env["PYTHONPATH"] = parent + (os.pathsep + existing if existing else "")
+    if extra:
+        env.update(extra)
+    return env
+
+
+def python_module_argv(module: str) -> list[str]:
+    """Argv to run a clipvault module with the current interpreter."""
+    import sys
+
+    return [sys.executable, "-m", module]

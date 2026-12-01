@@ -1,12 +1,9 @@
 """Tray integration for the GTK4 daemon.
 
-GTK4 cannot host a GTK3 AppIndicator in the same process. We spawn
-``python3 -m clipvault.tray_helper`` (GTK3 + Ayatana/AppIndicator3) as a
-child process. If the helper cannot start (no display, no library), ClipVault
-continues without a tray.
-
-Verified in this environment: helper imports/library detection and spawn path.
-Real panel appearance needs Ubuntu GNOME + AppIndicator/Ayatana extension.
+GTK4 cannot host a GTK3 AppIndicator in the same process. We spawn the
+GTK3 helper (``clipvault-tray`` or ``python -m clipvault.tray_helper`` with
+the package on ``PYTHONPATH``) as a child. If the helper cannot start,
+ClipVault continues without a tray and logs why.
 """
 
 from __future__ import annotations
@@ -17,8 +14,11 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
+
+from .paths import package_parent_dir, python_module_argv, python_module_env
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,27 @@ def _tray_helper_log_path() -> Path:
         path = (Path(cache) if cache else Path.home() / ".cache") / "clipvault"
         path.mkdir(parents=True, exist_ok=True)
     return path / "tray-helper.log"
+
+
+def resolve_tray_helper_cmd() -> tuple[list[str], dict[str, str]]:
+    """Return (argv, env) to spawn the tray helper from an installed package.
+
+    Prefers ``/usr/bin/clipvault-tray`` (sys.path baked in). Falls back to
+    ``python -m clipvault.tray_helper`` with ``PYTHONPATH`` set to the
+    package parent (``/usr/lib/clipvault`` for the .deb).
+    """
+    candidates = []
+    which = shutil.which("clipvault-tray")
+    if which:
+        candidates.append(which)
+    for p in ("/usr/bin/clipvault-tray", "/usr/local/bin/clipvault-tray"):
+        if p not in candidates:
+            candidates.append(p)
+    for path in candidates:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return [path], os.environ.copy()
+    env = python_module_env()
+    return python_module_argv("clipvault.tray_helper"), env
 
 
 class TrayIndicator:
@@ -63,7 +84,11 @@ class TrayIndicator:
         self.paused = False
         self._proc: subprocess.Popen | None = None
         self._stderr_thread: threading.Thread | None = None
+        self._watch_thread: threading.Thread | None = None
         self._started = False
+        self._last_exit_code: int | None = None
+        self._last_error: str | None = None
+        self._log_path = _tray_helper_log_path()
 
     def _indicator_libs_available(self) -> bool:
         """True if a GTK3 AppIndicator typelib can be loaded in a subprocess."""
@@ -107,6 +132,31 @@ class TrayIndicator:
         except Exception as e:
             logger.debug("tray-helper stderr drain ended: %s", e)
 
+    def _watch_exit(self, proc: subprocess.Popen) -> None:
+        """Log when the helper exits so a ModuleNotFoundError is not silent."""
+        try:
+            rc = proc.wait()
+        except Exception as e:
+            logger.warning("tray-helper wait failed: %s", e)
+            return
+        self._last_exit_code = rc
+        if rc == 0:
+            logger.info("Tray helper exited normally (rc=0)")
+            return
+        # Non-zero: surface loudly (journal + dedicated log)
+        msg = (
+            f"Tray helper exited with code {rc} "
+            f"(see {self._log_path}). "
+            f"Package path was {package_parent_dir()}."
+        )
+        self._last_error = msg
+        logger.error(msg)
+        try:
+            with self._log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"ERROR: {msg}\n")
+        except OSError:
+            pass
+
     def _start_helper(self) -> None:
         from .sandbox import detect_sandbox
 
@@ -119,38 +169,62 @@ class TrayIndicator:
             )
 
         if not self._indicator_libs_available():
-            logger.info(
+            self._last_error = (
                 "Tray helper unavailable (install gir1.2-ayatanaappindicator3-0.1 "
-                "or gir1.2-appindicator3-0.1). Continuing without tray."
+                "or gir1.2-appindicator3-0.1)"
             )
+            logger.info("%s. Continuing without tray.", self._last_error)
             return
 
         if not shutil.which("gdbus"):
-            logger.info("gdbus not found; tray helper disabled")
+            self._last_error = "gdbus not found; tray helper disabled"
+            logger.info(self._last_error)
             return
 
-        log_path = _tray_helper_log_path()
+        argv, env = resolve_tray_helper_cmd()
         try:
             self._proc = subprocess.Popen(
-                [sys.executable, "-m", "clipvault.tray_helper"],
+                argv,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 start_new_session=True,
+                env=env,
             )
             self._stderr_thread = threading.Thread(
                 target=self._drain_stderr,
-                args=(self._proc, log_path),
+                args=(self._proc, self._log_path),
                 name="clipvault-tray-stderr",
                 daemon=True,
             )
             self._stderr_thread.start()
+            self._watch_thread = threading.Thread(
+                target=self._watch_exit,
+                args=(self._proc,),
+                name="clipvault-tray-watch",
+                daemon=True,
+            )
+            self._watch_thread.start()
+            # Brief settle: catch immediate ModuleNotFoundError exits
+            time.sleep(0.3)
+            if self._proc.poll() is not None:
+                rc = self._proc.returncode
+                self._last_exit_code = rc
+                self._last_error = (
+                    f"Tray helper exited immediately (rc={rc}); "
+                    f"check {self._log_path}"
+                )
+                logger.error(self._last_error)
+                self._proc = None
+                return
             logger.info(
-                "Tray helper started (pid %s); stderr → %s",
+                "Tray helper started (pid %s, cmd=%s); stderr → %s",
                 self._proc.pid,
-                log_path,
+                argv,
+                self._log_path,
             )
         except Exception as e:
-            logger.warning("Could not start tray helper: %s", e)
+            self._last_error = f"Could not start tray helper: {e}"
+            logger.warning(self._last_error)
             self._proc = None
 
     def start(self) -> None:
@@ -165,6 +239,18 @@ class TrayIndicator:
 
     def is_available(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
+
+    def status_dict(self) -> dict:
+        """Machine-readable tray status for ``clipvault status``."""
+        alive = self.is_available()
+        return {
+            "alive": alive,
+            "pid": self._proc.pid if alive and self._proc else None,
+            "exit_code": self._last_exit_code,
+            "error": self._last_error,
+            "log": str(self._log_path),
+            "package_path": str(package_parent_dir()),
+        }
 
     def stop(self) -> None:
         if self._proc and self._proc.poll() is None:

@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.1" date="2026-12-01">
+      <description>
+        <p>Fix tray icon on installed .deb: spawn clipvault-tray with package path; log helper failures; harden installed-package tray/SNI smoke.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.1</url>
+    </release>
     <release version="0.3.0" date="2026-11-30">
       <description>
         <p>Zero-setup GNOME Wayland: system Shell extension, auto-enable on first launch, one-time re-login banner; systemd Start at login by default.</p>
