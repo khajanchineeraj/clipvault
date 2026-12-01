@@ -56,8 +56,9 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 ## Requirements
 
-- **Ubuntu 22.04 or 24.04** (GNOME recommended)
-- Wayland or X11
+- **Supported / tested:** **Ubuntu 24.04 LTS** and **Ubuntu 25.10**, **GNOME**, on **Wayland** and **X11**
+- **Installed `.deb`:** `./scripts/ci_local.sh` builds the package and smoke-tests it as a **non-root** user under Xvfb + `dbus-run-session` in clean `ubuntu:24.04` and `ubuntu:25.10` containers
+- Other Ubuntu/GNOME releases may work; they are not covered by that installed-package gate
 - APT packages pulled in by the `.deb` / `install.sh` (GTK4, libadwaita, `python3-cryptography`, `python3-argon2`, AppIndicator, `adwaita-icon-theme`, `librsvg2-common`, `wl-clipboard`, …)
 
 ## Install from .deb
@@ -120,7 +121,7 @@ systemctl --user start clipvault  # already enabled at login by the package
 clipvault shortcut install
 
 # On GNOME: enable the AppIndicator / Ayatana extension if the tray icon is missing
-# (Ubuntu 22.04/24.04: “AppIndicator and KStatusNotifierItem Support” or similar)
+# (Ubuntu GNOME: “AppIndicator and KStatusNotifierItem Support” / ubuntu-appindicators)
 ```
 
 ```bash

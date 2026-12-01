@@ -17,6 +17,10 @@ All notable changes to ClipVault are documented in this file.
 
 - Recommends `wamerican | wordlist` for local dictionary checks (graceful if missing)
 
+### Docs
+
+- README Requirements: supported/tested Ubuntu **24.04 LTS** and **25.10** (GNOME Wayland + X11); installed `.deb` non-root smoke on both via `ci_local.sh`
+
 ## [0.3.1] — 2026-12-01
 
 ### Fixed
