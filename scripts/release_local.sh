@@ -167,7 +167,26 @@ else
 fi
 
 echo "=== Push tag (github) ==="
-# Prefer github remote; avoid triggering disabled/manual workflows unnecessarily
+# Tags only — never push commits or branch tips to main (protected ruleset).
+# release_local must not update refs/heads/*; only refs/tags/$TAG.
+if git symbolic-ref -q HEAD >/dev/null 2>&1; then
+  cur_branch="$(git symbolic-ref --short HEAD)"
+  if [[ "$cur_branch" == "main" || "$cur_branch" == "master" ]]; then
+    echo "NOTE: on $cur_branch; will push tag only (not commits/branches)"
+  fi
+fi
+# Refuse accidental branch pushes if someone edits this script carelessly:
+assert_tag_only_ref() {
+  local ref="$1"
+  case "$ref" in
+    refs/tags/*) ;;
+    *)
+      echo "ERROR: refusing to push non-tag ref '$ref' (main is protected; tags only)" >&2
+      exit 1
+      ;;
+  esac
+}
+assert_tag_only_ref "refs/tags/$TAG"
 if git remote | grep -qx github; then
   git push github "refs/tags/$TAG"
 else
