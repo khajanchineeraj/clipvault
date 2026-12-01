@@ -110,10 +110,15 @@ pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
 
 - **Command:** `python3 ./scripts/check_repo_access.py`
 - **Proves (live GitHub API):** only `khajanchineeraj` has push/maintain/admin;
-  `protect-main` is active on `~DEFAULT_BRANCH` with empty `bypass_actors` and
-  the required rules; no writable deploy keys; no pending invitations; apps with
-  `contents:write` are allowlisted (Dependabot yes; CodeRabbit should be
-  contents:read only). **Fails** if no token or the API errors — never skips.
+  `protect-main` is active on `~DEFAULT_BRANCH` (default branch not excluded)
+  with an **explicitly returned** empty `bypass_actors` and the required rules;
+  no writable deploy keys; no pending invitations; apps attached to this repo
+  (`GET /repos/.../installations`, paginated) with `contents:write` are
+  allowlisted (Dependabot yes; CodeRabbit should be contents:read only).
+  **Fails** if no token, the API errors, `bypass_actors` is omitted, or the app
+  inventory is empty/incomplete — never skips. Prefer
+  `CLIPVAULT_REPO_ACCESS_TOKEN` (owner admin-read) over a narrow integration
+  token.
 - **CI tooling only.** The ClipVault app itself must not use the network.
 
 ## Coverage floor

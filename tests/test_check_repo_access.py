@@ -72,7 +72,11 @@ class TestRepoAccessGuard(unittest.TestCase):
         }
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
-            mock.patch.object(self.mod, "api_get", return_value=detail),
+            mock.patch.object(
+                self.mod,
+                "api_get",
+                side_effect=[{"default_branch": "main"}, detail],
+            ),
             self.assertRaises(self.mod.AccessError) as ctx,
         ):
             self.mod.check_ruleset("tok")
@@ -93,7 +97,11 @@ class TestRepoAccessGuard(unittest.TestCase):
         }
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
-            mock.patch.object(self.mod, "api_get", return_value=detail),
+            mock.patch.object(
+                self.mod,
+                "api_get",
+                side_effect=[{"default_branch": "main"}, detail],
+            ),
             self.assertRaises(self.mod.AccessError) as ctx,
         ):
             self.mod.check_ruleset("tok")
@@ -121,57 +129,51 @@ class TestRepoAccessGuard(unittest.TestCase):
         self.assertIn("someone", str(ctx.exception))
 
     def test_contents_write_app_not_allowlisted_fails(self):
-        installations = {
-            "installations": [
-                {
-                    "id": 42,
-                    "app_slug": "coderabbitai",
-                    "repository_selection": "selected",
-                    "permissions": {"contents": "write", "pull_requests": "write"},
-                }
-            ]
-        }
-        repos = {
-            "repositories": [{"full_name": "khajanchineeraj/clipvault"}],
-        }
+        installations = [
+            {
+                "id": 42,
+                "app_slug": "coderabbitai",
+                "permissions": {"contents": "write", "pull_requests": "write"},
+            }
+        ]
 
-        def fake_get(_token, path, **_kwargs):
-            if path.startswith("/user/installations?"):
+        def fake_keyed(_token, path, key):
+            if path.endswith("/installations") and key == "installations":
                 return installations
-            if "/repositories" in path:
-                return repos
-            raise AssertionError(path)
+            raise AssertionError((path, key))
 
         with (
-            mock.patch.object(self.mod, "api_get", side_effect=fake_get),
+            mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed),
             self.assertRaises(self.mod.AccessError) as ctx,
         ):
             self.mod.check_app_installations("tok")
         self.assertIn("coderabbitai", str(ctx.exception))
 
     def test_dependabot_contents_write_allowed(self):
-        installations = {
-            "installations": [
-                {
-                    "id": 7,
-                    "app_slug": "dependabot",
-                    "repository_selection": "selected",
-                    "permissions": {"contents": "write"},
-                }
-            ]
-        }
-        repos = {"repositories": [{"full_name": "khajanchineeraj/clipvault"}]}
+        installations = [
+            {
+                "id": 7,
+                "app_slug": "dependabot",
+                "permissions": {"contents": "write"},
+            }
+        ]
 
-        def fake_get(_token, path, **_kwargs):
-            if path.startswith("/user/installations?"):
+        def fake_keyed(_token, path, key):
+            if path.endswith("/installations") and key == "installations":
                 return installations
-            if "/repositories" in path:
-                return repos
-            raise AssertionError(path)
+            raise AssertionError((path, key))
 
-        with mock.patch.object(self.mod, "api_get", side_effect=fake_get):
+        with mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed):
             notes = self.mod.check_app_installations("tok")
         self.assertTrue(any("dependabot" in n for n in notes))
+
+    def test_empty_app_inventory_fails(self):
+        with (
+            mock.patch.object(self.mod, "api_get_paginated_keyed", return_value=[]),
+            self.assertRaises(self.mod.AccessError) as ctx,
+        ):
+            self.mod.check_app_installations("tok")
+        self.assertIn("Incomplete app inventory", str(ctx.exception))
 
     def test_http_error_fails_not_skip(self):
         with (
@@ -183,6 +185,91 @@ class TestRepoAccessGuard(unittest.TestCase):
             self.assertRaises(self.mod.AccessError),
         ):
             self.mod.check_deploy_keys("tok")
+
+
+
+    def test_ruleset_missing_bypass_actors_fails(self):
+        listing = [{"id": 1, "name": "protect-main"}]
+        detail = {
+            "enforcement": "active",
+            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+            "rules": [
+                {"type": "deletion"},
+                {"type": "non_fast_forward"},
+                {"type": "pull_request"},
+                {"type": "required_linear_history"},
+            ],
+        }
+        with (
+            mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
+            mock.patch.object(
+                self.mod,
+                "api_get",
+                side_effect=[
+                    {"default_branch": "main"},
+                    detail,
+                ],
+            ),
+            self.assertRaises(self.mod.AccessError) as ctx,
+        ):
+            self.mod.check_ruleset("tok")
+        self.assertIn("bypass_actors", str(ctx.exception))
+
+    def test_ruleset_exclude_default_branch_fails(self):
+        listing = [{"id": 1, "name": "protect-main"}]
+        detail = {
+            "enforcement": "active",
+            "conditions": {
+                "ref_name": {
+                    "include": ["~DEFAULT_BRANCH"],
+                    "exclude": ["refs/heads/main"],
+                }
+            },
+            "bypass_actors": [],
+            "rules": [
+                {"type": "deletion"},
+                {"type": "non_fast_forward"},
+                {"type": "pull_request"},
+                {"type": "required_linear_history"},
+            ],
+        }
+        with (
+            mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
+            mock.patch.object(
+                self.mod,
+                "api_get",
+                side_effect=[{"default_branch": "main"}, detail],
+            ),
+            self.assertRaises(self.mod.AccessError) as ctx,
+        ):
+            self.mod.check_ruleset("tok")
+        self.assertIn("excluded", str(ctx.exception))
+
+    def test_ruleset_ok_with_explicit_empty_bypass(self):
+        listing = [{"id": 1, "name": "protect-main"}]
+        detail = {
+            "enforcement": "active",
+            "conditions": {
+                "ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}
+            },
+            "bypass_actors": [],
+            "rules": [
+                {"type": "deletion"},
+                {"type": "non_fast_forward"},
+                {"type": "pull_request"},
+                {"type": "required_linear_history"},
+            ],
+        }
+        with (
+            mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
+            mock.patch.object(
+                self.mod,
+                "api_get",
+                side_effect=[{"default_branch": "main"}, detail],
+            ),
+        ):
+            notes = self.mod.check_ruleset("tok")
+        self.assertTrue(any("ruleset OK" in n for n in notes))
 
 
 if __name__ == "__main__":

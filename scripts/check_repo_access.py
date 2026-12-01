@@ -144,6 +144,50 @@ def api_get_paginated(token: str, path: str) -> list[Any]:
     return items
 
 
+def api_get_paginated_keyed(token: str, path: str, key: str) -> list[Any]:
+    """Paginate GitHub envelope responses like {key: [...], total_count: N}."""
+    items: list[Any] = []
+    url = path if path.startswith("http") else f"{API}{path}"
+    if "?" not in url:
+        url = f"{url}?per_page=100"
+    elif "per_page=" not in url:
+        url = f"{url}&per_page=100"
+
+    while url:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "clipvault-check-repo-access",
+        }
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = resp.read().decode("utf-8")
+                payload = json.loads(body) if body.strip() else {}
+                if not isinstance(payload, dict) or key not in payload:
+                    raise AccessError(
+                        f"Expected object with {key!r} from {url}, got {type(payload)}"
+                    )
+                chunk = payload.get(key) or []
+                if not isinstance(chunk, list):
+                    raise AccessError(f"Expected list at {key!r} from {url}")
+                items.extend(chunk)
+                link = resp.headers.get("Link") or ""
+                next_url = None
+                for part in link.split(","):
+                    if 'rel="next"' in part:
+                        next_url = part[part.find("<") + 1 : part.find(">")]
+                        break
+                url = next_url
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")[:500]
+            raise AccessError(f"GitHub API HTTP {e.code} for {url}: {detail}") from e
+        except urllib.error.URLError as e:
+            raise AccessError(f"GitHub API unreachable for {url}: {e}") from e
+    return items
+
+
 def check_collaborators(token: str) -> list[str]:
     notes: list[str] = []
     collabs = api_get_paginated(token, f"/repos/{OWNER}/{REPO}/collaborators?affiliation=all")
@@ -168,6 +212,8 @@ def check_collaborators(token: str) -> list[str]:
 
 def check_ruleset(token: str) -> list[str]:
     notes: list[str] = []
+    repo = api_get(token, f"/repos/{OWNER}/{REPO}")
+    default_branch = (repo or {}).get("default_branch") or "main"
     rulesets = api_get_paginated(token, f"/repos/{OWNER}/{REPO}/rulesets")
     match = next((r for r in rulesets if r.get("name") == REQUIRED_RULESET), None)
     if not match:
@@ -177,14 +223,36 @@ def check_ruleset(token: str) -> list[str]:
         raise AccessError(
             f"{REQUIRED_RULESET}: enforcement={detail.get('enforcement')!r}, want 'active'"
         )
-    include = ((detail.get("conditions") or {}).get("ref_name") or {}).get("include") or []
+    ref_cond = ((detail.get("conditions") or {}).get("ref_name") or {})
+    include = ref_cond.get("include") or []
+    exclude = ref_cond.get("exclude") or []
     if "~DEFAULT_BRANCH" not in include:
         raise AccessError(
             f"{REQUIRED_RULESET}: conditions.ref_name.include={include!r}, want '~DEFAULT_BRANCH'"
         )
+    # Exclusions win over includes — reject if default branch is excluded.
+    blocked = {
+        f"refs/heads/{default_branch}",
+        default_branch,
+        "~DEFAULT_BRANCH",
+    }
+    hit = sorted(set(exclude) & blocked)
+    if hit:
+        raise AccessError(
+            f"{REQUIRED_RULESET}: default branch excluded from ruleset "
+            f"(default_branch={default_branch!r}, exclude hits={hit})"
+        )
+    # Missing bypass_actors means the token cannot see bypass config — fail closed.
+    if "bypass_actors" not in detail:
+        raise AccessError(
+            f"{REQUIRED_RULESET}: bypass_actors omitted from API response "
+            "(token lacks ruleset write/visibility; cannot prove empty bypass)"
+        )
     bypass = detail.get("bypass_actors")
     if bypass is None:
-        bypass = []
+        raise AccessError(
+            f"{REQUIRED_RULESET}: bypass_actors is null (unverified); want explicit []"
+        )
     if bypass:
         raise AccessError(f"{REQUIRED_RULESET}: bypass_actors not empty: {bypass!r}")
     types = {r.get("type") for r in (detail.get("rules") or [])}
@@ -192,7 +260,8 @@ def check_ruleset(token: str) -> list[str]:
     if missing:
         raise AccessError(f"{REQUIRED_RULESET}: missing rules {sorted(missing)}")
     notes.append(
-        f"ruleset OK: {REQUIRED_RULESET} active on ~DEFAULT_BRANCH, "
+        f"ruleset OK: {REQUIRED_RULESET} active on ~DEFAULT_BRANCH "
+        f"(default={default_branch}, exclude={exclude}), "
         f"empty bypass, rules={sorted(types)}"
     )
     return notes
@@ -217,32 +286,36 @@ def check_invitations(token: str) -> list[str]:
 
 
 def check_app_installations(token: str) -> list[str]:
-    """List installations visible to the token that include this repo; gate contents:write."""
+    """Inventory GitHub Apps attached to this repo; gate contents:write.
+
+    Uses ``GET /repos/{owner}/{repo}/installations`` (admin-readable, paginated
+    envelope). This lists apps installed on the repository itself — not
+    ``/user/installations``, which only returns installations of the
+    authenticating GitHub App. Fail closed when the token cannot produce a
+    non-empty inventory (owner admin-read PAT / CLIPVAULT_REPO_ACCESS_TOKEN).
+    """
     notes: list[str] = []
-    # User-accessible installations (requires appropriate token scopes)
-    data = api_get(token, "/user/installations?per_page=100")
-    installations = (data or {}).get("installations") or []
+    path = f"/repos/{OWNER}/{REPO}/installations"
+    try:
+        installations = api_get_paginated_keyed(token, path, "installations")
+    except AccessError as e:
+        raise AccessError(
+            "Cannot inventory GitHub App installations for this repository "
+            f"(need owner admin-read credential that can GET {path}): {e}"
+        ) from e
+
+    if not installations:
+        raise AccessError(
+            "Incomplete app inventory: GET "
+            f"{path} returned zero installations. "
+            "Set CLIPVAULT_REPO_ACCESS_TOKEN to an owner admin-read credential "
+            "that can enumerate repository GitHub Apps."
+        )
+
     writers: list[str] = []
     seen: list[str] = []
     for inst in installations:
-        slug = (inst.get("app_slug") or inst.get("app_id") or "?").__str__()
-        # Confirm this installation covers our repo
-        inst_id = inst.get("id")
-        if not inst_id:
-            continue
-        try:
-            repos_payload = api_get(
-                token, f"/user/installations/{inst_id}/repositories?per_page=100"
-            )
-        except AccessError as e:
-            # If we cannot enumerate repos for an install, fail closed
-            raise AccessError(f"Cannot list repos for installation {slug}: {e}") from e
-        repo_names = {r.get("full_name") for r in (repos_payload or {}).get("repositories") or []}
-        if f"{OWNER}/{REPO}" not in repo_names and inst.get("repository_selection") != "all":
-            # Not attached to this repo
-            continue
-        if inst.get("repository_selection") == "selected" and f"{OWNER}/{REPO}" not in repo_names:
-            continue
+        slug = str(inst.get("app_slug") or inst.get("app_id") or "?")
         perms = inst.get("permissions") or {}
         contents = (perms.get("contents") or "").lower()
         seen.append(f"{slug}:contents={contents or 'none'}")
@@ -257,9 +330,8 @@ def check_app_installations(token: str) -> list[str]:
         )
     notes.append(
         "app installations OK: contents:write apps "
-        f"{sorted(set(writers)) or '[]'} ⊆ allowlist; seen={seen or '[]'}"
+        f"{sorted(set(writers)) or '[]'} ⊆ allowlist; seen={seen}"
     )
-    # Explicit note about CodeRabbit expectations
     notes.append(
         "note: CodeRabbit should use contents:read only "
         f"(not in allowlist {sorted(ALLOWED_CONTENTS_WRITE_APPS)})"

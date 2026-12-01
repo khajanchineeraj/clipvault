@@ -54,10 +54,30 @@ fi
 MARKER=".ci_local_green_${HEAD_SHA}"
 date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
 
+# Preserve ci_local reports across dist/ wipe (build_deb recreates dist/).
+REPORT_STAGE="$(mktemp -d /tmp/clipvault-ci-reports.XXXXXX)"
+cleanup_report_stage() { rm -rf "$REPORT_STAGE"; }
+trap cleanup_report_stage EXIT
+for f in ci-report.md ci-report.junit.xml; do
+  if [[ -f "dist/$f" ]]; then
+    cp -a "dist/$f" "$REPORT_STAGE/$f"
+    # Stamp with the release commit so we only publish matching reports.
+    printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/${f}.sha"
+  fi
+done
+
 echo "=== Build release assets ==="
 rm -rf dist
 mkdir -p dist
 ./scripts/build_deb.sh
+# Restore reports from this same HEAD (if CI produced them).
+for f in ci-report.md ci-report.junit.xml; do
+  if [[ -f "$REPORT_STAGE/$f" && -f "$REPORT_STAGE/${f}.sha" ]]; then
+    if [[ "$(cat "$REPORT_STAGE/${f}.sha")" == "$HEAD_SHA" ]]; then
+      cp -a "$REPORT_STAGE/$f" "dist/$f"
+    fi
+  fi
+done
 DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
 test -f "$DEB"
 # Normalize name

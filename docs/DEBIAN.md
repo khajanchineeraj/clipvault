@@ -58,7 +58,7 @@ sudo apt-get install -y build-essential debhelper dh-python \
   pybuild-plugin-pyproject python3-setuptools python3-all \
   devscripts lintian git
 
-VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.2.7
+VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.3.7
 git archive --format=tar.gz --prefix="clipvault-${VERSION}/" \
   -o "../clipvault_${VERSION}.orig.tar.gz" HEAD
 
@@ -74,13 +74,13 @@ Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
 2. Sign the source package (replace key id):
 
    ```bash
-   debsign -kYOURKEYID ../clipvault_0.2.7-1_source.changes
+   debsign -kYOURKEYID ../clipvault_0.3.7-1_source.changes
    ```
 
 3. Upload:
 
    ```bash
-   dput mentors ../clipvault_0.2.7-1_source.changes
+   dput mentors ../clipvault_0.3.7-1_source.changes
    ```
 
 4. Confirm the package page appears under your mentors account.

@@ -177,12 +177,14 @@ check (see `.github/workflows/semantic-pr.yml`).
 Install the local `commit-msg` hook:
 
 ```bash
+npm install              # once — @commitlint/* from package.json
 pip install pre-commit   # once
 pre-commit install --hook-type commit-msg
 ```
 
-Config: `.pre-commit-config.yaml` (pinned `conventional-pre-commit`) and
-`commitlint.config.cjs`.
+Config: `.pre-commit-config.yaml` runs the same `commitlint` +
+`commitlint.config.cjs` rules as CI (not a separate conventional-commit
+linter).
 
 ### Testing
 

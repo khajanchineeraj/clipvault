@@ -1,12 +1,16 @@
 # Local git hooks for ClipVault contributors.
-# Install the commit-msg hook (Conventional Commits):
+# Install the commit-msg hook (same commitlint rules as CI):
+#   npm install          # once — installs @commitlint/* from package.json
+#   pip install pre-commit
 #   pre-commit install --hook-type commit-msg
 #
 # See CONTRIBUTING.md.
 repos:
-  - repo: https://github.com/compilerla/conventional-pre-commit
-    # Pinned to v4.5.0 commit (not a floating tag)
-    rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8
+  - repo: local
     hooks:
-      - id: conventional-pre-commit
+      - id: commitlint
+        name: commitlint (commitlint.config.cjs)
+        language: system
+        entry: bash -c 'npx --no-install commitlint --edit "$1"' --
         stages: [commit-msg]
+        pass_filenames: false
