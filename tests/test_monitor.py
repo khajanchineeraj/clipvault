@@ -45,9 +45,23 @@ class TestClipboardMonitorHelpers(unittest.TestCase):
         mon._on_clipboard_changed(clipboard)
         clipboard.read_text_async.assert_not_called()
 
-    def test_on_clipboard_changed_skips_password(self):
+    def test_on_clipboard_changed_captures_password_hint(self):
+        """PM MIME offers are captured (masked later), not skipped by default."""
         mon = ClipboardMonitor()
         mon._monitoring = True
+        clipboard = mock.Mock()
+        with (
+            mock.patch.object(mon, "_has_password_hint", return_value=True),
+            mock.patch.object(mon, "_has_image_offer", return_value=False),
+        ):
+            mon._on_clipboard_changed(clipboard)
+        clipboard.read_text_async.assert_called_once()
+        self.assertTrue(mon._pending_pm_hint)
+
+    def test_on_clipboard_changed_skips_password_when_configured(self):
+        mon = ClipboardMonitor()
+        mon._monitoring = True
+        mon.skip_password_managers = True
         clipboard = mock.Mock()
         with mock.patch.object(mon, "_has_password_hint", return_value=True):
             mon._on_clipboard_changed(clipboard)
