@@ -25,3 +25,6 @@ debian/*.substvars
 debian/*.debhelper
 debian/clipvault/
 fuzz/artifacts/
+node_modules/
+dist/ci-report.md
+dist/ci-report.junit.xml

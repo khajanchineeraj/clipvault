@@ -98,6 +98,9 @@ echo "=== SHA256SUMS ==="
   files=( "clipvault_${VERSION}_all.deb" )
   [[ -f "clipvault_${VERSION}_x86_64.flatpak" ]] && files+=( "clipvault_${VERSION}_x86_64.flatpak" )
   [[ -f "clipvault_${VERSION}_amd64.snap" ]] && files+=( "clipvault_${VERSION}_amd64.snap" )
+  # CI summary from ci_local (markdown + JUnit), when present
+  [[ -f "ci-report.md" ]] && files+=( "ci-report.md" )
+  [[ -f "ci-report.junit.xml" ]] && files+=( "ci-report.junit.xml" )
   sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
   # Ensure .deb is always present
   test -s SHA256SUMS
@@ -139,6 +142,8 @@ python3 scripts/changelog_excerpt.py "$VERSION" >"$NOTES"
   [[ -f "dist/clipvault_${VERSION}_x86_64.flatpak" ]] && echo "- \`clipvault_${VERSION}_x86_64.flatpak\`"
   [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && echo "- \`clipvault_${VERSION}_amd64.snap\`"
   echo "- \`SHA256SUMS\`"
+  [[ -f "dist/ci-report.md" ]] && echo "- \`ci-report.md\` (local CI summary)"
+  [[ -f "dist/ci-report.junit.xml" ]] && echo "- \`ci-report.junit.xml\`"
   if [[ "$SIGN_OK" -eq 1 ]]; then
     echo "- keyless Sigstore \`*.sigstore\`"
   else
@@ -197,6 +202,8 @@ echo "=== Create GitHub Release ==="
 ASSETS=(dist/clipvault_${VERSION}_all.deb dist/SHA256SUMS)
 [[ -f "dist/clipvault_${VERSION}_x86_64.flatpak" ]] && ASSETS+=("dist/clipvault_${VERSION}_x86_64.flatpak")
 [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && ASSETS+=("dist/clipvault_${VERSION}_amd64.snap")
+[[ -f "dist/ci-report.md" ]] && ASSETS+=("dist/ci-report.md")
+[[ -f "dist/ci-report.junit.xml" ]] && ASSETS+=("dist/ci-report.junit.xml")
 if [[ "$SIGN_OK" -eq 1 ]]; then
   ASSETS+=(dist/*.sigstore)
 fi

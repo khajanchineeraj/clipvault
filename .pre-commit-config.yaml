@@ -1,0 +1,12 @@
+# Local git hooks for ClipVault contributors.
+# Install the commit-msg hook (Conventional Commits):
+#   pre-commit install --hook-type commit-msg
+#
+# See CONTRIBUTING.md.
+repos:
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    # Pinned to v4.5.0 commit (not a floating tag)
+    rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]

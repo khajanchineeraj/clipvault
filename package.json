@@ -1,0 +1,9 @@
+{
+  "name": "clipvault-dev",
+  "private": true,
+  "description": "Dev-only Node tooling for ClipVault (commitlint). Not shipped in the .deb.",
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1"
+  }
+}

@@ -67,7 +67,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.3.6_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.3.7_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -77,10 +77,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.3.6`):
+From the release asset directory (example for `v0.3.7`):
 
 ```bash
-VERSION=0.3.6
+VERSION=0.3.7
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)
@@ -242,7 +242,13 @@ Run `clipvault shortcut install`. Ubuntu binds **Super+V** to the message tray; 
 
 ## Development
 
+**Unit test coverage (clipvault/, GUI omit):** 61% <!-- COVERAGE_PCT:61 -->  
+Floor: `.coveragerc` `fail_under` (see [docs/TESTING.md](docs/TESTING.md)).
+
 ```bash
+# Full local CI (preferred)
+./scripts/ci_local.sh
+
 # Prefer apt runtime deps (see Install from source). Dev extras:
 pip3 install --user -r requirements.txt ruff bandit
 
@@ -262,6 +268,7 @@ xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to obtain the source, report bugs,
 propose changes (pull requests), coding standards, and the **test policy**.
+Testing overview: [docs/TESTING.md](docs/TESTING.md).
 Use the GitHub [issue](https://github.com/khajanchineeraj/clipvault/issues/new/choose)
 and [PR](https://github.com/khajanchineeraj/clipvault/compare) templates.
 Keep the project offline-only and free of AI/ML dependencies.

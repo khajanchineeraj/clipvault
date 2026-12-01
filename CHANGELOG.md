@@ -4,6 +4,19 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.7] — 2026-12-01
+
+### Added
+
+- Conventional Commits via commitlint + pre-commit `commit-msg` hook; semantic PR title workflow
+- Repository access guard (`scripts/check_repo_access.py`) in `ci_local` (CI tooling network only)
+- `docs/TESTING.md` rewrite; `ci_local` markdown/JUnit summary attached to releases
+- README coverage percent synced by `scripts/check_coverage_readme.py`
+
+### Changed
+
+- Version bump to 0.3.7
+
 ## [0.3.6] — 2026-12-01
 
 ### Security

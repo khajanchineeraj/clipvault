@@ -167,7 +167,27 @@ Requires more context:
 - Performance optimization
 - Security-critical code
 
+### Commit messages (Conventional Commits)
+
+PR titles and commits since the previous release tag must follow
+[Conventional Commits](https://www.conventionalcommits.org/)
+(`feat:`, `fix:`, `chore:`, …). CI runs **commitlint** and a semantic PR-title
+check (see `.github/workflows/semantic-pr.yml`).
+
+Install the local `commit-msg` hook:
+
+```bash
+pip install pre-commit   # once
+pre-commit install --hook-type commit-msg
+```
+
+Config: `.pre-commit-config.yaml` (pinned `conventional-pre-commit`) and
+`commitlint.config.cjs`.
+
 ### Testing
+
+Plain-language overview of every `ci_local.sh` gate:
+[docs/TESTING.md](docs/TESTING.md).
 
 #### Running Tests
 
@@ -190,7 +210,8 @@ python3 -m unittest tests.test_storage -v
 ```
 
 **Coverage:** gated in CI via `.coveragerc` `fail_under` (see
-[docs/TESTING.md](docs/TESTING.md)). GTK widget trees (`gui.py`,
+[docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept honest
+by `scripts/check_coverage_readme.py`. GTK widget trees (`gui.py`,
 `preferences.py`) are omitted from the floor and covered by smoke; everything
 else counts. Do not lower the floor without documenting why.
 
