@@ -18,7 +18,10 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 def main(argv: list[str]) -> int:
     text = argv[1] if len(argv) > 1 else "pm-hint-secret-Ab1!"
-    if not Gtk.init_check()[0]:
+    # GTK4: init_check() returns bool on newer bindings; older returned (ok, argv).
+    _init = Gtk.init_check()
+    ok = _init[0] if isinstance(_init, tuple) else bool(_init)
+    if not ok:
         print("NO_DISPLAY", file=sys.stderr)
         return 2
 
