@@ -287,8 +287,12 @@ class SecretDetector:
         *,
         mask_override: str = MASK_OVERRIDE_AUTO,
         password_manager_hint: bool = False,
+        show_everything: bool = False,
     ) -> bool:
         """Determine if text should be masked in the UI."""
+        # Show-everything mode: nothing is masked (including Always-mask items).
+        if show_everything:
+            return False
         override = mask_override if mask_override in VALID_MASK_OVERRIDES else MASK_OVERRIDE_AUTO
         if override == MASK_OVERRIDE_ALWAYS_SHOW:
             return False

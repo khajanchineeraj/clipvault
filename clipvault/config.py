@@ -14,6 +14,8 @@ class Config:
         "max_history": 1000,
         "auto_expire_days": None,
         "auto_mask_secrets": True,
+        # Personal/home: when True, nothing is masked anywhere (incl. Always-mask)
+        "show_everything": False,
         # Prefer capturing PM copies and masking them (skip is opt-in)
         "skip_password_managers": False,
         # Never sticky across logout — daemon clears True on start
@@ -83,6 +85,10 @@ class Config:
     @property
     def auto_mask_secrets(self) -> bool:
         return self.config["auto_mask_secrets"]
+
+    @property
+    def show_everything(self) -> bool:
+        return bool(self.config.get("show_everything", False))
 
     @property
     def skip_password_managers(self) -> bool:

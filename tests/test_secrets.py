@@ -132,6 +132,23 @@ class TestSecretDetectorTable(unittest.TestCase):
             )
         )
 
+    def test_show_everything_overrides_always_mask(self):
+        self.assertFalse(
+            self.det.should_mask_in_ui(
+                "sunshine",
+                enable_masking=True,
+                mask_override=MASK_OVERRIDE_ALWAYS_MASK,
+                show_everything=True,
+            )
+        )
+        self.assertFalse(
+            self.det.should_mask_in_ui(
+                "ghp_ShowEverythingTokenExample0000000001",
+                enable_masking=True,
+                show_everything=True,
+            )
+        )
+
     def test_mask_auto_with_hint(self):
         self.assertTrue(
             self.det.should_mask_in_ui(

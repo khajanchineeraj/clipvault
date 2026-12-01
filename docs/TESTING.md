@@ -46,7 +46,7 @@ exit; prints a summary table.
 Release without GHA:
 
 ```bash
-./scripts/release_local.sh 0.3.4
+./scripts/release_local.sh 0.3.5
 ```
 
 GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend
@@ -171,7 +171,7 @@ approval.
 | Sticky incognito cleared on daemon start | installed-`.deb` smoke writes `incognito_mode=true` then relaunches |
 | PM MIME capture on real clipboard | installed-`.deb` smoke: `scripts/set_clipboard_pm_hint.py` + daemon log / detector |
 
-## Feature matrix (0.3.4)
+## Feature matrix (0.3.5)
 
 | Feature | How tested |
 |---------|------------|
@@ -184,6 +184,12 @@ approval.
 | Version sync (no stale README/man/metainfo) | `scripts/check_version_sync.py` in `ci_local` + `release_local` |
 | Image thumbnails + hover preview (in-memory) | `scripts/smoke_image_preview.py`; GNOME Wayland + installed-`.deb` after image/png inject |
 | No plaintext image files in cache/tmp | `smoke_image_preview.py` scans `~/.cache` + `/tmp` |
+| Tray recent 5 items + paste-recent | `scripts/smoke_tray_menu.py` (tray-recent + dbusmenu when SNI up) |
+| Tray image item (GNOME AppIndicator) | Helper tries `Gtk.ImageMenuItem` with in-memory PNG (`icon-data`); on GNOME/dbusmenu panels that drop icons, falls back to `[Image W×H]` label and logs which path worked (`clipvault-tray: …`) |
+| Tagline in About/Prefs/window, not tray | `scripts/smoke_tagline_ui.py` (About `comments`, Preferences About row, main footer; tray builder has no tagline) |
+| Show everything (no masking) | `tests/test_tray_recent.py` + `tests/test_secrets.py`; Preferences confirmation; persists via `config.show_everything` |
+| Tagline light/dark legibility | `smoke_tagline_ui.py` screenshots FORCE_LIGHT + FORCE_DARK |
+
 | Installed `.deb` matrix | `ubuntu:24.04` + `25.10` + `26.04` (required) |
 
 ## Remaining gaps (accepted post-0.2.7; tracked here)

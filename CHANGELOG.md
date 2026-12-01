@@ -4,6 +4,19 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.5] — 2026-12-01
+
+### Added
+
+- Tray menu lists the **last 5 clipboard items** (text truncated; images as thumbnails or `[Image W×H]`); click pastes back; updates live
+- Preferences **Show everything (no masking)** (off by default; one-time confirmation; overrides Always-mask)
+- Privacy tagline **Encrypted · Offline · No AI** in About, Preferences, and the main window footer (removed from the tray menu)
+
+### Tests
+
+- `smoke_tray_menu.py` (tray-recent action + dbusmenu when SNI is available)
+- `smoke_tagline_ui.py`; `tests/test_tray_recent.py`
+
 ## [0.3.4] — 2026-12-01
 
 ### Added

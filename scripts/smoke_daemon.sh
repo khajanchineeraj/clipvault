@@ -120,6 +120,7 @@ if command -v import >/dev/null 2>&1; then
     python3 "$ROOT/scripts/smoke_icon_contrast.py"
   CLIPVAULT_IMAGE_PREVIEW_OUT="${CLIPVAULT_IMAGE_PREVIEW_OUT:-/tmp/clipvault-image-preview}" \
     python3 "$ROOT/scripts/smoke_image_preview.py"
+  python3 "$ROOT/scripts/smoke_tagline_ui.py"
 else
   echo "ERROR: ImageMagick import required for icon contrast / image preview smoke"
   exit 1

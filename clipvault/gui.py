@@ -57,6 +57,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         memory_store=None,
         on_changed=None,
         locked: bool = False,
+        show_everything: bool = False,
     ):
         super().__init__()
         self.entry = entry
@@ -64,6 +65,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         self.monitor = monitor
         self.secret_detector = secret_detector
         self.enable_masking = enable_masking
+        self.show_everything = bool(show_everything)
         self.memory_store = memory_store
         self.on_changed = on_changed
         self.revealed = False
@@ -105,6 +107,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
                 enable_masking,
                 mask_override=override,
                 password_manager_hint=bool(entry.get("password_manager_hint")),
+                show_everything=self.show_everything,
             )
 
             if should_mask and not self.revealed:
@@ -188,6 +191,8 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
     def _image_should_mask(self) -> bool:
         """True when the thumbnail must stay hidden (masking / not revealed)."""
+        if self.show_everything:
+            return False
         if not self.enable_masking:
             return False
         override = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
@@ -378,6 +383,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.auto_clear = auto_clear
         self.daemon = daemon
         self.enable_masking = config.auto_mask_secrets if config else True
+        self.show_everything = bool(config and config.show_everything)
         self.active_filter = "all"
         self._filter_buttons = {}
 
@@ -546,12 +552,13 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         scrolled.set_child(self.history_list)
         self.main_box.append(scrolled)
 
-        # Footer keyboard hints
+        # Footer keyboard hints + privacy tagline (legible in light and dark)
+        footer_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        footer_col.set_margin_start(12)
+        footer_col.set_margin_end(12)
+        footer_col.set_margin_bottom(12)
+        footer_col.set_margin_top(4)
         footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        footer.set_margin_start(12)
-        footer.set_margin_end(12)
-        footer.set_margin_bottom(12)
-        footer.set_margin_top(4)
         for key, action in [("⏎", "Paste"), ("Ctrl+P", "Pin"), ("Del", "Remove"), ("Esc", "Close")]:
             chip = Gtk.Box(spacing=4)
             chip.add_css_class("card")
@@ -568,7 +575,31 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             chip.set_margin_top(4)
             chip.set_margin_bottom(4)
             footer.append(chip)
-        self.main_box.append(footer)
+        footer_col.append(footer)
+        from . import TAGLINE
+
+        self.tagline_label = Gtk.Label(label=TAGLINE)
+        self.tagline_label.add_css_class("caption")
+        self.tagline_label.add_css_class("clipvault-tagline")
+        self.tagline_label.set_xalign(0)
+        self.tagline_label.set_margin_start(4)
+        self.tagline_label.set_tooltip_text(TAGLINE)
+        footer_col.append(self.tagline_label)
+        self.main_box.append(footer_col)
+        # Subtle but WCAG-friendly contrast in both light and dark
+        css = Gtk.CssProvider()
+        css.load_from_data(
+            b""".clipvault-tagline {
+  color: alpha(@window_fg_color, 0.72);
+  font-size: 0.85em;
+  letter-spacing: 0.02em;
+}"""
+        )
+        display = self.get_display()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
 
         self.root.append(self.main_box)
 
@@ -748,6 +779,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
     def refresh_history(self, *args):
         if self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked:
             return
+        if self.config:
+            self.config.load()
 
         while True:
             row = self.history_list.get_row_at_index(0)
@@ -811,6 +844,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self.history_list.append(row)
             return
 
+        self.enable_masking = self.config.auto_mask_secrets if self.config else True
+        self.show_everything = bool(self.config and self.config.show_everything)
         for entry in filtered:
             row = ClipboardHistoryRow(
                 entry,
@@ -820,6 +855,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
                 self.enable_masking,
                 self.memory_store,
                 self._on_row_changed,
+                show_everything=self.show_everything,
             )
             self.history_list.append(row)
 
@@ -988,6 +1024,15 @@ class ClipVaultApp(Adw.Application):
             "incognito-info", None, GLib.Variant.new_string("")
         )
         self.add_action(self._incognito_info)
+        # Tray recent clipboard snapshot (JSON) + paste-by-ref.
+        self._tray_recent = Gio.SimpleAction.new_stateful(
+            "tray-recent", None, GLib.Variant.new_string("{}")
+        )
+        self.add_action(self._tray_recent)
+        paste_recent = Gio.SimpleAction.new("paste-recent", GLib.VariantType.new("s"))
+        paste_recent.connect("activate", self._on_paste_recent)
+        self.add_action(paste_recent)
+        GLib.idle_add(self.refresh_tray_recent)
 
     def do_activate(self):
         try:
@@ -1042,22 +1087,82 @@ class ClipVaultApp(Adw.Application):
         self.quit()
 
     def _on_about(self, action, param):
-        from . import PROJECT_URL, __version__
+        from . import PROJECT_URL, TAGLINE, __version__
 
         about = Adw.AboutWindow(
             application_name="ClipVault",
             application_icon="io.github.khajanchineeraj.ClipVault",
             developer_name="ClipVault Contributors",
             version=__version__,
+            comments=TAGLINE,
             developers=["ClipVault Contributors"],
             copyright="© 2024–2026 ClipVault Contributors",
             license_type=Gtk.License.GPL_3_0,
             website=PROJECT_URL,
             issue_url=f"{PROJECT_URL}/issues",
         )
+        # Surface the privacy tagline on What's New as well (Adw puts
+        # comments on the Details page only in 1.5+).
+        about.set_release_notes_version(__version__)
+        about.set_release_notes(f"<p>{TAGLINE}</p>")
         if self.window:
             about.set_transient_for(self.window)
         about.present()
+
+    def refresh_tray_recent(self) -> bool:
+        """Update the tray-recent action state for the helper menu."""
+        try:
+            if self.config:
+                self.config.load()
+            from .tray_recent import build_tray_recent_payload, dumps_tray_recent
+
+            payload = build_tray_recent_payload(
+                storage=self.storage,
+                memory_store=self.memory_store,
+                secret_detector=self.secret_detector,
+                config=self.config,
+                lock_mgr=self.lock_mgr,
+            )
+            self._tray_recent.set_state(GLib.Variant.new_string(dumps_tray_recent(payload)))
+        except Exception as e:
+            logger.warning("refresh_tray_recent failed: %s", e)
+        return False
+
+    def _on_paste_recent(self, action, param):
+        """Paste a history item by tray ref (d:<id> or m:<id>)."""
+        if param is None:
+            return
+        ref = param.get_string()
+        if not ref:
+            return
+        entry = None
+        if ref.startswith("m:") and self.memory_store:
+            mid = ref[2:]
+            for e in self.memory_store.get_all():
+                if str(e.get("id")) == mid:
+                    entry = e
+                    break
+        elif ref.startswith("d:"):
+            try:
+                eid = int(ref[2:])
+            except ValueError:
+                return
+            entry = self.storage.get_entry(eid)
+        if not entry:
+            return
+        if entry.get("type") == "text":
+            text = entry.get("text") or ""
+            self.monitor.set_clipboard_text(text)
+            marked = entry.get("marked_sensitive") or entry.get("in_memory")
+            is_sens, _ = self.secret_detector.is_sensitive(text)
+            if (marked or is_sens) and self.daemon:
+                self.daemon.schedule_auto_clear_for_text(text)
+        elif str(entry.get("type", "")).startswith("image"):
+            data = entry.get("data") or b""
+            if data:
+                self.monitor.set_clipboard_image(data)
+        if self.lock_mgr:
+            self.lock_mgr.update_activity()
 
     def _on_preferences(self, action, param):
         from .preferences import PreferencesWindow

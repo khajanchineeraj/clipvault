@@ -57,6 +57,17 @@ class PreferencesWindow(Adw.PreferencesWindow):
         )
         general_group.add(mask_row)
 
+        show_all_row = Adw.SwitchRow()
+        show_all_row.set_title("Show everything (no masking)")
+        show_all_row.set_subtitle(
+            "Personal/home use: nothing is masked in the window, tray, or previews "
+            "(including items marked Always mask). Off by default."
+        )
+        show_all_row.set_active(self.config.show_everything)
+        show_all_row.connect("notify::active", self._on_show_everything_changed)
+        general_group.add(show_all_row)
+        self._show_everything_row = show_all_row
+
         skip_pm_row = Adw.SwitchRow()
         skip_pm_row.set_title("Skip password manager copies")
         skip_pm_row.set_subtitle(
@@ -390,16 +401,57 @@ class PreferencesWindow(Adw.PreferencesWindow):
         url_row.set_title("Project")
         url_row.set_subtitle(PROJECT_URL)
         about_group.add(url_row)
-        principles = Adw.ActionRow()
-        principles.set_title("Core Principles")
-        principles.set_subtitle("Encrypted · Offline · No AI · Open Source")
-        about_group.add(principles)
+        from . import TAGLINE
+
+        self.tagline_row = Adw.ActionRow()
+        self.tagline_row.set_title("Privacy")
+        self.tagline_row.set_subtitle(TAGLINE)
+        about_group.add(self.tagline_row)
         license_row = Adw.ActionRow()
         license_row.set_title("License")
-        license_row.set_subtitle("GPL-3.0-or-later")
+        license_row.set_subtitle("GPL-3.0-or-later · Open Source")
         about_group.add(license_row)
         page.add(about_group)
         self.add(page)
+
+    def _on_show_everything_changed(self, row, _):
+        want = row.get_active()
+        if want and not self.config.show_everything:
+            dialog = Adw.MessageDialog.new(self)
+            dialog.set_heading("Show everything?")
+            dialog.set_body(
+                "Secrets and passwords will be visible in plaintext in the history "
+                "window, tray menu, and previews — including items marked Always mask. "
+                "Only enable this on a personal/home machine you trust."
+            )
+            dialog.add_response("cancel", "Cancel")
+            dialog.add_response("enable", "Show everything")
+            dialog.set_response_appearance("enable", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("cancel")
+
+            def on_resp(d, response):
+                if response == "enable":
+                    self.config.set("show_everything", True)
+                    self._after_masking_mode_change()
+                else:
+                    row.handler_block_by_func(self._on_show_everything_changed)
+                    row.set_active(False)
+                    row.handler_unblock_by_func(self._on_show_everything_changed)
+
+            dialog.connect("response", on_resp)
+            dialog.present()
+            return
+        if not want:
+            self.config.set("show_everything", False)
+            self._after_masking_mode_change()
+
+    def _after_masking_mode_change(self):
+        if self.daemon and getattr(self.daemon, "app", None):
+            app = self.daemon.app
+            if getattr(app, "window", None):
+                app.window.refresh_history()
+            if hasattr(app, "refresh_tray_recent"):
+                app.refresh_tray_recent()
 
     def _on_incognito_changed(self, row, _):
         paused = row.get_active()

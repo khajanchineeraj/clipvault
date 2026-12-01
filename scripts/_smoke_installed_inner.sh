@@ -311,6 +311,14 @@ CLIPVAULT_IMAGE_PREVIEW_OUT="$HOME/image-preview" \
   python3 /scripts/smoke_image_preview.py
 echo "IMAGE PREVIEW UI OK"
 
+# Tray recent menu + tagline placement (real dbusmenu when SNI is up)
+CLIPVAULT_USE_INSTALLED=1 python3 /scripts/smoke_tray_menu.py
+echo "TRAY MENU SMOKE OK"
+CLIPVAULT_USE_INSTALLED=1 \
+  dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+  python3 /scripts/smoke_tagline_ui.py
+echo "TAGLINE UI OK"
+
 # Password-manager hint: real clipboard offer with x-kde-passwordManagerHint
 python3 /scripts/set_clipboard_pm_hint.py 'pmHintSecret1!'
 sleep 2

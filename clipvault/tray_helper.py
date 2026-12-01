@@ -5,15 +5,16 @@ GTK4 cannot host a GTK3 AppIndicator in-process. This helper runs as its own
 process (GTK 3 + Ayatana/AppIndicator3) and activates actions on the main
 ClipVault GTK4 app over the session D-Bus.
 
-On Ubuntu 22.04/24.04 GNOME, enable the AppIndicator/Ayatana extension
-(``ubuntu-appindicators@ubuntu.com``). If no indicator library is present,
-exits 0 quietly (graceful degrade).
+Shows the last 5 clipboard items (live). Image rows try ImageMenuItem with
+in-memory PNG thumbnails (dbusmenu icon-data); falls back to ``[Image W×H]``.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
+import json
 import os
 import subprocess
 import sys
@@ -22,9 +23,42 @@ from pathlib import Path
 from . import APP_ID, APP_PATH
 
 
-def activate(action: str) -> None:
-    subprocess.run(
-        [
+def _session_bus():
+    import gi
+
+    gi.require_version("Gio", "2.0")
+    gi.require_version("GLib", "2.0")
+    from gi.repository import Gio
+
+    return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+
+def activate(action: str, param: str | None = None) -> None:
+    try:
+        from gi.repository import GLib
+
+        bus = _session_bus()
+        if param is None:
+            params = GLib.Variant("(sava{sv})", (action, [], {}))
+        else:
+            params = GLib.Variant(
+                "(sava{sv})",
+                (action, [GLib.Variant("s", param)], {}),
+            )
+        bus.call_sync(
+            APP_ID,
+            APP_PATH,
+            "org.gtk.Actions",
+            "Activate",
+            params,
+            None,
+            0,
+            3000,
+            None,
+        )
+    except Exception:
+        # Fallback to gdbus for environments without Gio call path
+        args = [
             "gdbus",
             "call",
             "--session",
@@ -35,17 +69,46 @@ def activate(action: str) -> None:
             "--method",
             "org.gtk.Actions.Activate",
             action,
-            "[]",
-            "{}",
-        ],
-        check=False,
-        capture_output=True,
-        timeout=3,
-    )
+        ]
+        if param is None:
+            args += ["[]", "{}"]
+        else:
+            safe = param.replace("\\", "\\\\").replace("'", "'\\''")
+            args += [f"[<'{safe}'>]", "{}"]
+        subprocess.run(args, check=False, capture_output=True, timeout=3)
 
 
 def describe_action_state(action: str) -> str:
     """Return the string state of a stateful GTK action, or ''."""
+    try:
+        from gi.repository import GLib
+
+        bus = _session_bus()
+        result = bus.call_sync(
+            APP_ID,
+            APP_PATH,
+            "org.gtk.Actions",
+            "Describe",
+            GLib.Variant("(s)", (action,)),
+            GLib.VariantType("(basv)"),
+            0,
+            3000,
+            None,
+        )
+        # (b enabled, as parameter_types, v state)
+        unpacked = result.unpack()
+        state = unpacked[2] if len(unpacked) >= 3 else ""
+        if isinstance(state, str):
+            return state
+        if hasattr(state, "get_string"):
+            return state.get_string()
+        if hasattr(state, "unpack"):
+            val = state.unpack()
+            return val if isinstance(val, str) else ""
+        return str(state) if state is not None else ""
+    except Exception:
+        pass
+    # gdbus fallback (best-effort for short strings)
     try:
         r = subprocess.run(
             [
@@ -67,15 +130,14 @@ def describe_action_state(action: str) -> str:
         )
         if r.returncode != 0 or not r.stdout:
             return ""
-        # Typical: (true, '', <'Incognito · 4:59'>)
         out = r.stdout.strip()
         if "<'" in out and "'>" in out:
             start = out.index("<'") + 2
-            end = out.index("'>", start)
+            end = out.rindex("'>")
             return out[start:end]
         if '<"' in out and '">' in out:
             start = out.index('<"') + 2
-            end = out.index('">', start)
+            end = out.rindex('">')
             return out[start:end]
     except Exception:
         return ""
@@ -83,7 +145,6 @@ def describe_action_state(action: str) -> str:
 
 
 def _icon_theme_path() -> str | None:
-    """Directory containing a hicolor overlay with clipvault-symbolic."""
     from .icons import TRAY_ICON_NAME, cache_icon_theme_root, packaged_icon_theme_root
 
     for root in (packaged_icon_theme_root(), cache_icon_theme_root()):
@@ -101,7 +162,6 @@ def _icon_theme_path() -> str | None:
 
 
 def _absolute_icon_path() -> str | None:
-    """Absolute SVG path as last-resort fallback when theme lookup fails."""
     from .icons import TRAY_ICON_NAME, fallback_svg_path, packaged_icon_theme_root
 
     svg = fallback_svg_path("app")
@@ -114,6 +174,59 @@ def _absolute_icon_path() -> str | None:
         if packaged.is_file():
             return str(packaged.resolve())
     return None
+
+
+def _parse_tray_recent(raw: str) -> dict:
+    if not raw:
+        return {"items": []}
+    # gdbus may escape quotes as \'
+    text = raw.replace("\\'", "'").replace('\\"', '"')
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # Sometimes Describe wraps with extra escaping
+        try:
+            return json.loads(bytes(text, "utf-8").decode("unicode_escape"))
+        except Exception:
+            return {"items": []}
+
+
+def _make_recent_item(Gtk, GdkPixbuf, item: dict, thumb_ok: dict):
+    """Build a menu item for one recent clipboard entry."""
+    label = item.get("label") or "(item)"
+    kind = item.get("kind")
+    thumb_b64 = item.get("thumb_b64")
+    use_image = kind == "image" and thumb_b64 and not item.get("masked")
+
+    if use_image and hasattr(Gtk, "ImageMenuItem"):
+        try:
+            raw = base64.b64decode(thumb_b64)
+            loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+            loader.write(raw)
+            loader.close()
+            pixbuf = loader.get_pixbuf()
+            if pixbuf is not None:
+                mi = Gtk.ImageMenuItem.new_with_label(label)
+                mi.set_image(Gtk.Image.new_from_pixbuf(pixbuf))
+                mi.set_always_show_image(True)
+                thumb_ok["image_menuitem"] = True
+                return mi
+        except Exception as e:
+            thumb_ok["error"] = str(e)
+            print(
+                f"clipvault-tray: ImageMenuItem thumb failed ({e}); using label",
+                file=sys.stderr,
+            )
+            thumb_ok["fallback_label"] = True
+
+    if use_image:
+        # Explicit label fallback for panels that drop icon-data
+        w, h = item.get("width") or 0, item.get("height") or 0
+        if w and h:
+            label = f"[Image {w}×{h}]"
+        thumb_ok["fallback_label"] = True
+
+    return Gtk.MenuItem(label=label)
 
 
 def build_indicator():
@@ -136,10 +249,9 @@ def build_indicator():
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("GLib", "2.0")
-    from gi.repository import GLib, Gtk
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf, GLib, Gtk
 
-    # Prefer theme icon *name* so panels can recolor symbolic SVGs. Absolute
-    # paths skip recoloring and look wrong on light/dark panels.
     indicator = Ind.Indicator.new(
         "clipvault",
         TRAY_ICON_NAME,
@@ -159,11 +271,13 @@ def build_indicator():
     indicator.set_title("ClipVault")
 
     menu = Gtk.Menu()
-
-    status = Gtk.MenuItem(label="Encrypted · Offline · No AI")
-    status.set_sensitive(False)
-    menu.append(status)
-    menu.append(Gtk.SeparatorMenuItem())
+    # Recent history section (rebuilt live) — tagline is NOT in the tray menu.
+    recent_header = Gtk.MenuItem(label="Recent")
+    recent_header.set_sensitive(False)
+    menu.append(recent_header)
+    recent_items: list = []
+    recent_sep = Gtk.SeparatorMenuItem()
+    menu.append(recent_sep)
 
     open_item = Gtk.MenuItem(label="Open ClipVault")
     open_item.connect("activate", lambda *_: activate("toggle"))
@@ -172,6 +286,7 @@ def build_indicator():
     menu.append(Gtk.SeparatorMenuItem())
 
     syncing = {"v": False}
+    thumb_ok = {"image_menuitem": False, "fallback_label": False}
 
     pause = Gtk.CheckMenuItem(label="Pause recording (Incognito)")
 
@@ -215,10 +330,53 @@ def build_indicator():
     quit_item.connect("activate", lambda *_: activate("quit"))
     menu.append(quit_item)
 
-    menu.show_all()
-    indicator.set_menu(menu)
+    def _clear_recent():
+        for it in recent_items:
+            menu.remove(it)
+        recent_items.clear()
 
-    def _refresh_incognito():
+    def _rebuild_recent():
+        raw = describe_action_state("tray-recent")
+        data = _parse_tray_recent(raw)
+        _clear_recent()
+        # Insert after recent_header (index 0) / before recent_sep
+        insert_at = 1
+        if data.get("locked"):
+            it = Gtk.MenuItem(label="Unlock to see history")
+            it.set_sensitive(False)
+            menu.insert(it, insert_at)
+            recent_items.append(it)
+        elif data.get("incognito") and not data.get("items"):
+            it = Gtk.MenuItem(label="Incognito — not recording")
+            it.set_sensitive(False)
+            menu.insert(it, insert_at)
+            recent_items.append(it)
+        else:
+            items = data.get("items") or []
+            if not items:
+                it = Gtk.MenuItem(label="No recent items")
+                it.set_sensitive(False)
+                menu.insert(it, insert_at)
+                recent_items.append(it)
+            for item in items:
+                mi = _make_recent_item(Gtk, GdkPixbuf, item, thumb_ok)
+                ref = item.get("id") or ""
+                mi.connect("activate", lambda _w, r=ref: activate("paste-recent", r))
+                menu.insert(mi, insert_at)
+                recent_items.append(mi)
+                insert_at += 1
+            if data.get("incognito"):
+                note = Gtk.MenuItem(label="Incognito on — new copies skipped")
+                note.set_sensitive(False)
+                menu.insert(note, insert_at)
+                recent_items.append(note)
+        menu.show_all()
+        if thumb_ok.get("image_menuitem"):
+            print("clipvault-tray: image thumbs via ImageMenuItem (icon-data)", file=sys.stderr)
+        elif thumb_ok.get("fallback_label"):
+            print("clipvault-tray: image thumbs using [Image W×H] label fallback", file=sys.stderr)
+
+    def _refresh():
         label = describe_action_state("incognito-info")
         syncing["v"] = True
         try:
@@ -234,10 +392,14 @@ def build_indicator():
                     pause.set_active(False)
         finally:
             syncing["v"] = False
-        return True  # keep timeout
+        _rebuild_recent()
+        return True
 
-    # Refresh every 2s so remaining time stays current
-    GLib.timeout_add_seconds(2, _refresh_incognito)
+    menu.show_all()
+    indicator.set_menu(menu)
+    # Initial + periodic refresh (history + incognito)
+    GLib.timeout_add(400, lambda: (_rebuild_recent(), False)[1])
+    GLib.timeout_add_seconds(2, _refresh)
 
     return indicator, Gtk
 

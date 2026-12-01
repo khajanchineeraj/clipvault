@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.5" date="2026-12-01">
+      <description>
+        <p>Tray recent history, privacy tagline in About/Preferences/window, and Show everything (no masking) for personal use.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.5</url>
+    </release>
     <release version="0.3.4" date="2026-12-01">
       <description>
         <p>Visible image thumbnails and hover preview in history (in-memory only); paste still uses the original image.</p>

@@ -264,6 +264,8 @@ class ClipVaultDaemon:
         """Refresh the popup list when a new item is stored."""
         if self.app and getattr(self.app, "window", None):
             GLib.idle_add(self.app.window.refresh_history)
+        if self.app and hasattr(self.app, "refresh_tray_recent"):
+            GLib.idle_add(self.app.refresh_tray_recent)
 
     def schedule_auto_clear_for_text(self, text: str):
         """Called when pasting a sensitive item back to clipboard."""

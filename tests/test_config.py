@@ -22,6 +22,7 @@ class TestConfig(unittest.TestCase):
         cfg = Config(config_path=self.path)
         self.assertEqual(cfg.max_history, 1000)
         self.assertTrue(cfg.auto_mask_secrets)
+        self.assertFalse(cfg.show_everything)
         self.assertFalse(cfg.skip_password_managers)
         self.assertFalse(cfg.incognito_mode)
         self.assertEqual(cfg.auto_clear_seconds, 30)
