@@ -68,9 +68,7 @@ def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> Ima
                 return False
             if width > MAX_DECODE_DIMENSION or height > MAX_DECODE_DIMENSION:
                 return False
-            if width * height > MAX_DECODE_PIXELS:
-                return False
-            return True
+            return width * height <= MAX_DECODE_PIXELS
 
         def on_size_prepared(loader, width, height):
             nonlocal full_w, full_h, rejected
