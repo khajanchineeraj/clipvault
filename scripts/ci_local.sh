@@ -105,7 +105,13 @@ if [[ -f .coverage ]]; then
   COVERAGE_PCT="$(python3 -m coverage report --format=total 2>/dev/null | tr -dc '0-9' || echo n/a)"
 fi
 run_required "coverage-readme" python3 ./scripts/check_coverage_readme.py
+run_required "coverage-floors" python3 ./scripts/check_coverage_floors.py
+run_required "ui-action-inventory" python3 ./scripts/check_ui_action_inventory.py
+run_required "test-plans" python3 ./scripts/check_test_plans.py
+run_required "fix-regression" python3 ./scripts/check_fix_has_regression.py
 run_required "tests-catalog" python3 ./scripts/generate_tests_md.py --check
+# Mutation testing (core modules); surviving-mutant threshold ratchet
+run_required "mutmut" bash ./scripts/run_mutmut.sh
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
 run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
@@ -245,6 +251,19 @@ if [[ -f dist/coverage.xml ]]; then
 fi
 if [[ -f dist/coverage.txt ]]; then
   echo "Coverage text: dist/coverage.txt"
+fi
+if [[ -f dist/mutmut-survivors.txt ]]; then
+  echo "Mutmut survivors: dist/mutmut-survivors.txt"
+  if [[ -f dist/ci-report.md ]]; then
+    {
+      echo ""
+      echo "## Mutation testing"
+      echo ""
+      echo '```'
+      cat dist/mutmut-survivors.txt
+      echo '```'
+    } >>dist/ci-report.md
+  fi
 fi
 
 # SKIPs are allowed only for optional host tools (flatpak-builder, snapcraft, appstream)
