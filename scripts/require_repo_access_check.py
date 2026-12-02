@@ -93,10 +93,7 @@ def fetch_all_check_runs(
     runs: list[dict[str, Any]] = []
     page = 1
     while True:
-        url = (
-            f"{API}/repos/{repo}/commits/{sha}/check-runs"
-            f"?per_page={per_page}&page={page}"
-        )
+        url = f"{API}/repos/{repo}/commits/{sha}/check-runs?per_page={per_page}&page={page}"
         payload = api_get_json(token, url)
         if not isinstance(payload, dict):
             raise GateError("check-runs response is not a JSON object")
@@ -152,8 +149,7 @@ def evaluate_check_run(run: dict[str, Any] | None, *, name: str = CHECK_NAME) ->
     html_url = str(run.get("html_url") or "")
     if status != "completed":
         raise GateError(
-            f"Check-run {name!r} id={run_id} status={status!r} "
-            f"(not completed) — fail closed"
+            f"Check-run {name!r} id={run_id} status={status!r} (not completed) — fail closed"
         )
     if conclusion != "success":
         raise GateError(
@@ -251,10 +247,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"CHECK_RUN_ID={info['id']}")
         print(f"CHECK_RUN_URL={info['html_url']}")
     else:
-        print(
-            f"OK: {args.name} id={info['id']} conclusion=success "
-            f"url={info['html_url']}"
-        )
+        print(f"OK: {args.name} id={info['id']} conclusion=success url={info['html_url']}")
     return 0
 
 

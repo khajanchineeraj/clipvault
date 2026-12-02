@@ -124,9 +124,11 @@ class TestRequireRepoAccessCheck(unittest.TestCase):
         self.assertEqual(info["id"], 2)
 
     def test_fetch_missing_check_runs_key_fails(self):
-        with mock.patch.object(self.mod, "api_get_json", return_value={"total_count": 0}):
-            with self.assertRaises(self.mod.GateError) as ctx:
-                self.mod.fetch_all_check_runs("tok", "sha")
+        with (
+            mock.patch.object(self.mod, "api_get_json", return_value={"total_count": 0}),
+            self.assertRaises(self.mod.GateError) as ctx,
+        ):
+            self.mod.fetch_all_check_runs("tok", "sha")
         self.assertIn("missing check_runs", str(ctx.exception))
 
     def test_annotate_markdown_and_junit(self):
