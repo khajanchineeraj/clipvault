@@ -13,7 +13,7 @@ precision = 0
 show_missing = True
 skip_empty = False
 # Floor raises as coverage grows; do not lower without documenting why in docs/TESTING.md
-fail_under = 62
+fail_under = 66
 exclude_lines =
     pragma: no cover
     if __name__ == .__main__.:

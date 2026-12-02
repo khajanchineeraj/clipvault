@@ -1,0 +1,33 @@
+# Per-file and overall coverage floors. Ratchet UP only via
+# scripts/ratchet_coverage_floors.py after a green coverage run.
+
+[coverage]
+overall = 66
+
+[files]
+"clipvault/__init__.py" = 100
+"clipvault/autoclear.py" = 90
+"clipvault/autostart.py" = 66
+"clipvault/cli.py" = 47
+"clipvault/compositor.py" = 72
+"clipvault/config.py" = 80
+"clipvault/crypto.py" = 65
+"clipvault/daemon.py" = 39
+"clipvault/desktop_cleanup.py" = 70
+"clipvault/extension.py" = 43
+"clipvault/gnome_monitor.py" = 83
+"clipvault/icons.py" = 35
+"clipvault/image_preview.py" = 66
+"clipvault/incognito.py" = 97
+"clipvault/lock.py" = 70
+"clipvault/memory_store.py" = 95
+"clipvault/monitor.py" = 72
+"clipvault/panic.py" = 77
+"clipvault/paths.py" = 70
+"clipvault/sandbox.py" = 73
+"clipvault/secrets.py" = 88
+"clipvault/shortcuts.py" = 91
+"clipvault/storage.py" = 75
+"clipvault/tray.py" = 68
+"clipvault/tray_recent.py" = 78
+"clipvault/wayland_monitor.py" = 55
