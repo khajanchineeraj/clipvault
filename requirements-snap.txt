@@ -1,5 +1,5 @@
 # Snap / pip-only install path (not used by the .deb).
-PyGObject>=3.42.0
+PyGObject>=3.58.1
 cryptography>=50.0.2
 SecretStorage>=3.3.0
 argon2-cffi>=21.3.0
