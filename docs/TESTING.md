@@ -265,8 +265,10 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
   The gate fails on any unlisted survivor. There is no residual/baseline
   allowlist.
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
-  go **down**. Survivors are written to `dist/mutmut-survivors.txt` and
-  appended to `dist/ci-report.md`.
+  go **down** within a methodology. After the v0.3.8 switch to behavioural-only
+  kills (no source-literal freezes), the floor was re-baselined to the
+  survivors of that run; further runs must ratchet down from there. Survivors
+  are written to `dist/mutmut-survivors.txt` and appended to `dist/ci-report.md`.
 
 ## GUI click smoke
 
