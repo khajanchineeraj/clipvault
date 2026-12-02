@@ -109,28 +109,36 @@ pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
 ### Repository access guard
 
 - **Command:** `CLIPVAULT_REPO_ACCESS_TOKEN=… python3 ./scripts/check_repo_access.py`
-- **Proves (live GitHub API):** only `khajanchineeraj` has push/maintain/admin;
-  `protect-main` is active on `~DEFAULT_BRANCH` (default branch not excluded,
-  including glob exclude patterns) with an **explicitly returned** empty
-  `bypass_actors` (including no Integration/app bypass) and the required rules
+- **Proves (live GitHub API, fully paginated listings):** only
+  `khajanchineeraj` has push/maintain/admin; `protect-main` is active on
+  `~DEFAULT_BRANCH` (default branch not excluded, including glob exclude
+  patterns) with an **explicitly returned** empty `bypass_actors` list
+  (missing/null `bypass_actors` fails closed — never treated as empty;
+  Integration/app bypass actors also fail) and the required rule types
   (deletion / non_fast_forward / pull_request / required_linear_history); no
-  writable deploy keys; no pending invitations.
+  writable deploy keys (`read_only` must be present; omitted fails closed); no
+  pending invitations.
 - **Apps / installations:** there is **no** PAT-accessible REST endpoint that
   lists apps installed on a repository (`GET /repos/.../installations` is not a
-  real endpoint). The guard does **not** call any installations inventory API.
-  Instead it fails closed unless the ruleset check confirmed zero
-  `bypass_actors`; with that proof, no installed app can push to or delete the
-  default branch without a reviewed PR.
+  real endpoint; no user-scoped `/user/installations` inventory is used either).
+  The guard does **not** call any installations inventory API. It fails closed
+  unless the ruleset check confirmed zero `bypass_actors`; with that proof, no
+  installed app can push to or delete the default branch without a pull request.
+  A `pull_request` rule does **not** by itself prove required approving reviews.
   **Fails** if no token, the API errors, or `bypass_actors` is omitted/non-empty
   — never skips.
-- **Credential scoping:** set `CLIPVAULT_REPO_ACCESS_TOKEN` (owner fine-grained
-  PAT with Administration: Read on this repo) for the access-check process only.
-  `ci_local.sh` unsets `CLIPVAULT_REPO_ACCESS_TOKEN` / `GITHUB_TOKEN` /
-  `GH_TOKEN` from the suite environment and injects the token into that one
-  child process; the checker also scrubs those vars from its own environ after
-  resolve. For a VM without that PAT, set
+- **Credential scoping:** set `CLIPVAULT_REPO_ACCESS_TOKEN` for the access-check
+  process only. The token must have enough repository Administration /
+  ruleset visibility for GitHub to **return** `bypass_actors` in the ruleset
+  payload (missing field → fail closed). Prefer an owner fine-grained PAT with
+  Administration: **Read and write** on this repo so bypass visibility is
+  guaranteed; a narrower token that omits the field will fail. `ci_local.sh`
+  unsets `CLIPVAULT_REPO_ACCESS_TOKEN` / `GITHUB_TOKEN` / `GH_TOKEN` from the
+  suite environment and injects the token into that one child process; the
+  checker also scrubs those vars after resolve. For a VM without that PAT, set
   `CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1` to record an explicit SKIP for the
-  live step only (the script itself still never silently passes).
+  live step only (the checker itself never silently passes; `release_local.sh`
+  refuses to publish when the CI report shows repo-access was skipped).
 - **CI tooling only.** The ClipVault app itself must not use the network.
 
 ## Coverage floor

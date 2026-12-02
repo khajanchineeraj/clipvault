@@ -14,7 +14,7 @@ Checks:
   5. Apps cannot bypass main: proved by (2) — there is no PAT-accessible REST
      endpoint that lists apps installed on a repository; zero ``bypass_actors``
      plus deletion / non_fast_forward / pull_request means no installed app can
-     push to or delete the default branch without a reviewed PR
+     push to or delete the default branch without a pull request
 """
 
 from __future__ import annotations
@@ -269,14 +269,21 @@ def check_ruleset(token: str) -> tuple[list[str], bool]:
         "apps cannot bypass: "
         f"{REQUIRED_RULESET} has zero bypass_actors and enforces "
         "deletion / non_fast_forward / pull_request on the default branch, so no "
-        "installed GitHub App can push to or delete main without a reviewed PR"
+        "installed GitHub App can push to or delete main without a pull request "
+        "(a pull_request rule alone does not imply required approvals)"
     )
     return notes, zero_bypass_confirmed
 
 
 def check_deploy_keys(token: str) -> list[str]:
     keys = api_get_paginated(token, f"/repos/{OWNER}/{REPO}/keys")
-    writable = [k.get("title") or k.get("id") for k in keys if not k.get("read_only", True)]
+    writable: list[Any] = []
+    for k in keys:
+        title = k.get("title") or k.get("id")
+        if "read_only" not in k:
+            raise AccessError(f"Deploy key {title!r}: read_only omitted (incomplete; fail closed)")
+        if k.get("read_only") is False:
+            writable.append(title)
     if writable:
         raise AccessError(f"Writable deploy keys present: {writable}")
     return [f"deploy keys OK: {len(keys)} key(s), none writable"]
@@ -305,7 +312,9 @@ def check_app_installations(*, ruleset_zero_bypass: bool) -> list[str]:
     ``protect-main`` has an explicit empty ``bypass_actors`` list (including no
     Integration/app bypass). Combined with deletion / non_fast_forward /
     pull_request on the default branch, no installed app can push to or delete
-    main without a reviewed PR. Fail closed if that ruleset proof is missing.
+    main without a pull request. (Required approving-review counts are not
+    inferred from the rule type alone.) Fail closed if that ruleset proof is
+    missing.
     """
     if not ruleset_zero_bypass:
         raise AccessError(
@@ -317,7 +326,7 @@ def check_app_installations(*, ruleset_zero_bypass: bool) -> list[str]:
         "app write path OK: no PAT-accessible repo app-inventory API; "
         f"{REQUIRED_RULESET} zero bypass_actors + deletion / non_fast_forward / "
         "pull_request blocks any installed app from pushing to or deleting the "
-        "default branch without a reviewed PR"
+        "default branch without a pull request"
     ]
 
 

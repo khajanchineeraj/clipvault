@@ -39,23 +39,8 @@ fi
 echo "=== User-facing version sync ==="
 python3 "$ROOT/scripts/check_version_sync.py" --version "$VERSION"
 
-if [[ "$SKIP_CI" -ne 1 ]]; then
-  echo "=== Running local CI (required) ==="
-  ./scripts/ci_local.sh
-  # Ensure we are still on the same commit
-  if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
-    echo "ERROR: HEAD moved during CI"
-    exit 1
-  fi
-else
-  echo "WARNING: --skip-ci set; trusting caller that ci_local was green on $HEAD_SHA"
-fi
-
-MARKER=".ci_local_green_${HEAD_SHA}"
-date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
-
-# Preserve ci_local reports across dist/ wipe (build_deb recreates dist/).
-# Require a matching PASS pair (same commit + run_id); never re-stamp leftovers.
+# Stage CI reports OUTSIDE dist/ before any wipe. Never clear prior reports on
+# --skip-ci; require a matched PASS md+junit pair (same run_id + HEAD SHA).
 REPORT_STAGE="$(mktemp -d /tmp/clipvault-ci-reports.XXXXXX)"
 cleanup_report_stage() { rm -rf "$REPORT_STAGE"; }
 trap cleanup_report_stage EXIT
@@ -80,46 +65,92 @@ report_field() {
     echo ""
   fi
 }
-MD_REPORT="dist/ci-report.md"
-XML_REPORT="dist/ci-report.junit.xml"
-if [[ -f "$MD_REPORT" || -f "$XML_REPORT" ]]; then
-  if [[ ! -f "$MD_REPORT" || ! -f "$XML_REPORT" ]]; then
-    echo "WARNING: omitting CI reports (need both md+junit from the same run)"
-  else
-    md_sha="$(report_field "$MD_REPORT" commit)"
-    xml_sha="$(report_field "$XML_REPORT" commit)"
-    md_run="$(report_field "$MD_REPORT" run_id)"
-    xml_run="$(report_field "$XML_REPORT" run_id)"
-    md_res="$(report_field "$MD_REPORT" result)"
-    xml_res="$(report_field "$XML_REPORT" result)"
-    if [[ "$md_sha" != "$HEAD_SHA" || "$xml_sha" != "$HEAD_SHA" ]]; then
-      echo "WARNING: omitting CI reports (commit md=${md_sha:-none} xml=${xml_sha:-none} want $HEAD_SHA)"
-    elif [[ -z "$md_run" || "$md_run" != "$xml_run" ]]; then
-      echo "WARNING: omitting CI reports (run_id mismatch md=${md_run:-none} xml=${xml_run:-none})"
-    elif [[ "$md_res" != "PASS" || "$xml_res" != "PASS" ]]; then
-      echo "WARNING: omitting CI reports (result md=${md_res:-none} xml=${xml_res:-none}; want PASS)"
-    else
-      for f in ci-report.md ci-report.junit.xml; do
-        cp -a "dist/$f" "$REPORT_STAGE/$f"
-        printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/${f}.sha"
-      done
-      echo "Staged CI reports for $HEAD_SHA (run_id=$md_run, result=PASS)"
+stage_ci_report_pair() {
+  local md="$1" xml="$2" require="$3"
+  if [[ ! -f "$md" && ! -f "$xml" ]]; then
+    if [[ "$require" -eq 1 ]]; then
+      echo "ERROR: CI reports missing (expected $md and $xml for $HEAD_SHA)"
+      return 1
     fi
+    echo "NOTE: no CI reports present to stage"
+    return 0
   fi
+  if [[ ! -f "$md" || ! -f "$xml" ]]; then
+    echo "ERROR: CI reports must be a matched md+junit pair (missing one of $md / $xml)"
+    return 1
+  fi
+  local md_sha xml_sha md_run xml_run md_res xml_res
+  md_sha="$(report_field "$md" commit)"
+  xml_sha="$(report_field "$xml" commit)"
+  md_run="$(report_field "$md" run_id)"
+  xml_run="$(report_field "$xml" run_id)"
+  md_res="$(report_field "$md" result)"
+  xml_res="$(report_field "$xml" result)"
+  if [[ "$md_sha" != "$HEAD_SHA" || "$xml_sha" != "$HEAD_SHA" ]]; then
+    echo "ERROR: CI report commit mismatch (md=${md_sha:-none} xml=${xml_sha:-none} want $HEAD_SHA)"
+    return 1
+  fi
+  if [[ -z "$md_run" || "$md_run" != "$xml_run" ]]; then
+    echo "ERROR: CI report run_id mismatch (md=${md_run:-none} xml=${xml_run:-none})"
+    return 1
+  fi
+  if [[ "$md_res" != "PASS" || "$xml_res" != "PASS" ]]; then
+    echo "ERROR: CI reports must be Result=PASS (md=${md_res:-none} xml=${xml_res:-none})"
+    return 1
+  fi
+  # Refuse publication when live repo-access was skipped in this report.
+  if grep -Eq '\| `repo-access` \| SKIP \|' "$md"; then
+    echo "ERROR: CI report shows repo-access SKIP — refuse release without a live policy check"
+    return 1
+  fi
+  if ! grep -Eq '\| `repo-access` \| PASS \|' "$md"; then
+    echo "ERROR: CI report missing repo-access PASS row — refuse release"
+    return 1
+  fi
+  cp -a "$md" "$REPORT_STAGE/ci-report.md"
+  cp -a "$xml" "$REPORT_STAGE/ci-report.junit.xml"
+  printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.md.sha"
+  printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.junit.xml.sha"
+  printf '%s\n' "$md_run" >"$REPORT_STAGE/run_id"
+  echo "Staged CI report pair for $HEAD_SHA (run_id=$md_run, result=PASS)"
+  return 0
+}
+
+if [[ "$SKIP_CI" -ne 1 ]]; then
+  echo "=== Running local CI (required) ==="
+  # Do not pass CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS into release CI — policy must run.
+  env -u CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS ./scripts/ci_local.sh
+  if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
+    echo "ERROR: HEAD moved during CI"
+    exit 1
+  fi
+  stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
+else
+  echo "WARNING: --skip-ci set; requiring existing matched PASS CI reports for $HEAD_SHA"
+  # Do not clear prior reports; require evidence already on disk for this HEAD.
+  stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 fi
 
+MARKER=".ci_local_green_${HEAD_SHA}"
+date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
+
 echo "=== Build release assets ==="
+# Reports already copied to REPORT_STAGE — safe to wipe dist/ for package build.
 rm -rf dist
 mkdir -p dist
 ./scripts/build_deb.sh
-# Restore reports from this same HEAD (if CI produced them).
-for f in ci-report.md ci-report.junit.xml; do
-  if [[ -f "$REPORT_STAGE/$f" && -f "$REPORT_STAGE/${f}.sha" ]]; then
-    if [[ "$(cat "$REPORT_STAGE/${f}.sha")" == "$HEAD_SHA" ]]; then
-      cp -a "$REPORT_STAGE/$f" "dist/$f"
-    fi
-  fi
-done
+# Restore the matched pair only (same HEAD + run_id stamp).
+if [[ ! -f "$REPORT_STAGE/ci-report.md" || ! -f "$REPORT_STAGE/ci-report.junit.xml" ]]; then
+  echo "ERROR: staged CI report pair missing after dist wipe"
+  exit 1
+fi
+if [[ "$(cat "$REPORT_STAGE/ci-report.md.sha")" != "$HEAD_SHA" \
+   || "$(cat "$REPORT_STAGE/ci-report.junit.xml.sha")" != "$HEAD_SHA" ]]; then
+  echo "ERROR: staged CI report SHA stamp mismatch"
+  exit 1
+fi
+cp -a "$REPORT_STAGE/ci-report.md" "dist/ci-report.md"
+cp -a "$REPORT_STAGE/ci-report.junit.xml" "dist/ci-report.junit.xml"
 DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
 test -f "$DEB"
 # Normalize name
@@ -221,11 +252,11 @@ python3 scripts/changelog_excerpt.py "$VERSION" >"$NOTES"
   echo "Published via \`scripts/release_local.sh\` on \`$HEAD_SHA\` (local CI green)."
 } >>"$NOTES"
 
-# Tag if missing
+# Tag if missing (compare peeled commit SHA for annotated tags)
 if git rev-parse "$TAG" >/dev/null 2>&1; then
-  EXISTING="$(git rev-parse "$TAG")"
+  EXISTING="$(git rev-parse "$TAG^{commit}")"
   if [[ "$EXISTING" != "$HEAD_SHA" ]]; then
-    echo "ERROR: tag $TAG exists at $EXISTING != $HEAD_SHA"
+    echo "ERROR: tag $TAG points at $EXISTING != $HEAD_SHA"
     exit 1
   fi
   echo "Tag $TAG already points at HEAD"
@@ -270,12 +301,21 @@ if [[ "$SIGN_OK" -eq 1 ]]; then
   ASSETS+=(dist/*.sigstore)
 fi
 
+# Require the matched CI report pair in the upload set.
+if [[ ! -f dist/ci-report.md || ! -f dist/ci-report.junit.xml ]]; then
+  echo "ERROR: refusing release without matched CI report pair in dist/"
+  exit 1
+fi
+
 if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
   echo "Release $TAG exists; refreshing notes and uploading assets"
-  # Drop stale CI evidence not included in this run so SHA256SUMS stays consistent.
+  # Hard-fail if asset inventory cannot be listed (do not treat failure as empty).
+  ASSET_LIST_JSON="$(
+    gh release view "$TAG" -R khajanchineeraj/clipvault --json assets
+  )"
   mapfile -t EXISTING_ASSETS < <(
-    gh release view "$TAG" -R khajanchineeraj/clipvault --json assets \
-      --jq '.assets[].name' 2>/dev/null || true
+    python3 -c 'import json,sys; print("\n".join(a["name"] for a in json.load(sys.stdin).get("assets") or []))' \
+      <<<"$ASSET_LIST_JSON"
   )
   for stale in ci-report.md ci-report.junit.xml; do
     want=0

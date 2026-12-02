@@ -170,6 +170,15 @@ class TestRepoAccessGuard(unittest.TestCase):
             self.mod.check_deploy_keys("tok")
         self.assertIn("bad-rw", str(ctx.exception))
 
+    def test_deploy_key_missing_read_only_fails(self):
+        keys = [{"id": 1, "title": "mystery-key"}]
+        with (
+            mock.patch.object(self.mod, "api_get_paginated", return_value=keys),
+            self.assertRaises(self.mod.AccessError) as ctx,
+        ):
+            self.mod.check_deploy_keys("tok")
+        self.assertIn("read_only", str(ctx.exception))
+
     def test_pending_invitation_fails(self):
         invites = [{"id": 9, "invitee": {"login": "someone"}}]
         with (

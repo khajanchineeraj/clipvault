@@ -74,13 +74,16 @@ Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
 2. Sign the source package (replace key id):
 
    ```bash
-   debsign -kYOURKEYID ../clipvault_0.3.7-1_source.changes
+   # VERSION from changelog (same as above); keeps mentors uploads on the current release.
+   VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)
+   debsign -kYOURKEYID "../clipvault_${VERSION}-1_source.changes"
    ```
 
 3. Upload:
 
    ```bash
-   dput mentors ../clipvault_0.3.7-1_source.changes
+   VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)
+   dput mentors "../clipvault_${VERSION}-1_source.changes"
    ```
 
 4. Confirm the package page appears under your mentors account.
