@@ -8,6 +8,7 @@ ADW_COLOR_SCHEME=prefer-dark xvfb-run ...  # dark variant for popup-dark.png
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,7 +56,13 @@ def take_shot(name: str) -> Path:
     path = OUT / f"{name}{SUFFIX}.png" if name == "popup" else OUT / f"{name}.png"
     if name == "popup" and SUFFIX:
         path = OUT / f"popup{SUFFIX}.png"
-    subprocess.run(["scrot", "-o", str(path)], check=True)
+    # Prefer scrot; fall back to ImageMagick import (common on headless VMs).
+    if shutil.which("scrot"):
+        subprocess.run(["scrot", "-o", str(path)], check=True)
+    elif shutil.which("import"):
+        subprocess.run(["import", "-window", "root", str(path)], check=True)
+    else:
+        raise RuntimeError("Need scrot or ImageMagick import to capture screenshots")
     print(f"Saved {path} ({path.stat().st_size} bytes)")
     return path
 
