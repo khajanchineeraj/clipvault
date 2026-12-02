@@ -334,3 +334,6 @@ Total: **328** tests.
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_watch_mark_constant` | test watch mark constant |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_spawn_watch_args` | test spawn watch args |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_set_clipboard_text` | test set clipboard text |
+| `tests.test_whats_new.TestWhatsNew.test_load_bundled_mentions_version` | test load bundled mentions version |
+| `tests.test_whats_new.TestWhatsNew.test_notice_seen_round_trip` | test notice seen round trip |
+| `tests.test_whats_new.TestWhatsNew.test_markdown_to_pango_escapes` | test markdown to pango escapes |

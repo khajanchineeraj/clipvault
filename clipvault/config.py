@@ -35,6 +35,8 @@ class Config:
         # One-time GNOME Wayland re-login banner after enabling the Shell extension
         "relogin_banner_dismissed": False,
         "extensions_disabled_banner_dismissed": False,
+        # Last ClipVault version for which the What's new notice was dismissed
+        "whats_new_seen_version": "",
     }
 
     def __init__(self, config_path: Path | None = None):
@@ -108,6 +110,8 @@ class Config:
         ):
             if key in out:
                 out[key] = as_bool(out[key], defaults[key])
+        if "whats_new_seen_version" in out and out["whats_new_seen_version"] is not None:
+            out["whats_new_seen_version"] = str(out["whats_new_seen_version"])
         if "incognito_duration_minutes" in out and out["incognito_duration_minutes"] is not None:
             try:
                 out["incognito_duration_minutes"] = int(out["incognito_duration_minutes"])

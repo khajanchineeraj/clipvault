@@ -30,11 +30,13 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 - Encrypted clipboard history (text and images) with dedupe, pin, search, and filters
 - Image rows show in-memory thumbnails (and a larger hover/select preview); originals stay encrypted on disk
 - Wayland capture (GNOME Shell extension on Mutter; `wl-paste --watch` on data-control compositors) and X11 capture
-- Deterministic secret detection and UI masking (`••••••••  Hidden secret`)
-- Memory-only sensitive items (optional); auto-clear of the live clipboard
+- Deterministic secret detection and UI masking (`••••••••  Hidden secret`), with per-item Auto / Always mask / Always show
+- Memory-only sensitive items (default on); eye/mask controls persist for memory-only rows
+- Auto-clear of the live clipboard after a configurable delay
 - Optional app lock (PIN / PAM); panic wipe
 - Incognito pause; Preferences UI; tray menu with last 5 clips (GTK3 helper)
-- Optional **Show everything (no masking)** for personal/home use (off by default)
+- Optional **Show everything (no masking)** for personal/home use (off by default; overrides Always mask)
+- **What's new** in the app menu (bundled release notes, never downloaded) and a one-time notice after upgrades
 - Offline by install method: systemd `IPAddressDeny` (`.deb`), Flatpak sandbox, or Snap plugs
 
 ## Privacy

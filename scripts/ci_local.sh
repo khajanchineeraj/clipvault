@@ -115,6 +115,7 @@ run_required "ui-action-inventory" python3 ./scripts/check_ui_action_inventory.p
 run_required "test-plans" python3 ./scripts/check_test_plans.py
 run_required "fix-regression" python3 ./scripts/check_fix_has_regression.py
 run_required "tests-catalog" python3 ./scripts/generate_tests_md.py --check
+run_required "whats-new-bundle" python3 ./scripts/bundle_whats_new.py --check
 # Mutation testing: release / full ci_local only — never the quick path.
 # Set CLIPVAULT_CI_QUICK=1 to skip (day-to-day / PR-style local checks).
 # release_local.sh always runs the full suite (mutmut included).
@@ -127,6 +128,7 @@ else
   # Surviving-mutant threshold ratchet; every survivor listed with a reason
   run_required "mutmut" bash ./scripts/run_mutmut.sh
 fi
+
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
 run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
