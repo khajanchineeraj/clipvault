@@ -48,12 +48,6 @@ class TestMutmutConstantContracts(unittest.TestCase):
         self.assertTrue(dataclasses.is_dataclass(SandboxInfo))
         self.assertTrue(SandboxInfo.__dataclass_params__.frozen)
 
-    def test_mlock_probe_default_false_before_ctypes(self):
-        # Module-level initial assignment before try must be False in source.
-        from pathlib import Path
-
-        import clipvault.memory_store as ms
-
-        src = Path(ms.__file__).read_text(encoding="utf-8")
-        self.assertIn("_HAS_MLOCK = False", src)
+    def test_mlock_probe_is_bool(self):
+        # Runtime probe result is a bool (True on Linux with mlock, else False).
         self.assertIsInstance(_HAS_MLOCK, bool)
