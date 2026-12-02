@@ -114,6 +114,51 @@ class TestMemorySensitiveStore(unittest.TestCase):
         self.assertTrue(items[0]["marked_sensitive"])
         self.assertEqual(items[0]["text"], "secret")
 
+    def test_cycle_mask_override_persists_across_get_all(self):
+        """Regression: eye-button must mutate MemoryEntry, not a to_dict() copy."""
+        from clipvault.secrets import (
+            MASK_OVERRIDE_ALWAYS_MASK,
+            MASK_OVERRIDE_ALWAYS_SHOW,
+            MASK_OVERRIDE_AUTO,
+        )
+
+        secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12"
+        entry = self.mem.add_text(secret, AutoClearManager.hash_text(secret))
+        # Simulate the old GUI bug: mutate a throwaway dict
+        throwaway = entry.to_dict()
+        throwaway["mask_override"] = MASK_OVERRIDE_ALWAYS_SHOW
+        self.assertEqual(self.mem.get(entry.id)["mask_override"], MASK_OVERRIDE_AUTO)
+
+        nxt = self.mem.cycle_mask_override(entry.id)
+        self.assertEqual(nxt, MASK_OVERRIDE_ALWAYS_MASK)
+        self.assertEqual(self.mem.get(entry.id)["mask_override"], MASK_OVERRIDE_ALWAYS_MASK)
+        # Refresh path rebuilds from get_all()
+        refreshed = self.mem.get_all()[0]
+        self.assertEqual(refreshed["mask_override"], MASK_OVERRIDE_ALWAYS_MASK)
+
+        nxt = self.mem.cycle_mask_override(entry.id)
+        self.assertEqual(nxt, MASK_OVERRIDE_ALWAYS_SHOW)
+        nxt = self.mem.cycle_mask_override(entry.id)
+        self.assertEqual(nxt, MASK_OVERRIDE_AUTO)
+
+    def test_set_mask_override_and_pinned(self):
+        from clipvault.secrets import MASK_OVERRIDE_ALWAYS_SHOW
+
+        entry = self.mem.add_text("secret-xx", AutoClearManager.hash_text("secret-xx"))
+        self.assertEqual(
+            self.mem.set_mask_override(entry.id, MASK_OVERRIDE_ALWAYS_SHOW),
+            MASK_OVERRIDE_ALWAYS_SHOW,
+        )
+        self.assertFalse(self.mem.get(entry.id)["marked_sensitive"])
+        self.assertTrue(self.mem.set_pinned(entry.id, True))
+        self.assertTrue(self.mem.get(entry.id)["pinned"])
+
+    def test_mask_override_unknown_entry_is_safe(self):
+        from clipvault.secrets import MASK_OVERRIDE_AUTO
+
+        self.assertEqual(self.mem.cycle_mask_override("mem-missing"), MASK_OVERRIDE_AUTO)
+        self.assertFalse(self.mem.set_pinned("mem-missing", True))
+
 
 if __name__ == "__main__":
     unittest.main()

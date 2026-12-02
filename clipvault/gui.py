@@ -96,6 +96,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             return
 
         is_image = str(entry.get("type", "")).startswith("image")
+        should_mask = False
 
         if entry["type"] == "text":
             text = entry.get("text", "")
@@ -129,6 +130,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
                 self.text_label.set_tooltip_text("Click to reveal")
         elif is_image:
             self._build_image_preview(box, content_box)
+            should_mask = self._image_should_mask()
         else:
             label = Gtk.Label(label=f"{entry.get('type', 'item')}")
             label.set_xalign(0)
@@ -156,16 +158,11 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         self.sens_btn = None
         if entry["type"] == "text" or is_image:
             override = entry.get("mask_override", MASK_OVERRIDE_AUTO)
+            currently_hidden = bool(should_mask and not self.revealed)
+            icon, tip = self._mask_button_presentation(override, currently_hidden)
             self.sens_btn = Gtk.Button()
-            if override == MASK_OVERRIDE_ALWAYS_MASK:
-                set_button_icon(self.sens_btn, "conceal")
-                self.sens_btn.set_tooltip_text("Always mask (click: Always show)")
-            elif override == MASK_OVERRIDE_ALWAYS_SHOW:
-                set_button_icon(self.sens_btn, "reveal")
-                self.sens_btn.set_tooltip_text("Always show (click: Auto)")
-            else:
-                set_button_icon(self.sens_btn, "reveal")
-                self.sens_btn.set_tooltip_text("Auto mask (click: Always mask)")
+            set_button_icon(self.sens_btn, icon)
+            self.sens_btn.set_tooltip_text(tip)
             self.sens_btn.add_css_class("flat")
             self.sens_btn.connect("clicked", self._on_mask_override_clicked)
             action_box.append(self.sens_btn)
@@ -188,6 +185,21 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
         box.append(action_box)
         self.set_child(box)
+
+    @staticmethod
+    def _mask_button_presentation(override: str, currently_hidden: bool) -> tuple[str, str]:
+        """Return (icon_role, tooltip) for the eye / mask-override button.
+
+        Icon reflects *current* visibility for Auto-hidden items; tooltip states
+        the mode and what the next click does.
+        """
+        if override == MASK_OVERRIDE_ALWAYS_MASK:
+            return "conceal", "Always mask — click for Always show"
+        if override == MASK_OVERRIDE_ALWAYS_SHOW:
+            return "reveal", "Always show — click for Auto"
+        if currently_hidden:
+            return "conceal", "Auto-hidden — click for Always mask"
+        return "reveal", "Auto (visible) — click for Always mask"
 
     def _image_should_mask(self) -> bool:
         """True when the thumbnail must stay hidden (masking / not revealed)."""
@@ -316,19 +328,19 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             self.text_label.set_tooltip_text("Click to reveal")
 
     def _on_mask_override_clicked(self, button):
+        # Always mutate the store (disk or memory). Never write only to the
+        # throwaway dict from MemoryEntry.to_dict() — refresh rebuilds from store.
+        eid = self.entry["id"]
         if self.entry.get("in_memory"):
-            # Memory-only: cycle in-memory override only
-            order = (MASK_OVERRIDE_AUTO, MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_ALWAYS_SHOW)
-            cur = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
-            try:
-                nxt = order[(order.index(cur) + 1) % len(order)]
-            except ValueError:
-                nxt = MASK_OVERRIDE_ALWAYS_MASK
+            if not self.memory_store:
+                return
+            nxt = self.memory_store.cycle_mask_override(str(eid))
+            # Keep local dict in sync for any pre-refresh readers
             self.entry["mask_override"] = nxt
+            self.entry["marked_sensitive"] = nxt == MASK_OVERRIDE_ALWAYS_MASK
             if self.on_changed:
                 self.on_changed()
             return
-        eid = self.entry["id"]
         if isinstance(eid, int):
             nxt = self.storage.cycle_mask_override(eid)
             self.entry["mask_override"] = nxt
@@ -338,9 +350,10 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
     def _on_pin_clicked(self, button):
         if self.entry.get("in_memory"):
-            # Pinning memory-only item requires explicit persist confirmation
+            # Pinning memory-only item requires explicit persist confirmation.
+            # Pass id only — handler reloads from memory_store (not a stale copy).
             if self.on_changed:
-                self.on_changed("pin-memory", self.entry)
+                self.on_changed("pin-memory", {"id": self.entry["id"]})
             return
         eid = self.entry["id"]
         if isinstance(eid, int):
@@ -351,7 +364,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
     def _on_delete_clicked(self, button):
         eid = self.entry["id"]
         if self.entry.get("in_memory") and self.memory_store:
-            self.memory_store.remove(eid)
+            self.memory_store.remove(str(eid))
         elif isinstance(eid, int):
             self.storage.delete_entry(eid)
         if self.on_changed:
@@ -866,6 +879,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.refresh_history()
 
     def _confirm_persist_sensitive(self, entry):
+        # Resolve from the live store by id — never trust a stale to_dict() copy.
+        entry_id = str((entry or {}).get("id") or "")
         dialog = Adw.MessageDialog.new(self)
         dialog.set_heading("Pin sensitive item?")
         dialog.set_body(
@@ -877,8 +892,12 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         dialog.set_response_appearance("pin", Adw.ResponseAppearance.SUGGESTED)
 
         def on_resp(d, response):
-            if response == "pin" and self.memory_store:
-                popped = self.memory_store.pop_for_persist(entry["id"])
+            if response == "pin" and self.memory_store and entry_id:
+                live = self.memory_store.get(entry_id)
+                if not live:
+                    self.refresh_history()
+                    return
+                popped = self.memory_store.pop_for_persist(entry_id)
                 if popped and popped.text is not None:
                     self.storage.add_text(popped.text, marked_sensitive=True)
                     # Pin the newly added entry

@@ -4,6 +4,13 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from .secrets import (
+    MASK_OVERRIDE_ALWAYS_MASK,
+    MASK_OVERRIDE_ALWAYS_SHOW,
+    MASK_OVERRIDE_AUTO,
+    VALID_MASK_OVERRIDES,
+)
+
 logger = logging.getLogger(__name__)
 
 # Try to lock memory pages to reduce swap risk (best-effort on Linux)
@@ -47,7 +54,7 @@ class MemoryEntry:
             "type": self.content_type,
             "timestamp": self.timestamp,
             "pinned": self.pinned,
-            "marked_sensitive": True,
+            "marked_sensitive": bool(self.marked_sensitive),
             "mask_override": self.mask_override,
             "password_manager_hint": self.password_manager_hint,
             "in_memory": True,
@@ -131,6 +138,50 @@ class MemorySensitiveStore:
             if e.id == entry_id:
                 return e.to_dict()
         return None
+
+    def _find(self, entry_id: str) -> MemoryEntry | None:
+        for e in self._entries:
+            if e.id == entry_id:
+                return e
+        return None
+
+    def set_mask_override(self, entry_id: str, override: str) -> str:
+        """Persist per-item mask override on the live MemoryEntry (not a to_dict copy)."""
+        if override not in VALID_MASK_OVERRIDES:
+            override = MASK_OVERRIDE_AUTO
+        entry = self._find(entry_id)
+        if entry is None:
+            return MASK_OVERRIDE_AUTO
+        entry.mask_override = override
+        # Keep marked_sensitive aligned with always_mask for legacy callers
+        if override == MASK_OVERRIDE_ALWAYS_MASK:
+            entry.marked_sensitive = True
+        elif override == MASK_OVERRIDE_ALWAYS_SHOW:
+            entry.marked_sensitive = False
+        else:
+            entry.marked_sensitive = True
+        return override
+
+    def cycle_mask_override(self, entry_id: str) -> str:
+        """Cycle auto → always_mask → always_show → auto on the live entry."""
+        entry = self._find(entry_id)
+        if entry is None:
+            return MASK_OVERRIDE_AUTO
+        current = entry.mask_override or MASK_OVERRIDE_AUTO
+        order = (MASK_OVERRIDE_AUTO, MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_ALWAYS_SHOW)
+        try:
+            nxt = order[(order.index(current) + 1) % len(order)]
+        except ValueError:
+            nxt = MASK_OVERRIDE_ALWAYS_MASK
+        return self.set_mask_override(entry_id, nxt)
+
+    def set_pinned(self, entry_id: str, pinned: bool) -> bool:
+        """Update pinned flag on the live MemoryEntry. Returns new state."""
+        entry = self._find(entry_id)
+        if entry is None:
+            return False
+        entry.pinned = bool(pinned)
+        return entry.pinned
 
     def remove(self, entry_id: str) -> bool:
         """Remove and wipe an entry."""
