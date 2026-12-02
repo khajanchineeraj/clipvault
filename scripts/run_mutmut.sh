@@ -80,40 +80,55 @@ restore_sources
 
 python3 - <<'PY'
 import re
+import sqlite3
 import subprocess
 from pathlib import Path
 
 report = Path("dist/mutmut-survivors.txt")
 equiv_path = Path("tests/mutmut_equivalent_survivors.toml")
 chunks: list[str] = []
+
+# Prefer mutmut's sqlite cache (IDs are exact). Textual `mutmut results`
+# collapses ranges (221-223) and prints per-file counts that look like IDs.
+survived_ids: list[str] = []
 survivor_count = 0
+cache = Path(".mutmut-cache")
+if cache.is_file():
+    rows = sqlite3.connect(cache).execute(
+        "SELECT id FROM Mutant WHERE status = 'bad_survived' ORDER BY id"
+    ).fetchall()
+    survived_ids = [str(r[0]) for r in rows]
+    survivor_count = len(survived_ids)
+
 try:
     out = subprocess.check_output(["mutmut", "results"], text=True, stderr=subprocess.STDOUT)
 except Exception as e:
     out = f"mutmut results failed: {e}\n"
 chunks.append(out.strip())
-survived_ids: list[str] = []
-in_survived = False
-for line in out.splitlines():
-    if re.search(r"Survived", line, re.I):
-        in_survived = True
-        m2 = re.search(r"\((\d+)\)", line)
-        if m2:
-            survivor_count = int(m2.group(1))
-        continue
-    if in_survived:
-        if re.match(r"^\s*(Timeout|Suspicious|Killed|Untested|Bad)", line):
-            in_survived = False
+
+if survivor_count == 0:
+    # Fallback: expand ranges like 221-223; ignore "(N)" section counts.
+    in_survived = False
+    for line in out.splitlines():
+        if re.search(r"Survived", line, re.I):
+            in_survived = True
             continue
-        survived_ids.extend(re.findall(r"\b(\d+)\b", line))
-if survivor_count == 0 and survived_ids:
-    survivor_count = len(set(survived_ids))
+        if in_survived:
+            if re.match(r"^\s*(Timeout|Suspicious|Killed|Untested|Bad)", line):
+                in_survived = False
+                continue
+            if re.match(r"^\s*----\s+", line):
+                continue
+            for a, b in re.findall(r"\b(\d+)\s*-\s*(\d+)\b", line):
+                survived_ids.extend(str(i) for i in range(int(a), int(b) + 1))
+            line_wo_ranges = re.sub(r"\b\d+\s*-\s*\d+\b", " ", line)
+            survived_ids.extend(re.findall(r"\b(\d+)\b", line_wo_ranges))
+    survived_ids = sorted(set(survived_ids), key=int)
+    survivor_count = len(survived_ids)
+
 summary = Path("dist/mutmut.stdout").read_text(encoding="utf-8", errors="replace")
 chunks.append("--- stdout (tail) ---")
 chunks.append(summary[-4000:])
-ms = re.findall(r"🙁\s*(\d+)", summary)
-if ms:
-    survivor_count = int(ms[-1])
 
 # Parse equivalent-only allowlist (no residual/baseline survivors).
 def load_survivors(path: Path) -> dict[str, str]:
@@ -139,13 +154,10 @@ def load_survivors(path: Path) -> dict[str, str]:
                 out[kid] = reason
     return out
 
-equiv_path = Path("tests/mutmut_equivalent_survivors.toml")
 allowed = load_survivors(equiv_path)
-listed = dict(allowed)
-
 uniq = sorted(set(survived_ids), key=lambda x: int(x) if x.isdigit() else 0)
-unlisted = [i for i in uniq if i not in listed]
-stale = [i for i in listed if i not in set(uniq)]
+unlisted = [i for i in uniq if i not in allowed]
+stale = [i for i in allowed if i not in set(uniq)]
 chunks.append(f"survivor_ids={','.join(uniq)}")
 chunks.append(f"survivor_count={survivor_count}")
 chunks.append(f"listed_equivalent={','.join(sorted(allowed, key=int))}")
