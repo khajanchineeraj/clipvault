@@ -15,7 +15,7 @@ dependencies = [
   "PyGObject>=3.42.0",
   "cryptography>=50.0.2",
   "SecretStorage>=3.3.0",
-  "argon2-cffi>=21.3.0",
+  "argon2-cffi>=25.1.0",
 ]
 
 [project.scripts]
