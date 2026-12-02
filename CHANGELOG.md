@@ -15,6 +15,7 @@ All notable changes to ClipVault are documented in this file.
 
 - Full GPLv3 `LICENSE` text; GUI click smoke (eye/search/pin/delete); generated `docs/TESTS.md` catalog with staleness check; per-test JUnit + coverage XML release artifacts
 - Clarified Show everything vs Auto-mask / Always-mask in Preferences
+- In-app **What's new** page (menu) plus one-time dismissible notice after a version change; notes bundled offline from CHANGELOG
 
 ### Changed
 

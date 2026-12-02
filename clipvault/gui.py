@@ -482,12 +482,26 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.menu_button = Gtk.MenuButton()
         set_button_icon(self.menu_button, "menu")
         menu = Gio.Menu()
+        menu.append("What's new", "app.whats-new")
         menu.append("Preferences", "app.preferences")
         menu.append("About", "app.about")
         menu.append("Quit", "app.quit")
         self.menu_button.set_menu_model(menu)
         header.pack_end(self.menu_button)
         self.main_box.append(header)
+
+        # One-time What's new notice after a version change (bundled notes only)
+        self._whats_new_banner = Adw.Banner()
+        self._whats_new_banner.set_title("ClipVault updated — see What's new")
+        self._whats_new_banner.set_button_label("Dismiss")
+        self._whats_new_banner.add_css_class("accent")
+        self._whats_new_banner.set_revealed(False)
+        self._whats_new_banner.connect("button-clicked", self._on_whats_new_banner_dismiss)
+        # Clicking the banner body opens the page
+        click = Gtk.GestureClick.new()
+        click.connect("pressed", self._on_whats_new_banner_open)
+        self._whats_new_banner.add_controller(click)
+        self.main_box.append(self._whats_new_banner)
 
         # One-time GNOME Wayland capture hint (re-login / extensions disabled)
         self._ext_banner = Adw.Banner()
@@ -663,6 +677,26 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             return
         self._ext_banner.set_revealed(False)
 
+    def _on_whats_new_banner_dismiss(self, *_args):
+        from .whats_new import mark_notice_seen
+
+        mark_notice_seen(self.config)
+        if hasattr(self, "_whats_new_banner"):
+            self._whats_new_banner.set_revealed(False)
+
+    def _on_whats_new_banner_open(self, *_args):
+        app = self.get_application()
+        if app is not None:
+            app.activate_action("whats-new", None)
+
+    def _update_whats_new_banner(self):
+        if not hasattr(self, "_whats_new_banner"):
+            return
+        from .whats_new import should_show_notice
+
+        show = should_show_notice(self.config)
+        self._whats_new_banner.set_revealed(bool(show))
+
     def _update_lock_visibility(self):
         locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)
         self.unlock_box.set_visible(locked)
@@ -673,6 +707,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             GLib.idle_add(self.unlock_entry.grab_focus)
         else:
             self.refresh_history()
+            self._update_whats_new_banner()
             GLib.idle_add(self.search_entry.grab_focus)
 
     def _on_unlock_activate(self, *_):
@@ -1017,6 +1052,7 @@ class ClipVaultApp(Adw.Application):
         for name, handler in [
             ("quit", self._on_quit),
             ("about", self._on_about),
+            ("whats-new", self._on_whats_new),
             ("show", self._on_show),
             ("toggle", self._on_toggle),
             ("preferences", self._on_preferences),
@@ -1105,8 +1141,18 @@ class ClipVaultApp(Adw.Application):
     def _on_quit(self, action, param):
         self.quit()
 
+    def _on_whats_new(self, action, param):
+        from .whats_new_window import WhatsNewWindow
+
+        self._ensure_window()
+        win = WhatsNewWindow(parent=self.window)
+        win.present()
+
     def _on_about(self, action, param):
+        import html as html_mod
+
         from . import PROJECT_URL, TAGLINE, __version__
+        from .whats_new import load_whats_new_markdown
 
         about = Adw.AboutWindow(
             application_name="ClipVault",
@@ -1120,10 +1166,14 @@ class ClipVaultApp(Adw.Application):
             website=PROJECT_URL,
             issue_url=f"{PROJECT_URL}/issues",
         )
-        # Surface the privacy tagline on What's New as well (Adw puts
-        # comments on the Details page only in 1.5+).
+        # Bundled release notes only (never fetched). Adw expects a small HTML blob.
+        md = load_whats_new_markdown()
+        notes_html = "<p>" + html_mod.escape(TAGLINE) + "</p>"
+        for line in md.splitlines():
+            if line.startswith("- "):
+                notes_html += f"<p>• {html_mod.escape(line[2:])}</p>"
         about.set_release_notes_version(__version__)
-        about.set_release_notes(f"<p>{TAGLINE}</p>")
+        about.set_release_notes(notes_html)
         if self.window:
             about.set_transient_for(self.window)
         about.present()

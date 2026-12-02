@@ -1,7 +1,8 @@
 [run]
 source = clipvault
 branch = True
-# gui/preferences/tray_helper measured via unit tests + Xvfb smokes in run_unit_tests.sh
+# gui/preferences/tray_helper/whats_new_window measured via unit tests + Xvfb smokes
+# in run_unit_tests.sh — do not omit.
 
 [report]
 precision = 0
