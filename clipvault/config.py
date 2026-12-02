@@ -46,6 +46,9 @@ class Config:
             config_path = config_dir / "config.json"
 
         self.config_path = config_path
+        # True if a config file already existed (upgrade / returning user).
+        # Used by What's new to distinguish fresh install from upgrade.
+        self.config_existed_on_load = config_path.exists()
         self.config = self.DEFAULT_CONFIG.copy()
         self.load()
 

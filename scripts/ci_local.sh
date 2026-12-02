@@ -133,6 +133,7 @@ fi
 run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
 run_required "gui-clicks" ./scripts/smoke_gui_clicks.sh
+run_required "whats-new-clicks" ./scripts/smoke_whats_new_clicks.sh
 run_required "sni-tray" ./scripts/smoke_sni.sh
 run_required "x11-clipboard" ./scripts/smoke_x11_clipboard.sh
 run_required "wayland-clipboard" ./scripts/smoke_wayland.sh
