@@ -54,29 +54,35 @@ git push github v0.2.0
 ```
 
 **Do not tag until local CI is green** on the commit you intend to release
-([docs/TESTING.md](TESTING.md) hard-fail rules). `./scripts/ci_local.sh` now
-also enforces UI-action inventory, test-plan mapping, per-file coverage floors,
-`fix:` regression tests, and mutmut survivor thresholds — all must stay green
-before a release tag.
+([docs/TESTING.md](TESTING.md) hard-fail rules). Full `./scripts/ci_local.sh`
+(default, **not** `CLIPVAULT_CI_QUICK=1`) enforces UI-action inventory,
+test-plan mapping, per-file coverage floors, `fix:` regression tests, and
+**mutmut** survivor thresholds — all must stay green before a release tag.
+Mutation testing is a release/full-ci gate only (also a weekly scheduled GHA
+run); it is not part of the PR / shared `test-suite.yml` path.
 
 Preferred when Actions minutes are limited:
 
 ```bash
-./scripts/ci_local.sh
+./scripts/ci_local.sh                 # full suite including mutmut
 ./scripts/release_local.sh 0.3.8
 ```
 
-`release_local.sh` requires `ci_local.sh` green on the exact HEAD (local
+`release_local.sh` requires full `ci_local.sh` green on the exact HEAD (local
 `repo-access` may SKIP), requires GitHub check-run **`repo access (live)`**
 success on that same SHA, builds assets + `SHA256SUMS`, attempts cosign
 keyless (skipped without OIDC), tags, and runs `gh release create` with
 uploads. Attached CI artifacts (when present): `ci-report.md`,
 `ci-report.junit.xml` (high-level), `unit-tests.junit.xml` (per-test),
-`coverage.xml` / `coverage.txt`. It also runs `scripts/check_version_sync.py`
-so README/man/AppStream/docs cannot ship a stale version string.
+`coverage.xml` / `coverage.txt`, and mutmut survivors when the full suite ran.
+It also runs `scripts/check_version_sync.py` so README/man/AppStream/docs
+cannot ship a stale version string.
 
 GHA `.github/workflows/release.yml` is **workflow_dispatch-only** (no tag
-auto-publish) so tagging does not burn the suite.
+auto-publish) so tagging does not burn the suite. That workflow runs the
+shared test suite **and** a required `mutmut` job
+(`.github/workflows/mutmut.yml`). The same mutmut workflow also runs on a
+weekly schedule (`workflow_dispatch` available for ad-hoc runs).
 
 ## Verification after publish
 

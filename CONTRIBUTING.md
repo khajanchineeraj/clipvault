@@ -114,10 +114,12 @@ stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTIN
 4. **Coverage floors.** Do not lower `.coveragerc` `fail_under` or
    `tests/coverage_floors.toml` without documenting why. Ratchet up with
    `scripts/ratchet_coverage_floors.py`.
-5. **Mutation testing.** All security-critical modules run under mutmut in
-   `ci_local`; survivors ≤ `tests/mutmut_threshold.txt` and every survivor must
-   be listed in `tests/mutmut_equivalent_survivors.toml` with a reason (or
-   killed by a test).
+5. **Mutation testing.** Security-critical modules run under mutmut in
+   **full** `ci_local` / `release_local` and a weekly GHA job — not on every
+   PR or `CLIPVAULT_CI_QUICK=1`. Survivors ≤ `tests/mutmut_threshold.txt`;
+   every survivor must be listed in `tests/mutmut_equivalent_survivors.toml`
+   with a reason or killed by a **behavioural** test (no source-literal
+   freezes).
 
 - Add unit tests for new features (same PR as the feature when practical)
 - Ensure all tests pass before submitting: `./scripts/run_unit_tests.sh`
