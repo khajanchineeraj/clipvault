@@ -46,11 +46,28 @@ fi
 
 set +e
 # Focused suite keeps mutation wall-time bounded; includes security coverage pack.
-RUNNER="python3 -m unittest   tests.test_mutmut_constant_contracts   tests.test_mutmut_kill_security   tests.test_secrets tests.test_secrets_detection_extra   tests.test_memory_store tests.test_memory_store_images   tests.test_lock tests.test_lock_pin_paths   tests.test_crypto_keyring tests.test_storage   tests.test_sandbox_full tests.test_security_critical_coverage -q"
+# Wrapper avoids shell-quoting bugs when mutmut invokes the runner.
+RUNNER_WRAP="$ROOT/dist/mutmut_runner.sh"
+mkdir -p dist
+cat >"$RUNNER_WRAP" <<EOF
+#!/bin/bash
+export PYTHONPATH="$ROOT\${PYTHONPATH:+:\$PYTHONPATH}"
+export CLIPVAULT_FORCE_FILE_KEYRING="\${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
+cd "$ROOT"
+exec python3 -m unittest \\
+  tests.test_mutmut_constant_contracts \\
+  tests.test_mutmut_kill_security \\
+  tests.test_secrets tests.test_secrets_detection_extra \\
+  tests.test_memory_store tests.test_memory_store_images \\
+  tests.test_lock tests.test_lock_pin_paths \\
+  tests.test_crypto_keyring tests.test_storage \\
+  tests.test_sandbox_full tests.test_security_critical_coverage -q
+EOF
+chmod +x "$RUNNER_WRAP"
 mutmut run \
   --paths-to-mutate="$PATHS" \
   --use-coverage \
-  --runner="$RUNNER" \
+  --runner="$RUNNER_WRAP" \
   --tests-dir=tests/ \
   --swallow-output \
   2>dist/mutmut.stderr | tee dist/mutmut.stdout
