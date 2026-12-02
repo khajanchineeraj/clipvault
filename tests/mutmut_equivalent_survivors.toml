@@ -1,0 +1,9 @@
+# Surviving mutants that are equivalent (behaviour-preserving) and therefore
+# allowed. Every survivor not listed here fails CI.
+# Ratchet: remove entries when a meaningful test kills the mutant.
+# Format: id = "reason"
+
+version = 1
+
+[survivors]
+# Populated after the first full-core mutmut run; empty means zero survivors allowed.

@@ -187,15 +187,24 @@ stale.
 
 ## Coverage floor
 
-- Tool: `coverage.py` via `scripts/run_unit_tests.sh`
+- Tool: `coverage.py` via `scripts/run_unit_tests.sh` (unit discover **plus**
+  Xvfb GUI smokes so `gui.py` / `preferences.py` / `tray_helper.py` are
+  measured — they are **not** omitted).
 - Config: `.coveragerc` (`fail_under` — ratchet **up** only; do not lower
-  without documenting why here). Current floor matches the measured total.
+  without documenting why here). Overall release target **≥90%**.
 - README shows the measured integer percent and a sync marker
   (`<!-- COVERAGE_PCT:NN -->`).
 - **Per-file floors:** `tests/coverage_floors.toml` enforced by
   `scripts/check_coverage_floors.py` (CI fails if any listed file or TOTAL
   drops). Raise floors after improvements with
   `python3 scripts/ratchet_coverage_floors.py` (never lowers).
+- **Security-critical (100% line + branch):** `secrets`, `crypto`, `storage`,
+  `lock`, `memory_store`, `sandbox` — gated by
+  `scripts/check_security_coverage.py`.
+- **All other modules:** ≥85% each (gui/preferences/tray_helper included).
+- **Pragma exclusions:** every `# pragma: no cover` must have an inline reason
+  and an entry in `tests/coverage_exclusions.toml`
+  (`scripts/check_coverage_exclusions.py`).
 
 ## UI action inventory
 
@@ -233,7 +242,11 @@ stale.
 ## Mutation testing
 
 - **Command:** `bash scripts/run_mutmut.sh` (wired into `ci_local` / release gate)
-- **Targets:** `secrets`, `crypto`, `storage`, `lock`, `memory_store`
+- **Targets (default = all security-critical):** `secrets`, `crypto`,
+  `storage`, `lock`, `memory_store`, `sandbox`
+- **Survivors:** every survivor must be killed by a meaningful test **or**
+  listed with a written equivalent reason in
+  `tests/mutmut_equivalent_survivors.toml` (CI fails on unlisted survivors).
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
   go **down**. Survivors are written to `dist/mutmut-survivors.txt` and
   appended to `dist/ci-report.md`.

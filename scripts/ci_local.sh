@@ -106,6 +106,8 @@ if [[ -f .coverage ]]; then
 fi
 run_required "coverage-readme" python3 ./scripts/check_coverage_readme.py
 run_required "coverage-floors" python3 ./scripts/check_coverage_floors.py
+run_required "coverage-exclusions" python3 ./scripts/check_coverage_exclusions.py
+run_required "security-coverage" python3 ./scripts/check_security_coverage.py
 run_required "ui-action-inventory" python3 ./scripts/check_ui_action_inventory.py
 run_required "test-plans" python3 ./scripts/check_test_plans.py
 run_required "fix-regression" python3 ./scripts/check_fix_has_regression.py

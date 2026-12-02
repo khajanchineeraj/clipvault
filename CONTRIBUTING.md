@@ -114,8 +114,10 @@ stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTIN
 4. **Coverage floors.** Do not lower `.coveragerc` `fail_under` or
    `tests/coverage_floors.toml` without documenting why. Ratchet up with
    `scripts/ratchet_coverage_floors.py`.
-5. **Mutation testing.** Core modules run under mutmut in `ci_local`; keep
-   survivors ≤ `tests/mutmut_threshold.txt`.
+5. **Mutation testing.** All security-critical modules run under mutmut in
+   `ci_local`; survivors ≤ `tests/mutmut_threshold.txt` and every survivor must
+   be listed in `tests/mutmut_equivalent_survivors.toml` with a reason (or
+   killed by a test).
 
 - Add unit tests for new features (same PR as the feature when practical)
 - Ensure all tests pass before submitting: `./scripts/run_unit_tests.sh`
@@ -227,11 +229,12 @@ python3 -m unittest tests.test_storage -v
 ./scripts/smoke_installed_deb.sh    # needs Docker
 ```
 
-**Coverage:** gated in CI via `.coveragerc` `fail_under` (see
-[docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept honest
-by `scripts/check_coverage_readme.py`. GTK widget trees (`gui.py`,
-`preferences.py`) are omitted from the floor and covered by smoke; everything
-else counts. Do not lower the floor without documenting why.
+**Coverage:** gated in CI via `.coveragerc` `fail_under` and per-file floors
+(see [docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept
+honest by `scripts/check_coverage_readme.py`. `gui.py`, `preferences.py`, and
+`tray_helper.py` are measured under Xvfb GUI smokes (not omitted). Security
+modules require 100% line+branch; other modules ≥85%; overall ≥90%. Do not
+lower floors without documenting why.
 
 #### Static analysis and warnings
 
