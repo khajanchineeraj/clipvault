@@ -59,14 +59,23 @@ sudo apt-get install -y build-essential debhelper dh-python \
   devscripts lintian git
 
 VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.3.7
-git archive --format=tar.gz --prefix="clipvault-${VERSION}/" \
-  -o "../clipvault_${VERSION}.orig.tar.gz" HEAD
+ORIG="../clipvault_${VERSION}.orig.tar.gz"
+# Create the original tarball once per upstream version. Reuse it for later
+# Debian revisions (e.g. 0.3.7-2); regenerating from a newer HEAD breaks mentors.
+if [[ ! -f "$ORIG" ]]; then
+  git archive --format=tar.gz --prefix="clipvault-${VERSION}/" -o "$ORIG" HEAD
+else
+  echo "Reusing existing $ORIG (same upstream $VERSION)"
+fi
 
 dpkg-buildpackage -us -uc
 lintian -EvIL +pedantic ../clipvault_*.changes
 
 # Source-only build produces the *_source.changes file mentors expects.
-dpkg-buildpackage -S -us -uc
+# First upload of this upstream: include the .orig.tar.gz (-sa).
+# Subsequent Debian revisions of the same upstream: use -sd instead of -sa.
+dpkg-buildpackage -S -us -uc -sa
+# dpkg-buildpackage -S -us -uc -sd
 ```
 
 Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).

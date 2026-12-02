@@ -29,10 +29,22 @@ TAG="v${VERSION}"
 HEAD_SHA="$(git rev-parse HEAD)"
 echo "Releasing $TAG from $HEAD_SHA"
 
-# Scope repo-policy credentials to the ci_local child only — do not leave them
-# in this process for version sync / packaging (same model as ci_local.sh).
+# Separate credentials:
+#   - policy token → ci_local / check_repo_access only
+#   - publish token → gh release commands only
+# Do not leave either exported during version sync / packaging children.
 REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
+PUBLISH_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
 unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
+
+gh_publish() {
+  # Authenticate publication without re-exporting tokens into packaging.
+  if [[ -n "${PUBLISH_TOKEN:-}" ]]; then
+    env GH_TOKEN="$PUBLISH_TOKEN" GITHUB_TOKEN="$PUBLISH_TOKEN" gh "$@"
+  else
+    gh "$@"
+  fi
+}
 
 # Evidence must match the packaged source tree. Any tracked change fails.
 # Untracked files outside known CI/build artifact paths also fail.
@@ -350,11 +362,11 @@ if [[ ! -f dist/ci-report.md || ! -f dist/ci-report.junit.xml ]]; then
   exit 1
 fi
 
-if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
+if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
   echo "Release $TAG exists; refreshing notes and uploading assets"
   # Hard-fail if asset inventory cannot be listed (do not treat failure as empty).
   ASSET_LIST_JSON="$(
-    gh release view "$TAG" -R khajanchineeraj/clipvault --json assets
+    gh_publish release view "$TAG" -R khajanchineeraj/clipvault --json assets
   )"
   mapfile -t EXISTING_ASSETS < <(
     python3 -c 'import json,sys; print("\n".join(a["name"] for a in json.load(sys.stdin).get("assets") or []))' \
@@ -372,7 +384,7 @@ if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
       for existing in "${EXISTING_ASSETS[@]:-}"; do
         if [[ "$existing" == "$stale" ]]; then
           echo "Removing stale release asset $stale (not in this run)"
-          gh release delete-asset "$TAG" "$stale" -R khajanchineeraj/clipvault --yes
+          gh_publish release delete-asset "$TAG" "$stale" -R khajanchineeraj/clipvault --yes
           break
         fi
       done
@@ -380,10 +392,10 @@ if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
   done
   # Notes first (include new checksums), then assets — reduces window where
   # public notes describe a different SHA256SUMS than the downloadable files.
-  gh release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
-  gh release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+  gh_publish release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
+  gh_publish release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
 else
-  gh release create "$TAG" "${ASSETS[@]}" \
+  gh_publish release create "$TAG" "${ASSETS[@]}" \
     -R khajanchineeraj/clipvault \
     --title "ClipVault $VERSION" \
     --notes-file "$NOTES"

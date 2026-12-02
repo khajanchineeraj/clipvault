@@ -11,6 +11,23 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export HOME="${HOME:-/home/ubuntu}"
 export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 
+# Scope repo-policy credentials to the access-check process only — before any
+# host probes (docker) or package installs can inherit them.
+REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
+unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
+
+run_repo_access_check() {
+  if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
+    # Inject only into this child; suite env stays scrubbed.
+    env -u GITHUB_TOKEN -u GH_TOKEN \
+      CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
+      python3 ./scripts/check_repo_access.py
+  else
+    # Last resort: process-local `gh auth token` (no exported suite token).
+    python3 ./scripts/check_repo_access.py
+  fi
+}
+
 DOCKER=(docker)
 if ! docker info >/dev/null 2>&1; then
   if sudo -n docker info >/dev/null 2>&1; then
@@ -60,25 +77,6 @@ echo "ClipVault local CI — HEAD=$(git rev-parse --short HEAD)"
 echo "Full SHA: $(git rev-parse HEAD)"
 echo "Repo: $ROOT"
 echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
-
-# Scope repo-policy credentials to the access-check process only.
-# If these stay exported for the whole suite, pip/docker/checkout-controlled
-# steps inherit them. Prefer CLIPVAULT_REPO_ACCESS_TOKEN (owner admin-read);
-# fall back to a captured GITHUB_TOKEN/GH_TOKEN for this one child only.
-REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
-unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
-
-run_repo_access_check() {
-  if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
-    # Inject only into this child; suite env stays scrubbed.
-    env -u GITHUB_TOKEN -u GH_TOKEN \
-      CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
-      python3 ./scripts/check_repo_access.py
-  else
-    # Last resort: process-local `gh auth token` (no exported suite token).
-    python3 ./scripts/check_repo_access.py
-  fi
-}
 
 python3 -m pip install -q --upgrade pip >/dev/null
 python3 -m pip install -q ruff bandit coverage >/dev/null
