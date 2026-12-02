@@ -59,6 +59,39 @@ jobs:
           chmod +x scripts/run_unit_tests.sh
           ./scripts/run_unit_tests.sh
 
+      - name: Coverage per-file floors
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_coverage_floors.py
+
+      - name: UI action inventory
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_ui_action_inventory.py
+
+      - name: Test plans mapping
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_test_plans.py
+
+      - name: Fix commit regression tests
+        env:
+          CLIPVAULT_PR_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          set -euo pipefail
+          # Opt-out: PR label skip-fix-regression (non-behavioural only)
+          if [[ "${{ contains(github.event.pull_request.labels.*.name, 'skip-fix-regression') }}" == "true" ]]; then
+            echo "SKIP: PR label skip-fix-regression"
+            exit 0
+          fi
+          python3 ./scripts/check_fix_has_regression.py
+
+      - name: Mutation testing (mutmut core)
+        run: |
+          set -euo pipefail
+          bash ./scripts/run_mutmut.sh
+
       - name: Daemon smoke (Xvfb + dbus)
         run: |
           set -euo pipefail
