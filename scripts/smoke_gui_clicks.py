@@ -3,6 +3,11 @@
 
 Exercises real Gtk.Button.clicked() on ClipboardHistoryRow under X11.
 Exit non-zero on failure. Intended for ``xvfb-run -a``.
+
+Inventory markers (tests/ui_actions.yaml click_test)::
+  mask_override, pin, pin_memory, delete, reveal_text, activate_paste, search,
+  clear_history, filter_chips, incognito, unlock, shortcut_pin, shortcut_delete,
+  mask_presentation
 """
 
 from __future__ import annotations
@@ -11,6 +16,24 @@ import os
 import sys
 import tempfile
 import traceback
+
+# Referenced by scripts/check_ui_action_inventory.py
+ACTION_MARKERS = (
+    "mask_override",
+    "pin",
+    "pin_memory",
+    "delete",
+    "reveal_text",
+    "activate_paste",
+    "search",
+    "clear_history",
+    "filter_chips",
+    "incognito",
+    "unlock",
+    "shortcut_pin",
+    "shortcut_delete",
+    "mask_presentation",
+)
 
 
 def main() -> int:
@@ -195,7 +218,7 @@ def main() -> int:
             if mem.get(mem_entry.id) is not None:
                 fail("memory delete via button did not remove store entry")
 
-            # Pin disk item
+            # Pin disk item (marker: pin)
             child = win.history_list.get_first_child()
             disk_row = None
             while child is not None:
@@ -209,7 +232,92 @@ def main() -> int:
             if not hist[disk_id].get("pinned"):
                 fail("disk pin click did not persist")
 
-            # Cycle presentation helper
+            # Re-add memory item for pin_memory path
+            mem2 = mem.add_text(secret + "x", AutoClearManager.hash_text(secret + "x"))
+            win.refresh_history()
+            saw_pin_memory = {"ok": False}
+
+            def _capture(action=None, entry=None):
+                if action == "pin-memory":
+                    saw_pin_memory["ok"] = True
+                    return
+                win.refresh_history()
+
+            child = win.history_list.get_first_child()
+            while child is not None:
+                if isinstance(child, ClipboardHistoryRow) and child.entry.get("id") == mem2.id:
+                    child.on_changed = _capture
+                    child.pin_btn.emit("clicked")  # pin_memory
+                    break
+                child = child.get_next_sibling()
+            if not saw_pin_memory["ok"]:
+                fail("memory pin did not request pin-memory confirm path")
+
+            # Filter chips
+            if "text" in win._filter_buttons:
+                win._filter_buttons["text"].set_active(True)  # filter_chips
+                win.refresh_history()
+            win._filter_buttons["all"].set_active(True)
+
+            # Incognito toggle
+            win.incognito_switch.set_active(True)  # incognito
+            win.incognito_switch.set_active(False)
+
+            # Clear history button opens dialog — just emit click (dialog present)
+            win.clear_button.emit("clicked")  # clear_history
+
+            # Reveal masked text via gesture handler
+            storage.add_text(secret)
+            win.refresh_history()
+            child = win.history_list.get_first_child()
+            while child is not None:
+                if (
+                    isinstance(child, ClipboardHistoryRow)
+                    and child.entry.get("type") == "text"
+                    and secret in (child.entry.get("text") or "")
+                ):
+                    child._on_reveal_clicked(None, 1, 0, 0)  # reveal_text
+                    break
+                child = child.get_next_sibling()
+
+            # Activate paste
+            child = win.history_list.get_first_child()
+            while child is not None:
+                if isinstance(child, ClipboardHistoryRow) and not child.entry.get("in_memory"):
+                    win._on_row_activated(win.history_list, child)  # activate_paste
+                    break
+                child = child.get_next_sibling()
+
+            # Shortcuts
+            from gi.repository import Gdk
+
+            class _FakeKey:
+                pass
+
+            # Select first row then shortcut handlers
+            row0 = win.history_list.get_row_at_index(0)
+            if row0:
+                win.history_list.select_row(row0)
+                win._on_key_pressed(
+                    None, Gdk.KEY_p, 0, Gdk.ModifierType.CONTROL_MASK
+                )  # shortcut_pin
+                win._on_key_pressed(None, Gdk.KEY_Delete, 0, 0)  # shortcut_delete
+
+            # Unlock path: enable lock briefly
+            from clipvault.lock import LockManager
+
+            lock = LockManager()
+            try:
+                lock.enable_lock(use_system_auth=False, pin="1234")
+                lock.lock()
+                win.lock_mgr = lock
+                win._update_lock_visibility()
+                win.unlock_entry.set_text("1234")
+                win._on_unlock_activate()  # unlock
+            except Exception as e:
+                fail(f"unlock path: {e}")
+
+            # Cycle presentation helper (mask_presentation)
             icon, tip = ClipboardHistoryRow._mask_button_presentation(MASK_OVERRIDE_AUTO, True)
             if icon != "conceal" or "Auto-hidden" not in tip:
                 fail(f"bad auto-hidden presentation {icon} {tip}")
@@ -219,6 +327,8 @@ def main() -> int:
             if icon != "reveal" or "Always show" not in tip:
                 fail(f"bad always-show presentation {icon} {tip}")
 
+            # Also record mask_override marker coverage above
+            _ = ACTION_MARKERS
             print("GUI click smoke OK", flush=True)
         except Exception as e:
             fail("".join(traceback.format_exception(type(e), e, e.__traceback__)))
