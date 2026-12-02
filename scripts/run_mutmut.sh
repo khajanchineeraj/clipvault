@@ -16,7 +16,6 @@ export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 
 THRESHOLD_FILE=tests/mutmut_threshold.txt
 EQUIV_FILE=tests/mutmut_equivalent_survivors.toml
-RESIDUAL_FILE=tests/mutmut_baseline_residuals.toml
 REPORT=dist/mutmut-survivors.txt
 mkdir -p dist
 
@@ -47,7 +46,7 @@ fi
 
 set +e
 # Focused suite keeps mutation wall-time bounded; includes security coverage pack.
-RUNNER="python3 -m unittest   tests.test_mutmut_constant_contracts   tests.test_secrets tests.test_secrets_detection_extra   tests.test_memory_store tests.test_memory_store_images   tests.test_lock tests.test_lock_pin_paths   tests.test_crypto_keyring tests.test_storage   tests.test_sandbox_full tests.test_security_critical_coverage -q"
+RUNNER="python3 -m unittest   tests.test_mutmut_constant_contracts   tests.test_mutmut_kill_security   tests.test_secrets tests.test_secrets_detection_extra   tests.test_memory_store tests.test_memory_store_images   tests.test_lock tests.test_lock_pin_paths   tests.test_crypto_keyring tests.test_storage   tests.test_sandbox_full tests.test_security_critical_coverage -q"
 mutmut run \
   --paths-to-mutate="$PATHS" \
   --use-coverage \
@@ -97,7 +96,7 @@ ms = re.findall(r"🙁\s*(\d+)", summary)
 if ms:
     survivor_count = int(ms[-1])
 
-# Parse equivalent + baseline-residual allowlists
+# Parse equivalent-only allowlist (no residual/baseline survivors).
 def load_survivors(path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     if not path.is_file():
@@ -122,10 +121,8 @@ def load_survivors(path: Path) -> dict[str, str]:
     return out
 
 equiv_path = Path("tests/mutmut_equivalent_survivors.toml")
-residual_path = Path("tests/mutmut_baseline_residuals.toml")
 allowed = load_survivors(equiv_path)
-residuals = load_survivors(residual_path)
-listed = {**residuals, **allowed}
+listed = dict(allowed)
 
 uniq = sorted(set(survived_ids), key=lambda x: int(x) if x.isdigit() else 0)
 unlisted = [i for i in uniq if i not in listed]
@@ -133,24 +130,22 @@ stale = [i for i in listed if i not in set(uniq)]
 chunks.append(f"survivor_ids={','.join(uniq)}")
 chunks.append(f"survivor_count={survivor_count}")
 chunks.append(f"listed_equivalent={','.join(sorted(allowed, key=int))}")
-chunks.append(f"listed_residuals={','.join(sorted(residuals, key=int))}")
 chunks.append(f"unlisted_survivors={','.join(unlisted)}")
 chunks.append(f"stale_allowlist_entries={','.join(stale)}")
 report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
 print(
     f"Parsed survivor_count={survivor_count} unlisted={len(unlisted)} "
-    f"equiv={len(allowed)} residuals={len(residuals)} stale={len(stale)}"
+    f"equiv={len(allowed)} stale={len(stale)}"
 )
 if unlisted:
-    print("ERROR: unlisted surviving mutants (kill with a test, list as equivalent, or residual):")
+    print("ERROR: unlisted surviving mutants (kill with a behavioural test or list as equivalent with a specific reason):")
     for i in unlisted:
         print(f"  - mutant {i}")
     raise SystemExit(2)
 if stale:
-    print("WARNING: allowlist has stale ids (remove when convenient):")
+    print("WARNING: equivalent allowlist has stale ids (remove when convenient):")
     for i in stale:
-        src = allowed.get(i) or residuals.get(i)
-        print(f"  - {i}: {src}")
+        print(f"  - {i}: {allowed.get(i)}")
 PY
 
 COUNT=$(python3 -c "import re; t=open('$REPORT').read(); m=re.search(r'survivor_count=(\d+)', t); print(m.group(1) if m else 999)")
@@ -165,5 +160,5 @@ if [[ "$COUNT" -gt "$MAX" ]]; then
   echo "ERROR: surviving mutants $COUNT > threshold $MAX" >&2
   exit 1
 fi
-echo "MUTMUT OK ($COUNT ≤ $MAX; all survivors listed-equivalent or none)"
+echo "MUTMUT OK ($COUNT ≤ $MAX; all survivors listed as equivalent with reasons, or none)"
 exit 0
