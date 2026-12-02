@@ -29,6 +29,39 @@ TAG="v${VERSION}"
 HEAD_SHA="$(git rev-parse HEAD)"
 echo "Releasing $TAG from $HEAD_SHA"
 
+# Scope repo-policy credentials to the ci_local child only — do not leave them
+# in this process for version sync / packaging (same model as ci_local.sh).
+REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
+unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
+
+# Evidence must match the packaged source tree. Any tracked change fails.
+# Untracked files outside known CI/build artifact paths also fail.
+assert_clean_tree() {
+  local line status path
+  local bad=0
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    status="${line:0:2}"
+    path="${line:3}"
+    if [[ "$status" != "??" ]]; then
+      echo "ERROR: tracked change present (reports would not match packaged source): $line" >&2
+      bad=1
+      continue
+    fi
+    case "$path" in
+      dist|dist/*|.coverage|.coverage.*|.ci_local_green_*|node_modules|node_modules/*|.ruff_cache|.ruff_cache/*|__pycache__|*/__pycache__/*|*.pyc|*.egg-info|*.egg-info/*) ;;
+      *)
+        echo "ERROR: untracked path may enter the package: $line" >&2
+        bad=1
+        ;;
+    esac
+  done < <(git status --porcelain --untracked-files=all)
+  if [[ "$bad" -ne 0 ]]; then
+    exit 1
+  fi
+}
+assert_clean_tree
+
 # Version consistency
 PY_VER="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
 if [[ "$PY_VER" != "$VERSION" ]]; then
@@ -118,15 +151,23 @@ stage_ci_report_pair() {
 
 if [[ "$SKIP_CI" -ne 1 ]]; then
   echo "=== Running local CI (required) ==="
-  # Do not pass CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS into release CI — policy must run.
-  env -u CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS ./scripts/ci_local.sh
+  # Inject policy token only into ci_local; do not pass SKIP_LIVE into release CI.
+  if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
+    env -u CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS -u GITHUB_TOKEN -u GH_TOKEN \
+      CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
+      ./scripts/ci_local.sh
+  else
+    env -u CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS ./scripts/ci_local.sh
+  fi
   if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
     echo "ERROR: HEAD moved during CI"
     exit 1
   fi
+  assert_clean_tree
   stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 else
   echo "WARNING: --skip-ci set; requiring existing matched PASS CI reports for $HEAD_SHA"
+  assert_clean_tree
   # Do not clear prior reports; require evidence already on disk for this HEAD.
   stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 fi
@@ -138,8 +179,8 @@ echo "=== Build release assets ==="
 # Reports already copied to REPORT_STAGE — safe to wipe dist/ for package build.
 rm -rf dist
 mkdir -p dist
-./scripts/build_deb.sh
-# Restore the matched pair only (same HEAD + run_id stamp).
+# Restore the matched pair BEFORE build_deb so a failed build still leaves
+# reports in dist/ for a --skip-ci retry (build_deb only removes its pkg dir).
 if [[ ! -f "$REPORT_STAGE/ci-report.md" || ! -f "$REPORT_STAGE/ci-report.junit.xml" ]]; then
   echo "ERROR: staged CI report pair missing after dist wipe"
   exit 1
@@ -151,6 +192,8 @@ if [[ "$(cat "$REPORT_STAGE/ci-report.md.sha")" != "$HEAD_SHA" \
 fi
 cp -a "$REPORT_STAGE/ci-report.md" "dist/ci-report.md"
 cp -a "$REPORT_STAGE/ci-report.junit.xml" "dist/ci-report.junit.xml"
+assert_clean_tree
+./scripts/build_deb.sh
 DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
 test -f "$DEB"
 # Normalize name
@@ -335,8 +378,10 @@ if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
       done
     fi
   done
-  gh release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+  # Notes first (include new checksums), then assets — reduces window where
+  # public notes describe a different SHA256SUMS than the downloadable files.
   gh release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
+  gh release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
 else
   gh release create "$TAG" "${ASSETS[@]}" \
     -R khajanchineeraj/clipvault \

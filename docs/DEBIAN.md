@@ -64,6 +64,9 @@ git archive --format=tar.gz --prefix="clipvault-${VERSION}/" \
 
 dpkg-buildpackage -us -uc
 lintian -EvIL +pedantic ../clipvault_*.changes
+
+# Source-only build produces the *_source.changes file mentors expects.
+dpkg-buildpackage -S -us -uc
 ```
 
 Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
@@ -74,16 +77,16 @@ Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
 2. Sign the source package (replace key id):
 
    ```bash
-   # VERSION from changelog (same as above); keeps mentors uploads on the current release.
-   VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)
-   debsign -kYOURKEYID "../clipvault_${VERSION}-1_source.changes"
+   # Full Debian version including revision (e.g. 0.3.7-1), not upstream-only.
+   DEB_VER=$(dpkg-parsechangelog -S Version)
+   debsign -kYOURKEYID "../clipvault_${DEB_VER}_source.changes"
    ```
 
 3. Upload:
 
    ```bash
-   VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)
-   dput mentors "../clipvault_${VERSION}-1_source.changes"
+   DEB_VER=$(dpkg-parsechangelog -S Version)
+   dput mentors "../clipvault_${DEB_VER}_source.changes"
    ```
 
 4. Confirm the package page appears under your mentors account.

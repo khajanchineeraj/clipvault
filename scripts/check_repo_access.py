@@ -282,7 +282,10 @@ def check_deploy_keys(token: str) -> list[str]:
         title = k.get("title") or k.get("id")
         if "read_only" not in k:
             raise AccessError(f"Deploy key {title!r}: read_only omitted (incomplete; fail closed)")
-        if k.get("read_only") is False:
+        ro = k.get("read_only")
+        if ro is not True and ro is not False:
+            raise AccessError(f"Deploy key {title!r}: read_only={ro!r} (want boolean true/false)")
+        if ro is False:
             writable.append(title)
     if writable:
         raise AccessError(f"Writable deploy keys present: {writable}")
