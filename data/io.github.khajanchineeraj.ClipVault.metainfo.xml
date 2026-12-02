@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.7" date="2026-12-01">
+      <description>
+        <p>Conventional Commits, repo access guard, TESTING docs and CI reports.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.7</url>
+    </release>
     <release version="0.3.6" date="2026-12-01">
       <description>
         <p>Cryptography floor 50.0.2 for pip installs; Atheris fuzzing; .deb still uses apt python3-cryptography.</p>

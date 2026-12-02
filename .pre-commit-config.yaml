@@ -1,0 +1,17 @@
+# Local git hooks for ClipVault contributors.
+# Install the commit-msg hook (same commitlint rules as CI):
+#   npm install          # once — installs @commitlint/* from package.json
+#   pip install pre-commit
+#   pre-commit install --hook-type commit-msg
+#
+# See CONTRIBUTING.md.
+repos:
+  - repo: local
+    hooks:
+      - id: commitlint
+        name: commitlint (commitlint.config.cjs)
+        language: system
+        # pass_filenames true so $1 is COMMIT_EDITMSG / MERGE_MSG (not a stale path).
+        entry: bash -c 'npx --no-install commitlint --edit "$1"' --
+        stages: [commit-msg]
+        pass_filenames: true

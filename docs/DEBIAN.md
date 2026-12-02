@@ -1,7 +1,7 @@
 # Debian packaging (maintainer steps)
 
 This repository contains a Debian source package under `debian/` for
-**clipvault** (`0.3.6-1`, `UNRELEASED` until upload). CI builds it in
+**clipvault** (`0.3.7-1`, `UNRELEASED` until upload). CI builds it in
 Debian unstable and runs lintian. The informal `scripts/build_deb.sh`
 path remains for GitHub Release assets only — do not mix the two.
 
@@ -58,12 +58,24 @@ sudo apt-get install -y build-essential debhelper dh-python \
   pybuild-plugin-pyproject python3-setuptools python3-all \
   devscripts lintian git
 
-VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.2.7
-git archive --format=tar.gz --prefix="clipvault-${VERSION}/" \
-  -o "../clipvault_${VERSION}.orig.tar.gz" HEAD
+VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.3.7
+ORIG="../clipvault_${VERSION}.orig.tar.gz"
+# Create the original tarball once per upstream version. Reuse it for later
+# Debian revisions (e.g. 0.3.7-2); regenerating from a newer HEAD breaks mentors.
+if [[ ! -f "$ORIG" ]]; then
+  git archive --format=tar.gz --prefix="clipvault-${VERSION}/" -o "$ORIG" HEAD
+else
+  echo "Reusing existing $ORIG (same upstream $VERSION)"
+fi
 
 dpkg-buildpackage -us -uc
 lintian -EvIL +pedantic ../clipvault_*.changes
+
+# Source-only build produces the *_source.changes file mentors expects.
+# First upload of this upstream: include the .orig.tar.gz (-sa).
+# Subsequent Debian revisions of the same upstream: use -sd instead of -sa.
+dpkg-buildpackage -S -us -uc -sa
+# dpkg-buildpackage -S -us -uc -sd
 ```
 
 Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
@@ -74,13 +86,16 @@ Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
 2. Sign the source package (replace key id):
 
    ```bash
-   debsign -kYOURKEYID ../clipvault_0.2.7-1_source.changes
+   # Full Debian version including revision (e.g. 0.3.7-1), not upstream-only.
+   DEB_VER=$(dpkg-parsechangelog -S Version)
+   debsign -kYOURKEYID "../clipvault_${DEB_VER}_source.changes"
    ```
 
 3. Upload:
 
    ```bash
-   dput mentors ../clipvault_0.2.7-1_source.changes
+   DEB_VER=$(dpkg-parsechangelog -S Version)
+   dput mentors "../clipvault_${DEB_VER}_source.changes"
    ```
 
 4. Confirm the package page appears under your mentors account.

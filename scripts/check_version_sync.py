@@ -21,6 +21,7 @@ VER_RE = re.compile(r"\b0\.\d+\.\d+\b")
 MUST_MATCH_CURRENT = [
     "README.md",
     "SECURITY.md",
+    "docs/DEBIAN.md",
     "debian/man/clipvault.1",
     "debian/man/clipvault-daemon.1",
     "debian/man/clipvault-tray.1",

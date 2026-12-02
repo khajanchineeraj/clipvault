@@ -11,6 +11,23 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export HOME="${HOME:-/home/ubuntu}"
 export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 
+# Scope repo-policy credentials to the access-check process only — before any
+# host probes (docker) or package installs can inherit them.
+REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
+unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
+
+run_repo_access_check() {
+  if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
+    # Inject only into this child; suite env stays scrubbed.
+    env -u GITHUB_TOKEN -u GH_TOKEN \
+      CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
+      python3 ./scripts/check_repo_access.py
+  else
+    # Last resort: process-local `gh auth token` (no exported suite token).
+    python3 ./scripts/check_repo_access.py
+  fi
+}
+
 DOCKER=(docker)
 if ! docker info >/dev/null 2>&1; then
   if sudo -n docker info >/dev/null 2>&1; then
@@ -24,12 +41,16 @@ declare -a STEP_NAMES=()
 declare -a STEP_STATUS=()
 declare -a STEP_NOTES=()
 FAILURES=0
+COVERAGE_PCT="n/a"
+RESULTS_TSV="$(mktemp /tmp/clipvault-ci-results.XXXXXX)"
+trap 'rm -f "$RESULTS_TSV"' EXIT
 
 record() {
   local name="$1" status="$2" note="${3:-}"
   STEP_NAMES+=("$name")
   STEP_STATUS+=("$status")
   STEP_NOTES+=("$note")
+  printf "%s\t%s\t%s\n" "$name" "$status" "$note" >>"$RESULTS_TSV"
   if [[ "$status" == "FAIL" ]]; then
     FAILURES=$((FAILURES + 1))
   fi
@@ -64,11 +85,26 @@ python3 -m pip install -q -r requirements.txt >/dev/null || true
 chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/null || true
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
+run_required "commitlint" ./scripts/check_commitlint.sh
+if [[ "${CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS:-}" == "1" ]]; then
+  echo ""
+  echo "========== repo-access =========="
+  echo "LIVE REPO-ACCESS NOT RUN on this host (CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1)."
+  echo "Run with owner PAT: CLIPVAULT_REPO_ACCESS_TOKEN=… python3 ./scripts/check_repo_access.py"
+  record "repo-access" "SKIP" "live check not run on this host (no owner PAT here)"
+else
+  run_required "repo-access" run_repo_access_check
+fi
 run_required "dep-vulns" ./scripts/check_dep_vulns.sh
 run_required "ruff-check" ruff check clipvault tests scripts fuzz
 run_required "ruff-format" ruff format --check clipvault tests scripts fuzz
 run_required "bandit" bandit -r clipvault -ll
 run_required "unit+coverage" ./scripts/run_unit_tests.sh
+# README coverage figure must match the measurement from unit+coverage
+if [[ -f .coverage ]]; then
+  COVERAGE_PCT="$(python3 -m coverage report --format=total 2>/dev/null | tr -dc '0-9' || echo n/a)"
+fi
+run_required "coverage-readme" python3 ./scripts/check_coverage_readme.py
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
 run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
@@ -181,8 +217,21 @@ for i in "${!STEP_NAMES[@]}"; do
   printf "%-32s %-6s %s\n" "${STEP_NAMES[$i]}" "${STEP_STATUS[$i]}" "${STEP_NOTES[$i]}"
 done
 echo "=========================================================="
-echo "HEAD=$(git rev-parse HEAD)"
+HEAD_SHA="$(git rev-parse HEAD)"
+echo "HEAD=${HEAD_SHA}"
 echo "Required FAIL count: $FAILURES"
+
+# Persist machine-readable + human summary for release assets
+mkdir -p dist
+UBUNTU_IMAGES="24.04,25.10,26.04"
+python3 ./scripts/write_ci_report.py \
+  --results "$RESULTS_TSV" \
+  --md dist/ci-report.md \
+  --junit dist/ci-report.junit.xml \
+  --sha "$HEAD_SHA" \
+  --coverage "${COVERAGE_PCT}%" \
+  --ubuntu "$UBUNTU_IMAGES"
+
 # SKIPs are allowed only for optional host tools (flatpak-builder, snapcraft, appstream)
 if [[ "$FAILURES" -gt 0 ]]; then
   echo "LOCAL CI FAILED"

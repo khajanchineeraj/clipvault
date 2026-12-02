@@ -29,6 +29,51 @@ TAG="v${VERSION}"
 HEAD_SHA="$(git rev-parse HEAD)"
 echo "Releasing $TAG from $HEAD_SHA"
 
+# Separate credentials:
+#   - policy token → ci_local / check_repo_access only
+#   - publish token → gh release commands only
+# Do not leave either exported during version sync / packaging children.
+REPO_ACCESS_TOKEN_FOR_CHECK="${CLIPVAULT_REPO_ACCESS_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
+PUBLISH_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+unset CLIPVAULT_REPO_ACCESS_TOKEN GITHUB_TOKEN GH_TOKEN || true
+
+gh_publish() {
+  # Authenticate publication without re-exporting tokens into packaging.
+  if [[ -n "${PUBLISH_TOKEN:-}" ]]; then
+    env GH_TOKEN="$PUBLISH_TOKEN" GITHUB_TOKEN="$PUBLISH_TOKEN" gh "$@"
+  else
+    gh "$@"
+  fi
+}
+
+# Evidence must match the packaged source tree. Any tracked change fails.
+# Untracked files outside known CI/build artifact paths also fail.
+assert_clean_tree() {
+  local line status path
+  local bad=0
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    status="${line:0:2}"
+    path="${line:3}"
+    if [[ "$status" != "??" ]]; then
+      echo "ERROR: tracked change present (reports would not match packaged source): $line" >&2
+      bad=1
+      continue
+    fi
+    case "$path" in
+      dist|dist/*|.coverage|.coverage.*|.ci_local_green_*|node_modules|node_modules/*|.ruff_cache|.ruff_cache/*|__pycache__|*/__pycache__/*|*.pyc|*.egg-info|*.egg-info/*) ;;
+      *)
+        echo "ERROR: untracked path may enter the package: $line" >&2
+        bad=1
+        ;;
+    esac
+  done < <(git status --porcelain --untracked-files=all)
+  if [[ "$bad" -ne 0 ]]; then
+    exit 1
+  fi
+}
+assert_clean_tree
+
 # Version consistency
 PY_VER="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
 if [[ "$PY_VER" != "$VERSION" ]]; then
@@ -39,24 +84,138 @@ fi
 echo "=== User-facing version sync ==="
 python3 "$ROOT/scripts/check_version_sync.py" --version "$VERSION"
 
+# Stage CI reports OUTSIDE dist/ before any wipe. Never clear prior reports on
+# --skip-ci; require a matched PASS md+junit pair (same run_id + HEAD SHA).
+REPORT_STAGE="$(mktemp -d /tmp/clipvault-ci-reports.XXXXXX)"
+cleanup_report_stage() { rm -rf "$REPORT_STAGE"; }
+trap cleanup_report_stage EXIT
+report_field() {
+  # report_field <file> <commit|run_id|result>
+  local f="$1" field="$2"
+  if [[ "$f" == *.md ]]; then
+    case "$field" in
+      commit) sed -n 's/^- \*\*Commit:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      run_id) sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      result) sed -n 's/^- \*\*Result:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      *) echo "" ;;
+    esac
+  elif [[ "$f" == *.xml ]]; then
+    case "$field" in
+      commit) sed -n 's/.*[[:space:]]commit="\([^"]*\)".*/\1/p' "$f" | head -1 ;;
+      run_id) sed -n 's/.*[[:space:]]run_id="\([^"]*\)".*/\1/p' "$f" | head -1 ;;
+      result) sed -n 's/.*[[:space:]]result="\([^"]*\)".*/\1/p' "$f" | head -1 ;;
+      *) echo "" ;;
+    esac
+  else
+    echo ""
+  fi
+}
+stage_ci_report_pair() {
+  local md="$1" xml="$2" require="$3"
+  if [[ ! -f "$md" && ! -f "$xml" ]]; then
+    if [[ "$require" -eq 1 ]]; then
+      echo "ERROR: CI reports missing (expected $md and $xml for $HEAD_SHA)"
+      return 1
+    fi
+    echo "NOTE: no CI reports present to stage"
+    return 0
+  fi
+  if [[ ! -f "$md" || ! -f "$xml" ]]; then
+    echo "ERROR: CI reports must be a matched md+junit pair (missing one of $md / $xml)"
+    return 1
+  fi
+  local md_sha xml_sha md_run xml_run md_res xml_res
+  md_sha="$(report_field "$md" commit)"
+  xml_sha="$(report_field "$xml" commit)"
+  md_run="$(report_field "$md" run_id)"
+  xml_run="$(report_field "$xml" run_id)"
+  md_res="$(report_field "$md" result)"
+  xml_res="$(report_field "$xml" result)"
+  if [[ "$md_sha" != "$HEAD_SHA" || "$xml_sha" != "$HEAD_SHA" ]]; then
+    echo "ERROR: CI report commit mismatch (md=${md_sha:-none} xml=${xml_sha:-none} want $HEAD_SHA)"
+    return 1
+  fi
+  if [[ -z "$md_run" || "$md_run" != "$xml_run" ]]; then
+    echo "ERROR: CI report run_id mismatch (md=${md_run:-none} xml=${xml_run:-none})"
+    return 1
+  fi
+  if [[ "$md_res" != "PASS" || "$xml_res" != "PASS" ]]; then
+    echo "ERROR: CI reports must be Result=PASS (md=${md_res:-none} xml=${xml_res:-none})"
+    return 1
+  fi
+  # Local repo-access may be SKIP (live policy proof is the GHA check-run gate).
+  cp -a "$md" "$REPORT_STAGE/ci-report.md"
+  cp -a "$xml" "$REPORT_STAGE/ci-report.junit.xml"
+  printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.md.sha"
+  printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.junit.xml.sha"
+  printf '%s\n' "$md_run" >"$REPORT_STAGE/run_id"
+  echo "Staged CI report pair for $HEAD_SHA (run_id=$md_run, result=PASS)"
+  return 0
+}
+
+# Fail closed unless GitHub Actions check-run "repo access (live)" succeeded on
+# this exact SHA. Query is paginated; newest matching run wins.
+require_gha_repo_access_live() {
+  echo "=== Require GitHub check-run: repo access (live) on $HEAD_SHA ==="
+  if [[ -n "${PUBLISH_TOKEN:-}" ]]; then
+    env GH_TOKEN="$PUBLISH_TOKEN" GITHUB_TOKEN="$PUBLISH_TOKEN" \
+      python3 ./scripts/require_repo_access_check.py "$HEAD_SHA" \
+        --annotate-md "$REPORT_STAGE/ci-report.md" \
+        --annotate-junit "$REPORT_STAGE/ci-report.junit.xml"
+  else
+    python3 ./scripts/require_repo_access_check.py "$HEAD_SHA" \
+      --annotate-md "$REPORT_STAGE/ci-report.md" \
+      --annotate-junit "$REPORT_STAGE/ci-report.junit.xml"
+  fi
+}
+
 if [[ "$SKIP_CI" -ne 1 ]]; then
   echo "=== Running local CI (required) ==="
-  ./scripts/ci_local.sh
-  # Ensure we are still on the same commit
+  # Full suite including docker deb tests. Live repo-access may SKIP locally;
+  # publication is gated on the GHA check-run instead of a local owner PAT.
+  if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
+    env -u GITHUB_TOKEN -u GH_TOKEN \
+      CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
+      ./scripts/ci_local.sh
+  else
+    env CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1 ./scripts/ci_local.sh
+  fi
   if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
     echo "ERROR: HEAD moved during CI"
     exit 1
   fi
+  assert_clean_tree
+  stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 else
-  echo "WARNING: --skip-ci set; trusting caller that ci_local was green on $HEAD_SHA"
+  echo "WARNING: --skip-ci set; requiring existing matched PASS CI reports for $HEAD_SHA"
+  assert_clean_tree
+  # Do not clear prior reports; require evidence already on disk for this HEAD.
+  stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 fi
+
+require_gha_repo_access_live
 
 MARKER=".ci_local_green_${HEAD_SHA}"
 date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"
 
 echo "=== Build release assets ==="
+# Reports already copied to REPORT_STAGE — safe to wipe dist/ for package build.
 rm -rf dist
 mkdir -p dist
+# Restore the matched pair BEFORE build_deb so a failed build still leaves
+# reports in dist/ for a --skip-ci retry (build_deb only removes its pkg dir).
+if [[ ! -f "$REPORT_STAGE/ci-report.md" || ! -f "$REPORT_STAGE/ci-report.junit.xml" ]]; then
+  echo "ERROR: staged CI report pair missing after dist wipe"
+  exit 1
+fi
+if [[ "$(cat "$REPORT_STAGE/ci-report.md.sha")" != "$HEAD_SHA" \
+   || "$(cat "$REPORT_STAGE/ci-report.junit.xml.sha")" != "$HEAD_SHA" ]]; then
+  echo "ERROR: staged CI report SHA stamp mismatch"
+  exit 1
+fi
+cp -a "$REPORT_STAGE/ci-report.md" "dist/ci-report.md"
+cp -a "$REPORT_STAGE/ci-report.junit.xml" "dist/ci-report.junit.xml"
+assert_clean_tree
 ./scripts/build_deb.sh
 DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
 test -f "$DEB"
@@ -98,6 +257,9 @@ echo "=== SHA256SUMS ==="
   files=( "clipvault_${VERSION}_all.deb" )
   [[ -f "clipvault_${VERSION}_x86_64.flatpak" ]] && files+=( "clipvault_${VERSION}_x86_64.flatpak" )
   [[ -f "clipvault_${VERSION}_amd64.snap" ]] && files+=( "clipvault_${VERSION}_amd64.snap" )
+  # CI summary from ci_local (markdown + JUnit), when present
+  [[ -f "ci-report.md" ]] && files+=( "ci-report.md" )
+  [[ -f "ci-report.junit.xml" ]] && files+=( "ci-report.junit.xml" )
   sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
   # Ensure .deb is always present
   test -s SHA256SUMS
@@ -139,6 +301,8 @@ python3 scripts/changelog_excerpt.py "$VERSION" >"$NOTES"
   [[ -f "dist/clipvault_${VERSION}_x86_64.flatpak" ]] && echo "- \`clipvault_${VERSION}_x86_64.flatpak\`"
   [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && echo "- \`clipvault_${VERSION}_amd64.snap\`"
   echo "- \`SHA256SUMS\`"
+  [[ -f "dist/ci-report.md" ]] && echo "- \`ci-report.md\` (local CI summary)"
+  [[ -f "dist/ci-report.junit.xml" ]] && echo "- \`ci-report.junit.xml\`"
   if [[ "$SIGN_OK" -eq 1 ]]; then
     echo "- keyless Sigstore \`*.sigstore\`"
   else
@@ -154,11 +318,11 @@ python3 scripts/changelog_excerpt.py "$VERSION" >"$NOTES"
   echo "Published via \`scripts/release_local.sh\` on \`$HEAD_SHA\` (local CI green)."
 } >>"$NOTES"
 
-# Tag if missing
+# Tag if missing (compare peeled commit SHA for annotated tags)
 if git rev-parse "$TAG" >/dev/null 2>&1; then
-  EXISTING="$(git rev-parse "$TAG")"
+  EXISTING="$(git rev-parse "$TAG^{commit}")"
   if [[ "$EXISTING" != "$HEAD_SHA" ]]; then
-    echo "ERROR: tag $TAG exists at $EXISTING != $HEAD_SHA"
+    echo "ERROR: tag $TAG points at $EXISTING != $HEAD_SHA"
     exit 1
   fi
   echo "Tag $TAG already points at HEAD"
@@ -197,15 +361,52 @@ echo "=== Create GitHub Release ==="
 ASSETS=(dist/clipvault_${VERSION}_all.deb dist/SHA256SUMS)
 [[ -f "dist/clipvault_${VERSION}_x86_64.flatpak" ]] && ASSETS+=("dist/clipvault_${VERSION}_x86_64.flatpak")
 [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && ASSETS+=("dist/clipvault_${VERSION}_amd64.snap")
+[[ -f "dist/ci-report.md" ]] && ASSETS+=("dist/ci-report.md")
+[[ -f "dist/ci-report.junit.xml" ]] && ASSETS+=("dist/ci-report.junit.xml")
 if [[ "$SIGN_OK" -eq 1 ]]; then
   ASSETS+=(dist/*.sigstore)
 fi
 
-if gh release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
-  echo "Release $TAG exists; uploading assets"
-  gh release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+# Require the matched CI report pair in the upload set.
+if [[ ! -f dist/ci-report.md || ! -f dist/ci-report.junit.xml ]]; then
+  echo "ERROR: refusing release without matched CI report pair in dist/"
+  exit 1
+fi
+
+if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
+  echo "Release $TAG exists; refreshing notes and uploading assets"
+  # Hard-fail if asset inventory cannot be listed (do not treat failure as empty).
+  ASSET_LIST_JSON="$(
+    gh_publish release view "$TAG" -R khajanchineeraj/clipvault --json assets
+  )"
+  mapfile -t EXISTING_ASSETS < <(
+    python3 -c 'import json,sys; print("\n".join(a["name"] for a in json.load(sys.stdin).get("assets") or []))' \
+      <<<"$ASSET_LIST_JSON"
+  )
+  for stale in ci-report.md ci-report.junit.xml; do
+    want=0
+    for a in "${ASSETS[@]}"; do
+      if [[ "$(basename "$a")" == "$stale" ]]; then
+        want=1
+        break
+      fi
+    done
+    if [[ "$want" -eq 0 ]]; then
+      for existing in "${EXISTING_ASSETS[@]:-}"; do
+        if [[ "$existing" == "$stale" ]]; then
+          echo "Removing stale release asset $stale (not in this run)"
+          gh_publish release delete-asset "$TAG" "$stale" -R khajanchineeraj/clipvault --yes
+          break
+        fi
+      done
+    fi
+  done
+  # Notes first (include new checksums), then assets — reduces window where
+  # public notes describe a different SHA256SUMS than the downloadable files.
+  gh_publish release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
+  gh_publish release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
 else
-  gh release create "$TAG" "${ASSETS[@]}" \
+  gh_publish release create "$TAG" "${ASSETS[@]}" \
     -R khajanchineeraj/clipvault \
     --title "ClipVault $VERSION" \
     --notes-file "$NOTES"

@@ -1,228 +1,168 @@
-# Testing ClipVault
+# Testing ClipVault (0.3.7)
 
-This document is the inventory of what we test, what was missing, and the
-**hard-fail CI rules**. Any test/smoke/lint/coverage failure must fail CI and
-must block a release.
+How ClipVault is tested, what each gate proves, and how to run everything.
 
-## Hard-fail rules (non-negotiable)
+**Hard-fail CI.** Any required test/smoke/lint/coverage/security failure must
+fail CI. No `continue-on-error`, no “warn and proceed,” no retries-until-green.
 
-1. **No `continue-on-error`** on any test, smoke, lint, or coverage job/step.
-   The only allowed non-fatal step is **build provenance attestation** while
-   the GitHub repo is private (Sigstore attestations are often unavailable
-   there). Scorecard/CodeQL may keep their own documented soft-fail for
-   private-repo limits; they are not release gates.
-2. **No `|| true` around test or smoke assertions.** Cleanup/`cat` of logs on
-   an already-failing path may use `|| true`; the assertion itself must not.
-3. **Shell scripts use `set -euo pipefail`.**
-4. **Fail if zero tests are collected** (`scripts/run_unit_tests.sh`).
-5. **Unexpected skips are failures.** A skip is allowed only with an
-   `EXPLICIT: <documented reason>` message. Env-dependent suites (Wayland,
-   X11/GTK, installed `.deb`) **must run in CI**, not skip when the tool is
-   missing — install the dependency in the job instead.
-6. **Fail on any Python traceback** (or `PermissionError`) in smoke daemon
-   logs.
-7. **Release `needs:` the full CI test suite** on the tagged commit. The
-   Release workflow calls the same reusable test suite; `publish` cannot run
-   if any of those jobs fail.
-8. **Coverage floor** (`.coveragerc` `fail_under`) fails the unit-test job
-   when coverage drops. Do not lower the floor without updating this doc.
-
-## Local full CI (preferred)
-
-When GitHub Actions minutes are exhausted (or to avoid burning quota), run the
-full suite on a Linux host/VM with Docker:
+## Run everything
 
 ```bash
 ./scripts/ci_local.sh
 ```
 
-This reproduces the reusable test suite: ruff, bandit, unit+coverage floor,
-daemon/X11/Wayland/network smokes, reproducible `.deb`, installed-`.deb` in
-`ubuntu:24.04` + `ubuntu:25.10` + `ubuntu:26.04` containers, `debian:sid` lintian+autopkgtest,
-snap plugs unittest, and flatpak/snap **builds when the host tools exist**
-(otherwise those build steps are `SKIP` with a reason). Any `FAIL` → nonzero
-exit; prints a summary table.
+That is the single command that exercises the full local matrix (same intent as
+the reusable GitHub Actions test suite). Exit 0 only when every **required**
+step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
 
-Release without GHA:
+After a green run, `dist/ci-report.md` and `dist/ci-report.junit.xml` summarize
+pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
+`scripts/release_local.sh` attaches those reports to the GitHub Release.
 
-```bash
-./scripts/release_local.sh 0.3.6
-```
+## Test groups (what each proves)
 
-GHA workflows are **workflow_dispatch-only** so pushes/tags do not auto-spend
-minutes. Do not re-enable push triggers without checking the Actions quota.
+### Version sync
 
-`ci_local.sh` / `release_local.sh` also run `scripts/check_version_sync.py` so
-README, man pages, AppStream, and related docs cannot ship a stale version.
+- **Command:** `python3 ./scripts/check_version_sync.py`
+- **Proves:** README, man pages, AppStream, changelog, and `pyproject.toml` all
+  agree on the current version (no stale `0.x.y` in install docs).
 
-## How to run locally
+### Dependency vulnerabilities (pip-audit / OSV)
 
-```bash
-# Full suite (same gates as GHA test-suite.yml)
-./scripts/ci_local.sh
+- **Command:** `./scripts/check_dep_vulns.sh`
+- **Proves:** Declared pip deps (`requirements.lock` / `requirements.txt`) have
+  no known OSV issues; cryptography floor stays OSV-clean. The `.deb` still
+  Depends on unversioned apt `python3-cryptography`.
 
-# Unit + coverage only
-./scripts/run_unit_tests.sh
+### Lint (ruff + bandit)
 
-# Daemon + GTK UI under Xvfb
-./scripts/smoke_daemon.sh
+- **Commands:** `ruff check`, `ruff format --check`, `bandit -r clipvault -ll`
+- **Proves:** Style/correctness gates and medium+ security lint findings are
+  clean for packaged Python.
 
-# X11 clipboard capture (Gtk ClipboardMonitor)
-./scripts/smoke_x11_clipboard.sh
+### Unit tests + coverage
 
-# Wayland clipboard (headless Sway/wlroots + wl-clipboard)
-# Ubuntu Weston's headless backend does not expose wl_seat; Sway does.
-sudo apt install sway wl-clipboard
-./scripts/smoke_wayland.sh
+- **Command:** `./scripts/run_unit_tests.sh`
+- **Proves:** The `tests/` suite passes; coverage for `clipvault/` (GUI modules
+  omitted — see `.coveragerc`) meets the `fail_under` floor. Unexpected skips
+  fail the job.
+- **README figure:** `<!-- COVERAGE_PCT:NN -->` must match measured total
+  (`scripts/check_coverage_readme.py`).
 
-# Installed .deb as non-root user (needs Docker)
-./scripts/smoke_installed_deb.sh ubuntu:24.04
+### Atheris fuzzing
 
-# Offline / no IPv4/IPv6 (never skipped)
-sudo apt install strace
-./scripts/smoke_network_isolation.sh
-# Enforcement: empty netns (userns, or sysctl+userns, or sudo unshare --net,
-# or docker --network none) + strace -e connect,socket,sendto,sendmsg must show
-# zero AF_INET/AF_INET6 lines. See “Network isolation enforcement” below.
-```
+- **Command:** `./scripts/run_fuzz.sh` (default 60s per target)
+- **Proves:** Secrets/masking, crypto decrypt + history rows, image bytes, and
+  config parse do not crash/hang on malformed input. Dev-only (not in `.deb`).
+  Corpus stays out of the packaging tree.
 
-## Coverage
+### Daemon / tray / clipboard smokes
+
+| Step | Proves |
+|------|--------|
+| `daemon-smoke` | Daemon starts, D-Bus API, panic wipe, image preview paths |
+| `sni-tray` | StatusNotifierItem / tray helper registration |
+| `x11-clipboard` | Real Gdk clipboard capture under Xvfb (callback readiness; no paste-back race) |
+| `wayland-clipboard` | `wl-paste`/`wl-copy` monitor path |
+| `gnome-wayland` | GNOME/Mutter-oriented clipboard helper smoke |
+
+### Network isolation (strace)
+
+- **Command:** `./scripts/smoke_network_isolation.sh`
+- **Proves:** Under the systemd-style deny path / smoke harness, the daemon does
+  not open network sockets (strace-based). The **application** stays offline;
+  only CI tooling may use the network (dep-vuln scanners, repo-access guard).
+
+### AppStream + reproducible `.deb` + desktop entries
+
+- **Proves:** Metainfo validates; two back-to-back `.deb` builds match; the
+  package exposes a single visible launcher and cleans legacy desktop files.
+
+### Installed-`.deb` matrix (non-root)
+
+- **Command:** `./scripts/smoke_installed_deb.sh ubuntu:24.04` (also `25.10`, `26.04`)
+- **Proves:** The built package installs and smokes as a **non-root** user under
+  Xvfb + `dbus-run-session` in clean Ubuntu containers. All three images are
+  required; none may be skipped when Docker is available.
+
+### Debian sid (lintian + autopkgtest)
+
+- **Proves:** `dpkg-buildpackage` + lintian (`--fail-on error,warning`) +
+  autopkgtest succeed on `debian:sid` from a clean git archive of HEAD.
+
+### Packaging sandboxes
+
+- **Proves:** Flatpak manifest exists (full builder optional); Snap plugs stay
+  strict / no network (unit test; `snapcraft pack` optional).
+
+### Conventional commits (commitlint)
+
+- **Command:** `./scripts/check_commitlint.sh`
+- **Proves:** Every commit since the previous `v*` release tag matches
+  [Conventional Commits](https://www.conventionalcommits.org/) via commitlint +
+  `@commitlint/config-conventional`. Hard-fail on bad messages.
+- **Local hook:** `pre-commit install --hook-type commit-msg` (see CONTRIBUTING).
+- **PR CI:** `.github/workflows/semantic-pr.yml` checks the PR title
+  (`amannn/action-semantic-pull-request`, SHA-pinned) and commitlint on the PR
+  range.
+
+### Repository access guard
+
+- **Command:** `CLIPVAULT_REPO_ACCESS_TOKEN=… python3 ./scripts/check_repo_access.py`
+- **Proves (live GitHub API, fully paginated listings):** only
+  `khajanchineeraj` has push/maintain/admin; `protect-main` is active on
+  `~DEFAULT_BRANCH` (default branch not excluded, including glob exclude
+  patterns) with an **explicitly returned** empty `bypass_actors` list
+  (missing/null `bypass_actors` fails closed — never treated as empty;
+  Integration/app bypass actors also fail) and the required rule types
+  (deletion / non_fast_forward / pull_request / required_linear_history); no
+  writable deploy keys (`read_only` must be present; omitted fails closed); no
+  pending invitations.
+- **Apps / installations:** there is **no** PAT-accessible REST endpoint that
+  lists apps installed on a repository (`GET /repos/.../installations` is not a
+  real endpoint; no user-scoped `/user/installations` inventory is used either).
+  The guard does **not** call any installations inventory API. It fails closed
+  unless the ruleset check confirmed zero `bypass_actors`; with that proof, no
+  installed app can push to or delete the default branch without a pull request.
+  A `pull_request` rule does **not** by itself prove required approving reviews.
+  **Fails** if no token, the API errors, or `bypass_actors` is omitted/non-empty
+  — never skips.
+- **GitHub Actions (required live proof):** workflow
+  `.github/workflows/repo-access.yml`, job name exactly **`repo access (live)`**
+  (use that string in the branch protection / ruleset required-status-check
+  list). Triggers: `pull_request` → `main`, `push` → `main`,
+  `workflow_dispatch`, and a daily `schedule`. Permissions: `contents: read`
+  only. Actions are SHA-pinned. The owner admin-read PAT is the repo Actions
+  secret `CLIPVAULT_REPO_ACCESS_TOKEN`, injected **only** on the check step
+  (Actions `GITHUB_TOKEN` cleared on that step so the checker cannot fall back
+  to it). Empty secret → **FAIL** (fail closed), including fork PRs. No
+  retries.
+- **Local `ci_local`:** may set `CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1` to record
+  an explicit SKIP when no owner PAT is on the host. `ci_local.sh` still unsets
+  `CLIPVAULT_REPO_ACCESS_TOKEN` / `GITHUB_TOKEN` / `GH_TOKEN` from the suite
+  environment and injects a token into that one child only when present. The
+  checker never silently passes.
+- **Release gate:** `scripts/release_local.sh` keeps running the full local
+  suite (including docker `.deb` tests) and **allows** local `repo-access`
+  SKIP. It **refuses to publish** unless the newest GitHub check-run named
+  `repo access (live)` on the exact release commit SHA has
+  `status=completed` and `conclusion=success` (queried via
+  `GET /repos/khajanchineeraj/clipvault/commits/<sha>/check-runs`, paginated;
+  missing / pending / non-success → fail closed). The check-run id and URL are
+  written into the CI report attached to the release
+  (`scripts/require_repo_access_check.py`).
+- **Credential (Actions):** owner fine-grained PAT with enough Administration /
+  ruleset visibility for GitHub to **return** `bypass_actors` (missing field →
+  fail closed). Prefer Administration: **Read and write** on this repo.
+- **CI tooling only.** The ClipVault app itself must not use the network.
+
+## Coverage floor
 
 - Tool: `coverage.py` via `scripts/run_unit_tests.sh`
-- Config: `.coveragerc` (`source = clipvault`, `fail_under` floor)
-- Omitted from the floor (still exercised by smoke):
-  - `clipvault/gui.py`, `clipvault/preferences.py` — GTK widget trees
-    (`scripts/smoke_ui.py`, installed-`.deb` smoke)
-  - `clipvault/tray_helper.py` — separate Ayatana process (`tests/test_tray.py`
-    covers degrade/spawn)
+- Config: `.coveragerc` (`fail_under` — do not lower without updating this doc)
+- README shows the measured integer percent and a sync marker
 
-Raise `fail_under` when the measured total is comfortably above it.
+## Feature matrix notes
 
-## Gap inventory (pre → post 0.2.7 audit)
-
-| Area | Before | After | How tested |
-|------|--------|-------|------------|
-| Unit suite size | ~133 methods | ≥185 methods | `unittest` + coverage |
-| Line coverage (`clipvault/`, omit GUI) | ~34% full-source / ~62% imported-only | ≥58% (floor 52→58) | `coverage report --fail-under` |
-| `config.py` | 0% | unit tests | `tests/test_config.py` |
-| `cli.py` | ~11% | helpers + main | `tests/test_cli.py` |
-| `wayland_monitor.py` | 0% / never in CI | unit + headless Sway smoke | `tests/test_wayland_monitor.py`, `smoke_wayland.sh` |
-| `monitor.py` (X11/GTK) | 0% | unit + Xvfb smoke | `tests/test_monitor.py`, `smoke_x11_clipboard.sh` |
-| Crypto / file keyring | partial | roundtrip + force-file | `tests/test_crypto_keyring.py` |
-| Daemon lifecycle / PID / UI | smoke only, `show \|\| true` | hard-fail smoke + traceback gate | `smoke_daemon.sh` |
-| Installed `.deb` | import broken (`ModuleNotFoundError`) | `PYTHONPATH=/usr/lib/clipvault`, text+image | `smoke_installed_deb.sh` |
-| Network isolation | static AST only | `unshare --net` + strace | `smoke_network_isolation.sh`, `test_no_network.py` |
-| Packaging | reproducible + lintian + flatpak/snap | unchanged, still hard-fail | CI jobs |
-| Release gate | built assets without needing CI suite | `needs: [ci]` reusable suite | `release.yml` |
-
-## CI jobs (reusable workflow)
-
-`.github/workflows/test-suite.yml` is called from:
-
-- `ci.yml` (push/PR to `main`)
-- `release.yml` (tag `v*` / dry-run) — **`publish` needs this suite**
-
-Jobs:
-
-| Job | What |
-|-----|------|
-| `test` | ruff, bandit, unit+coverage, daemon smoke, X11 clipboard, Sway Wayland, network isolation, AppStream |
-| `reproducible-deb` | bit-for-bit `.deb` |
-| `installed-deb` | Ubuntu 24.04 + 25.10 + 26.04 container smoke (all required) |
-| `debian` | `dpkg-buildpackage` + lintian + autopkgtest |
-| `flatpak` / `flatpak-lint` / `snap` | sandbox packaging gates |
-
-## Network isolation enforcement
-
-`scripts/smoke_network_isolation.sh` is a hard-fail CI step. It is **not**
-skipped when userns is blocked. Order of isolation backends:
-
-1. `unshare --user --map-root-user --net` (unprivileged)
-2. `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0` then retry (1)
-3. `sudo unshare --net` then `setpriv`/`runuser` back to the smoke UID
-   (so the daemon is not root and `clipvault stop` works)
-4. `docker run --network none …` (same probe inside the container)
-
-If none of those work, the script exits non-zero — **never skipped**. Under
-whatever backend succeeded, the daemon is started with:
-
-`strace -f -e trace=connect,socket,sendto,sendmsg`
-
-and the log must contain **no** `AF_INET` / `AF_INET6` events (AF_UNIX for
-D-Bus is fine). An empty strace log is also a failure. Complement:
-`tests/test_no_network.py` (static import/URL bans).
-
-## Explicit skips
-
-Do **not** use `unittest.skip*` / `pytest.mark.skip` for missing display,
-Wayland, or packages. Install them in CI. If a skip is ever required, the
-reason string **must** start with `EXPLICIT:` and be listed here with owner
-approval.
-
-*(None currently.)*
-
-## Password auto-mask + Incognito (0.3.2)
-
-| Area | How tested |
-|------|------------|
-| Heuristics table (PM hint, tokens, JWT/PEM/API, `sunshine`, passphrase, `htop`, URL/email/path/number) | `tests/test_secrets.py` (injectable dict/PATH) |
-| Mask override always_show / always_mask | `tests/test_secrets.py` + storage `mask_override` column |
-| Incognito timer 5/15/30/60 / until-off + expiry | `tests/test_incognito.py` (injectable clock) |
-| Sticky incognito cleared on daemon start | installed-`.deb` smoke writes `incognito_mode=true` then relaunches |
-| PM MIME capture on real clipboard | installed-`.deb` smoke: `scripts/set_clipboard_pm_hint.py` + daemon log / detector |
-
-## Feature matrix (0.3.6)
-
-| Feature | How tested |
-|---------|------------|
-| Theme-aware Clear / pin / mask / delete icons (light + dark) | `scripts/smoke_icon_contrast.py` (Xvfb, Adw FORCE_LIGHT/DARK, WCAG ≥ 3:1) |
-| App icon + tray symbolic | `scripts/build_icon_theme.py` + packaged `hicolor` apps/status; desktop `Icon=` |
-| GNOME Screenshot `image/png` (image wins over text URI) | `smoke_gnome_wayland_inner.py` `InjectClipboardImagePng` on installed `.deb` |
-| Text capture still works after image | same GNOME Wayland smoke run |
-| Esc closes popup; daemon stays up | `scripts/smoke_ui.py` (CAPTURE Escape + search focused) |
-| Documented shortcuts Ctrl+P / Delete | `scripts/smoke_ui.py` |
-| Version sync (no stale README/man/metainfo) | `scripts/check_version_sync.py` in `ci_local` + `release_local` |
-| Image thumbnails + hover preview (in-memory) | `scripts/smoke_image_preview.py`; GNOME Wayland + installed-`.deb` after image/png inject |
-| No plaintext image files in cache/tmp | `smoke_image_preview.py` scans `~/.cache` + `/tmp` |
-| Tray recent 5 items + paste-recent | `scripts/smoke_tray_menu.py` (tray-recent + dbusmenu when SNI up) |
-| Tray image item (GNOME AppIndicator) | Helper tries `Gtk.ImageMenuItem` with in-memory PNG (`icon-data`); on GNOME/dbusmenu panels that drop icons, falls back to `[Image W×H]` label and logs which path worked (`clipvault-tray: …`) |
-| Tagline in About/Prefs/window, not tray | `scripts/smoke_tagline_ui.py` (About `comments`, Preferences About row, main footer; tray builder has no tagline) |
-| Show everything (no masking) | `tests/test_tray_recent.py` + `tests/test_secrets.py`; Preferences confirmation; persists via `config.show_everything` |
-| Tagline light/dark legibility | `smoke_tagline_ui.py` screenshots FORCE_LIGHT + FORCE_DARK |
-| Pip cryptography ≥50.0.2 (OSV-clean) + hashed lock | `scripts/check_dep_vulns.sh` (`osv-scanner` + `pip-audit`); `.deb` keeps unversioned apt `python3-cryptography` |
-| Atheris fuzz (secrets / crypto+storage / images / config) | `fuzz/*.py` + `fuzz/corpus/`; `scripts/run_fuzz.sh` (60s/target in `ci_local`); `tests/test_fuzz_regressions.py` |
-
-| Installed `.deb` matrix | `ubuntu:24.04` + `25.10` + `26.04` (required) |
-
-## Remaining gaps (accepted post-0.2.7; tracked here)
-
-Inventory baseline (~133 tests) closed the highest-impact holes above.
-Still thin / smoke-only — follow up without lowering the coverage floor:
-
-| Area | Notes |
-|------|--------|
-| `daemon.py` unit | Lifecycle covered by smokes; session lock/suspend D-Bus signals untested in isolation |
-| `gui.py` / `preferences.py` | Widget trees omitted from coverage floor; `smoke_ui.py` + installed-`.deb` |
-| `tray_helper.py` | Separate process; spawn/degrade in `test_tray.py` only |
-| Gnome Keyring path | CI forces file keyring; libsecret store/retrieve needs a real session |
-| `auto_expire_days` pruning | Storage max/pin covered; expire-by-age path not |
-| systemd hardening asserts | MDWE/`ReadWritePaths` checked; `IPAddressDeny` / address families not |
-| PAM / system-auth lock | PIN path covered; system auth untested |
-| scrypt lock fallback | argon2 preferred when installed; scrypt not forced in CI |
-
-## Bugs found and fixed during this audit
-
-| Bug | Symptom | Fix |
-|-----|---------|-----|
-| Installed smoke `import clipvault` | `ModuleNotFoundError` under bare `python3` | Set `PYTHONPATH=/usr/lib/clipvault` in installed smoke |
-| Lintian `debian-changelog-line-too-long` | Debian job failed | Wrap `debian/changelog` entries |
-| Soft-fail `clipvault show \|\| true` | Daemon/UI regressions could pass CI | Require `show`; fail on traceback |
-| Icon theme mkdir under `/usr` | `PermissionError` for `.deb` users | Prebuilt theme; cache-only materialize (0.2.7) |
-| GHA `unshare --user` blocked | Network smoke failed (`uid_map` EPERM) | Fall back to `sudo unshare --net` |
-| Installed-deb `show` race | D-Bus name not owned yet after PID write | Wait for `NameHasOwner` before `show` |
-
-## Related docs
-
-- [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor testing policy
-- [RELEASING.md](RELEASING.md) — tag only after green CI
-- [SECURITY.md](../SECURITY.md) — offline / encryption guarantees
+See `CHANGELOG.md` for the current release. GUI widgets remain smoke-tested
+rather than unit-covered; do not weaken the coverage floor to chase GUI lines.

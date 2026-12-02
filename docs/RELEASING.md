@@ -60,14 +60,15 @@ Preferred when Actions minutes are limited:
 
 ```bash
 ./scripts/ci_local.sh
-./scripts/release_local.sh 0.3.6
+./scripts/release_local.sh 0.3.7
 ```
 
-`release_local.sh` requires `ci_local.sh` green on the exact HEAD, builds
-assets + `SHA256SUMS`, attempts cosign keyless (skipped without OIDC), tags,
-and runs `gh release create` with uploads. It also runs
-`scripts/check_version_sync.py` so README/man/AppStream/docs cannot ship a
-stale version string.
+`release_local.sh` requires `ci_local.sh` green on the exact HEAD (local
+`repo-access` may SKIP), requires GitHub check-run **`repo access (live)`**
+success on that same SHA, builds assets + `SHA256SUMS`, attempts cosign
+keyless (skipped without OIDC), tags, and runs `gh release create` with
+uploads. It also runs `scripts/check_version_sync.py` so
+README/man/AppStream/docs cannot ship a stale version string.
 
 GHA `.github/workflows/release.yml` is **workflow_dispatch-only** (no tag
 auto-publish) so tagging does not burn the suite.
