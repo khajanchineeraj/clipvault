@@ -105,9 +105,11 @@ if [[ -f .coverage ]]; then
   COVERAGE_PCT="$(python3 -m coverage report --format=total 2>/dev/null | tr -dc '0-9' || echo n/a)"
 fi
 run_required "coverage-readme" python3 ./scripts/check_coverage_readme.py
+run_required "tests-catalog" python3 ./scripts/generate_tests_md.py --check
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
 run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
+run_required "gui-clicks" ./scripts/smoke_gui_clicks.sh
 run_required "sni-tray" ./scripts/smoke_sni.sh
 run_required "x11-clipboard" ./scripts/smoke_x11_clipboard.sh
 run_required "wayland-clipboard" ./scripts/smoke_wayland.sh
@@ -224,13 +226,26 @@ echo "Required FAIL count: $FAILURES"
 # Persist machine-readable + human summary for release assets
 mkdir -p dist
 UBUNTU_IMAGES="24.04,25.10,26.04"
+# Bind the high-level report to the git tree that was tested (index write-tree).
+TREE_SHA="$(git write-tree 2>/dev/null || true)"
 python3 ./scripts/write_ci_report.py \
   --results "$RESULTS_TSV" \
   --md dist/ci-report.md \
   --junit dist/ci-report.junit.xml \
   --sha "$HEAD_SHA" \
+  --tree "${TREE_SHA:-}" \
   --coverage "${COVERAGE_PCT}%" \
   --ubuntu "$UBUNTU_IMAGES"
+# Attach per-test detail + coverage artifacts when unit step produced them.
+if [[ -f dist/unit-tests.junit.xml ]]; then
+  echo "Unit JUnit detail: dist/unit-tests.junit.xml"
+fi
+if [[ -f dist/coverage.xml ]]; then
+  echo "Coverage XML: dist/coverage.xml"
+fi
+if [[ -f dist/coverage.txt ]]; then
+  echo "Coverage text: dist/coverage.txt"
+fi
 
 # SKIPs are allowed only for optional host tools (flatpak-builder, snapcraft, appstream)
 if [[ "$FAILURES" -gt 0 ]]; then

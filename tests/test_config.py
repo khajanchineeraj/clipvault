@@ -57,6 +57,26 @@ class TestConfig(unittest.TestCase):
         cfg.set("keyboard_shortcut", "<Super>v")
         self.assertEqual(Config(config_path=self.path).keyboard_shortcut, "<Super>v")
 
+    def test_bool_coercion_from_strings(self):
+        self.path.write_text(
+            json.dumps(
+                {
+                    "show_everything": "yes",
+                    "auto_mask_secrets": "0",
+                    "memory_only_sensitive": "true",
+                }
+            )
+        )
+        cfg = Config(config_path=self.path)
+        self.assertTrue(cfg.show_everything)
+        self.assertFalse(cfg.auto_mask_secrets)
+        self.assertTrue(cfg.memory_only_sensitive)
+
+    def test_ignored_apps_string_coercion(self):
+        self.path.write_text(json.dumps({"ignored_apps": "SoloApp"}))
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.ignored_apps, ["SoloApp"])
+
 
 if __name__ == "__main__":
     unittest.main()

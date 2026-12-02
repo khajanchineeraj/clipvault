@@ -67,7 +67,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.3.7_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.3.8_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -77,10 +77,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.3.7`):
+From the release asset directory (example for `v0.3.8`):
 
 ```bash
-VERSION=0.3.7
+VERSION=0.3.8
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)
@@ -242,7 +242,7 @@ Run `clipvault shortcut install`. Ubuntu binds **Super+V** to the message tray; 
 
 ## Development
 
-**Unit test coverage (clipvault/, GUI omit):** 61% <!-- COVERAGE_PCT:61 -->  
+**Unit test coverage (clipvault/, GUI omit):** 62% <!-- COVERAGE_PCT:62 -->  
 Floor: `.coveragerc` `fail_under` (see [docs/TESTING.md](docs/TESTING.md)).
 
 ```bash

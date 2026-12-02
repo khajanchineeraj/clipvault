@@ -260,6 +260,9 @@ echo "=== SHA256SUMS ==="
   # CI summary from ci_local (markdown + JUnit), when present
   [[ -f "ci-report.md" ]] && files+=( "ci-report.md" )
   [[ -f "ci-report.junit.xml" ]] && files+=( "ci-report.junit.xml" )
+  [[ -f "unit-tests.junit.xml" ]] && files+=( "unit-tests.junit.xml" )
+  [[ -f "coverage.xml" ]] && files+=( "coverage.xml" )
+  [[ -f "coverage.txt" ]] && files+=( "coverage.txt" )
   sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
   # Ensure .deb is always present
   test -s SHA256SUMS
@@ -363,6 +366,9 @@ ASSETS=(dist/clipvault_${VERSION}_all.deb dist/SHA256SUMS)
 [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && ASSETS+=("dist/clipvault_${VERSION}_amd64.snap")
 [[ -f "dist/ci-report.md" ]] && ASSETS+=("dist/ci-report.md")
 [[ -f "dist/ci-report.junit.xml" ]] && ASSETS+=("dist/ci-report.junit.xml")
+[[ -f "dist/unit-tests.junit.xml" ]] && ASSETS+=("dist/unit-tests.junit.xml")
+[[ -f "dist/coverage.xml" ]] && ASSETS+=("dist/coverage.xml")
+[[ -f "dist/coverage.txt" ]] && ASSETS+=("dist/coverage.txt")
 if [[ "$SIGN_OK" -eq 1 ]]; then
   ASSETS+=(dist/*.sigstore)
 fi
@@ -401,11 +407,14 @@ if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; 
       done
     fi
   done
-  # Notes first (include new checksums), then assets — reduces window where
-  # public notes describe a different SHA256SUMS than the downloadable files.
-  gh_publish release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
+  # Upload assets before refreshing notes that embed SHA256SUMS. GitHub has no
+  # single atomic notes+assets transaction; this order avoids published notes
+  # describing checksums that are not yet downloadable. A crash mid-upload can
+  # still leave a mixed set — retry the release script rather than deleting.
   gh_publish release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+  gh_publish release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
 else
+  # create bundles notes + assets in one API call (best-effort atomic publish).
   gh_publish release create "$TAG" "${ASSETS[@]}" \
     -R khajanchineeraj/clipvault \
     --title "ClipVault $VERSION" \

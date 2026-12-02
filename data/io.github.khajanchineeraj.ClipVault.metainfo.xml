@@ -51,6 +51,7 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.8" date="2026-12-02"/>
     <release version="0.3.7" date="2026-12-01">
       <description>
         <p>Conventional Commits, repo access guard, TESTING docs and CI reports.</p>

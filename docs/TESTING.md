@@ -1,4 +1,4 @@
-# Testing ClipVault (0.3.7)
+# Testing ClipVault (0.3.8)
 
 How ClipVault is tested, what each gate proves, and how to run everything.
 
@@ -15,9 +15,22 @@ That is the single command that exercises the full local matrix (same intent as
 the reusable GitHub Actions test suite). Exit 0 only when every **required**
 step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
 
-After a green run, `dist/ci-report.md` and `dist/ci-report.junit.xml` summarize
-pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
-`scripts/release_local.sh` attaches those reports to the GitHub Release.
+After a green run, release-oriented artifacts under `dist/` include:
+
+| Artifact | Role |
+|----------|------|
+| `ci-report.md` / `ci-report.junit.xml` | High-level step summary (commit + **git tree** hash, run id, PASS/FAIL) |
+| `unit-tests.junit.xml` | Per-test unittest detail |
+| `coverage.xml` / `coverage.txt` | Coverage measurement used for the floor |
+
+`scripts/release_local.sh` attaches these to the GitHub Release when present.
+The high-level report’s **Tree** field is `git write-tree` at report time so a
+PASS pair is tied to the indexed tree that was tested (still not a full
+content-addressed package input set — see “Known limits” below).
+
+`docs/TESTS.md` is generated from test docstrings
+(`python3 scripts/generate_tests_md.py`). CI runs `--check` and **fails** if
+stale.
 
 ## Test groups (what each proves)
 
@@ -155,12 +168,36 @@ pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
   ruleset visibility for GitHub to **return** `bypass_actors` (missing field →
   fail closed). Prefer Administration: **Read and write** on this repo.
 - **CI tooling only.** The ClipVault app itself must not use the network.
+- **Known limits (v0.3.7 CodeRabbit advisories — addressed or documented):**
+  1. **Reports vs immutable package inputs:** reports now record commit + 
+     `git write-tree`. They still do not hash every file that `build_deb.sh`
+     may copy from an unclean tree; `release_local.sh` already refuses dirty
+     trees. Concurrent writers in the same checkout remain out of scope.
+  2. **Early-probe token exposure:** `ci_local.sh` / `release_local.sh` capture
+     then **unset** policy tokens **before** docker probes and pip installs;
+     publication uses a separate `PUBLISH_TOKEN` only inside `gh_publish`.
+  3. **Release notes/assets atomicity:** new releases use one `gh release create`
+     with notes+assets. Existing-tag refresh **uploads assets first**, then
+     edits notes (checksums). GitHub has no transactional notes+assets API;
+     mid-failure requires a retry — never delete the release/tag.
+  4. **App grants outside the gate:** no PAT can inventory installed GitHub Apps
+     on a repo. The gate’s guarantee is **empty `bypass_actors` on
+     `protect-main`** plus deletion / non_fast_forward / pull_request rules —
+     not a full App-grant census. Documented here deliberately.
 
 ## Coverage floor
 
 - Tool: `coverage.py` via `scripts/run_unit_tests.sh`
-- Config: `.coveragerc` (`fail_under` — do not lower without updating this doc)
+- Config: `.coveragerc` (`fail_under` — ratchet **up** only; do not lower
+  without documenting why here). Current floor matches the measured total.
 - README shows the measured integer percent and a sync marker
+  (`<!-- COVERAGE_PCT:NN -->`).
+
+## GUI click smoke
+
+- **Command:** `./scripts/smoke_gui_clicks.sh` (Xvfb)
+- **Proves:** real GTK clicks for eye/mask (disk + memory-only persistence),
+  search, pin, and delete.
 
 ## Feature matrix notes
 

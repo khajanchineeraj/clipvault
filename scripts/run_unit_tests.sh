@@ -4,6 +4,7 @@
 # - fail if zero tests collected
 # - fail on any unexpected skip (only EXPLICIT: reasons allowed)
 # - fail if coverage is below fail_under in .coveragerc
+# Also writes dist/unit-tests.junit.xml, dist/coverage.xml, dist/coverage.txt
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,6 +13,7 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
+mkdir -p dist
 
 python3 -m coverage erase
 set +e
@@ -42,6 +44,13 @@ if grep -Eq '^FAILED \(.*skip' "$OUT"; then
 fi
 
 # .coveragerc fail_under makes this non-zero when below the floor
-python3 -m coverage report -m
+python3 -m coverage report -m | tee dist/coverage.txt
+python3 -m coverage xml -o dist/coverage.xml >/dev/null
+
+# Per-test JUnit detail (unittest does not emit JUnit natively — synthesize from verbose log)
+python3 ./scripts/unittest_log_to_junit.py \
+  --log "$OUT" \
+  --out dist/unit-tests.junit.xml \
+  --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 
 echo "UNIT TESTS + COVERAGE OK"
