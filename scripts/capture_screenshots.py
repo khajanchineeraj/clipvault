@@ -157,6 +157,8 @@ def main() -> None:
             return False
         return False
 
+    app.props.application_id = "io.github.khajanchineeraj.ClipVault.Screenshot"
+    app.hold()
     GLib.timeout_add(900, step)
     app.run(None)
     print("Done:", OUT)
