@@ -22,6 +22,22 @@ def _load():
     return mod
 
 
+def _ruleset_ok_detail(**overrides):
+    detail = {
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+        "bypass_actors": [],
+        "rules": [
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {"type": "pull_request"},
+            {"type": "required_linear_history"},
+        ],
+    }
+    detail.update(overrides)
+    return detail
+
+
 class TestRepoAccessGuard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -91,12 +107,9 @@ class TestRepoAccessGuard(unittest.TestCase):
 
     def test_ruleset_missing_rule_fails(self):
         listing = [{"id": 1, "name": "protect-main"}]
-        detail = {
-            "enforcement": "active",
-            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"]}},
-            "bypass_actors": [],
-            "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}],
-        }
+        detail = _ruleset_ok_detail(
+            rules=[{"type": "deletion"}, {"type": "non_fast_forward"}],
+        )
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
             mock.patch.object(
@@ -111,17 +124,9 @@ class TestRepoAccessGuard(unittest.TestCase):
 
     def test_ruleset_bypass_actors_fails(self):
         listing = [{"id": 1, "name": "protect-main"}]
-        detail = {
-            "enforcement": "active",
-            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"]}},
-            "bypass_actors": [{"actor_id": 1, "actor_type": "Integration"}],
-            "rules": [
-                {"type": "deletion"},
-                {"type": "non_fast_forward"},
-                {"type": "pull_request"},
-                {"type": "required_linear_history"},
-            ],
-        }
+        detail = _ruleset_ok_detail(
+            bypass_actors=[{"actor_id": 1, "actor_type": "Team"}],
+        )
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
             mock.patch.object(
@@ -133,6 +138,25 @@ class TestRepoAccessGuard(unittest.TestCase):
         ):
             self.mod.check_ruleset("tok")
         self.assertIn("bypass_actors", str(ctx.exception))
+
+    def test_ruleset_integration_bypass_actor_fails(self):
+        """GitHub App (Integration) bypass actors must fail closed."""
+        listing = [{"id": 1, "name": "protect-main"}]
+        detail = _ruleset_ok_detail(
+            bypass_actors=[{"actor_id": 42, "actor_type": "Integration"}],
+        )
+        with (
+            mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
+            mock.patch.object(
+                self.mod,
+                "api_get",
+                side_effect=[{"default_branch": "main"}, detail],
+            ),
+            self.assertRaises(self.mod.AccessError) as ctx,
+        ):
+            self.mod.check_ruleset("tok")
+        self.assertIn("bypass_actors", str(ctx.exception))
+        self.assertIn("Integration", str(ctx.exception))
 
     def test_writable_deploy_key_fails(self):
         keys = [
@@ -155,78 +179,16 @@ class TestRepoAccessGuard(unittest.TestCase):
             self.mod.check_invitations("tok")
         self.assertIn("someone", str(ctx.exception))
 
-    def test_contents_write_app_not_allowlisted_fails(self):
-        installations = [
-            {
-                "id": 42,
-                "app_slug": "coderabbitai",
-                "permissions": {"contents": "write", "pull_requests": "write"},
-            }
-        ]
+    def test_app_check_ok_when_ruleset_zero_bypass(self):
+        notes = self.mod.check_app_installations(ruleset_zero_bypass=True)
+        self.assertTrue(any("app write path OK" in n for n in notes))
+        self.assertTrue(any("zero bypass_actors" in n for n in notes))
 
-        def fake_keyed(_token, path, key, **_kwargs):
-            if path.endswith("/installations") and key == "installations":
-                return installations
-            raise AssertionError((path, key))
-
-        with (
-            mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed),
-            self.assertRaises(self.mod.AccessError) as ctx,
-        ):
-            self.mod.check_app_installations("tok")
-        self.assertIn("coderabbitai", str(ctx.exception))
-
-    def test_dependabot_contents_write_allowed(self):
-        installations = [
-            {
-                "id": 7,
-                "app_slug": "dependabot",
-                "permissions": {"contents": "write"},
-            }
-        ]
-
-        def fake_keyed(_token, path, key, **_kwargs):
-            if path.endswith("/installations") and key == "installations":
-                return installations
-            raise AssertionError((path, key))
-
-        with mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed):
-            notes = self.mod.check_app_installations("tok")
-        self.assertTrue(any("dependabot" in n for n in notes))
-
-    def test_empty_app_inventory_fails(self):
-        with (
-            mock.patch.object(self.mod, "api_get_paginated_keyed", return_value=[]),
-            self.assertRaises(self.mod.AccessError) as ctx,
-        ):
-            self.mod.check_app_installations("tok")
-        self.assertIn("Incomplete app inventory", str(ctx.exception))
-
-    def test_app_missing_permissions_fails(self):
-        installations = [{"id": 7, "app_slug": "dependabot"}]
-
-        def fake_keyed(_token, path, key, **_kwargs):
-            return installations
-
-        with (
-            mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed),
-            self.assertRaises(self.mod.AccessError) as ctx,
-        ):
-            self.mod.check_app_installations("tok")
-        self.assertIn("permissions", str(ctx.exception))
-
-    def test_app_missing_contents_perm_fails(self):
-        installations = [{"id": 7, "app_slug": "dependabot", "permissions": {"metadata": "read"}}]
-
-        def fake_keyed(_token, path, key, **_kwargs):
-            return installations
-
-        with (
-            mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed),
-            self.assertRaises(self.mod.AccessError) as ctx,
-        ):
-            self.mod.check_app_installations("tok")
-        self.assertIn("contents", str(ctx.exception))
+    def test_app_check_fails_without_ruleset_zero_bypass(self):
+        with self.assertRaises(self.mod.AccessError) as ctx:
+            self.mod.check_app_installations(ruleset_zero_bypass=False)
+        self.assertIn("App protection unverified", str(ctx.exception))
+        self.assertIn("bypass_actors", str(ctx.exception))
 
     def test_http_error_fails_not_skip(self):
         with (
@@ -241,16 +203,8 @@ class TestRepoAccessGuard(unittest.TestCase):
 
     def test_ruleset_missing_bypass_actors_fails(self):
         listing = [{"id": 1, "name": "protect-main"}]
-        detail = {
-            "enforcement": "active",
-            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
-            "rules": [
-                {"type": "deletion"},
-                {"type": "non_fast_forward"},
-                {"type": "pull_request"},
-                {"type": "required_linear_history"},
-            ],
-        }
+        detail = _ruleset_ok_detail()
+        del detail["bypass_actors"]
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
             mock.patch.object(
@@ -268,22 +222,14 @@ class TestRepoAccessGuard(unittest.TestCase):
 
     def test_ruleset_exclude_default_branch_fails(self):
         listing = [{"id": 1, "name": "protect-main"}]
-        detail = {
-            "enforcement": "active",
-            "conditions": {
+        detail = _ruleset_ok_detail(
+            conditions={
                 "ref_name": {
                     "include": ["~DEFAULT_BRANCH"],
                     "exclude": ["refs/heads/main"],
                 }
             },
-            "bypass_actors": [],
-            "rules": [
-                {"type": "deletion"},
-                {"type": "non_fast_forward"},
-                {"type": "pull_request"},
-                {"type": "required_linear_history"},
-            ],
-        }
+        )
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
             mock.patch.object(
@@ -298,22 +244,14 @@ class TestRepoAccessGuard(unittest.TestCase):
 
     def test_ruleset_exclude_glob_default_branch_fails(self):
         listing = [{"id": 1, "name": "protect-main"}]
-        detail = {
-            "enforcement": "active",
-            "conditions": {
+        detail = _ruleset_ok_detail(
+            conditions={
                 "ref_name": {
                     "include": ["~DEFAULT_BRANCH"],
                     "exclude": ["refs/heads/*"],
                 }
             },
-            "bypass_actors": [],
-            "rules": [
-                {"type": "deletion"},
-                {"type": "non_fast_forward"},
-                {"type": "pull_request"},
-                {"type": "required_linear_history"},
-            ],
-        }
+        )
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
             mock.patch.object(
@@ -328,17 +266,7 @@ class TestRepoAccessGuard(unittest.TestCase):
 
     def test_ruleset_ok_with_explicit_empty_bypass(self):
         listing = [{"id": 1, "name": "protect-main"}]
-        detail = {
-            "enforcement": "active",
-            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
-            "bypass_actors": [],
-            "rules": [
-                {"type": "deletion"},
-                {"type": "non_fast_forward"},
-                {"type": "pull_request"},
-                {"type": "required_linear_history"},
-            ],
-        }
+        detail = _ruleset_ok_detail()
         with (
             mock.patch.object(self.mod, "api_get_paginated", return_value=listing),
             mock.patch.object(
@@ -347,64 +275,56 @@ class TestRepoAccessGuard(unittest.TestCase):
                 side_effect=[{"default_branch": "main"}, detail],
             ),
         ):
-            notes = self.mod.check_ruleset("tok")
+            notes, zero_bypass = self.mod.check_ruleset("tok")
+        self.assertTrue(zero_bypass)
         self.assertTrue(any("ruleset OK" in n for n in notes))
+        self.assertTrue(any("apps cannot bypass" in n for n in notes))
 
     def test_exclude_hits_helper_glob(self):
         hits = self.mod.exclude_hits_default_branch(["refs/heads/*"], "main")
         self.assertEqual(hits, ["refs/heads/*"])
         self.assertEqual(self.mod.exclude_hits_default_branch([], "main"), [])
 
-    def test_paginated_keyed_total_count_mismatch_fails(self):
-        class Resp:
-            def __init__(self, payload):
-                self._payload = payload
-                self.headers = {"Link": ""}
-                self.status = 200
+    def test_run_checks_wires_ruleset_zero_bypass_into_app_check(self):
+        listing = [{"id": 1, "name": "protect-main"}]
+        detail = _ruleset_ok_detail()
+        collabs = [
+            {
+                "login": "khajanchineeraj",
+                "permissions": {
+                    "admin": True,
+                    "maintain": True,
+                    "push": True,
+                    "pull": True,
+                },
+            }
+        ]
 
-            def read(self):
-                import json
+        def fake_paginated(_token, path):
+            if "collaborators" in path:
+                return collabs
+            if path.endswith("/rulesets"):
+                return listing
+            if path.endswith("/keys"):
+                return []
+            if path.endswith("/invitations"):
+                return []
+            raise AssertionError(path)
 
-                return json.dumps(self._payload).encode()
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-        def fake_urlopen(_req, timeout=30):
-            del timeout
-            return Resp({"installations": [{"id": 1}], "total_count": 2})
+        def fake_get(_token, path, **_kwargs):
+            if path.endswith("/clipvault") and "/rulesets/" not in path:
+                return {"default_branch": "main"}
+            if "/rulesets/" in path:
+                return detail
+            raise AssertionError(path)
 
         with (
-            mock.patch.object(self.mod.urllib.request, "urlopen", side_effect=fake_urlopen),
-            self.assertRaises(self.mod.AccessError) as ctx,
+            mock.patch.object(self.mod, "api_get_paginated", side_effect=fake_paginated),
+            mock.patch.object(self.mod, "api_get", side_effect=fake_get),
         ):
-            self.mod.api_get_paginated_keyed(
-                "tok",
-                "/repos/o/r/installations",
-                "installations",
-                require_total_count=True,
-            )
-        self.assertIn("Incomplete pagination", str(ctx.exception))
-
-    def test_app_check_requires_total_count(self):
-        seen = {}
-
-        def fake_keyed(_token, path, key, **kwargs):
-            seen["kwargs"] = kwargs
-            return [
-                {
-                    "id": 7,
-                    "app_slug": "dependabot",
-                    "permissions": {"contents": "write"},
-                }
-            ]
-
-        with mock.patch.object(self.mod, "api_get_paginated_keyed", side_effect=fake_keyed):
-            self.mod.check_app_installations("tok")
-        self.assertTrue(seen["kwargs"].get("require_total_count"))
+            notes = self.mod.run_checks("tok")
+        self.assertTrue(any("app write path OK" in n for n in notes))
+        self.assertTrue(any("apps cannot bypass" in n for n in notes))
 
 
 if __name__ == "__main__":

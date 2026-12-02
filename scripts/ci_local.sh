@@ -88,7 +88,15 @@ chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/nul
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
 run_required "commitlint" ./scripts/check_commitlint.sh
-run_required "repo-access" run_repo_access_check
+if [[ "${CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS:-}" == "1" ]]; then
+  echo ""
+  echo "========== repo-access =========="
+  echo "LIVE REPO-ACCESS NOT RUN on this host (CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1)."
+  echo "Run with owner PAT: CLIPVAULT_REPO_ACCESS_TOKEN=… python3 ./scripts/check_repo_access.py"
+  record "repo-access" "SKIP" "live check not run on this host (no owner PAT here)"
+else
+  run_required "repo-access" run_repo_access_check
+fi
 run_required "dep-vulns" ./scripts/check_dep_vulns.sh
 run_required "ruff-check" ruff check clipvault tests scripts fuzz
 run_required "ruff-format" ruff format --check clipvault tests scripts fuzz

@@ -11,7 +11,10 @@ Checks:
      and includes deletion / non_fast_forward / pull_request / required_linear_history
   3. No deploy keys with ``read_only=false``
   4. No outside or pending repository invitations
-  5. Any GitHub App installation with ``contents: write`` must be on the allowlist
+  5. Apps cannot bypass main: proved by (2) — there is no PAT-accessible REST
+     endpoint that lists apps installed on a repository; zero ``bypass_actors``
+     plus deletion / non_fast_forward / pull_request means no installed app can
+     push to or delete the default branch without a reviewed PR
 """
 
 from __future__ import annotations
@@ -38,21 +41,14 @@ REQUIRED_RULE_TYPES = {
     "required_linear_history",
 }
 
-# Apps permitted to hold contents:write on this public repo.
-# CodeRabbit needs contents:read (not write) — it must NOT appear here.
-# Dependabot needs write to open version-bump PRs.
-ALLOWED_CONTENTS_WRITE_APPS = {
-    "dependabot",
-}
-
 
 class AccessError(Exception):
     """Policy drift or API failure."""
 
 
 def _token_from_env() -> str | None:
-    # Prefer an explicit admin-capable token for deploy-keys / invitations /
-    # installation listing; otherwise fall back to GITHUB_TOKEN / GH_TOKEN.
+    # Prefer an explicit admin-read token for deploy-keys / invitations /
+    # ruleset bypass visibility; otherwise fall back to GITHUB_TOKEN / GH_TOKEN.
     # All usage is GET-only (read); never mutates the repository.
     for key in ("CLIPVAULT_REPO_ACCESS_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"):
         val = (os.environ.get(key) or "").strip()
@@ -178,90 +174,6 @@ def api_get_paginated(token: str, path: str) -> list[Any]:
     return items
 
 
-def api_get_paginated_keyed(
-    token: str,
-    path: str,
-    key: str,
-    *,
-    require_total_count: bool = False,
-) -> list[Any]:
-    """Paginate GitHub envelope responses like {key: [...], total_count: N}.
-
-    When ``require_total_count`` is true (app installations), every page must
-    include ``total_count`` and the aggregated length must equal it — otherwise
-    fail closed as incomplete inventory.
-    """
-    items: list[Any] = []
-    reported_total: int | None = None
-    url = path if path.startswith("http") else f"{API}{path}"
-    if "?" not in url:
-        url = f"{url}?per_page=100"
-    elif "per_page=" not in url:
-        url = f"{url}&per_page=100"
-
-    while url:
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "clipvault-check-repo-access",
-        }
-        req = urllib.request.Request(url, headers=headers, method="GET")
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                body = resp.read().decode("utf-8")
-                payload = json.loads(body) if body.strip() else {}
-                if not isinstance(payload, dict) or key not in payload:
-                    raise AccessError(
-                        f"Expected object with {key!r} from {url}, got {type(payload)}"
-                    )
-                if "total_count" in payload:
-                    tc = payload["total_count"]
-                    if not isinstance(tc, int) or tc < 0:
-                        raise AccessError(
-                            f"Invalid total_count={tc!r} from {url} (want non-negative int)"
-                        )
-                    if reported_total is None:
-                        reported_total = tc
-                    elif reported_total != tc:
-                        raise AccessError(
-                            f"total_count changed across pages for {path}: {reported_total} -> {tc}"
-                        )
-                elif require_total_count:
-                    raise AccessError(f"Incomplete inventory from {url}: total_count omitted")
-                chunk = payload.get(key) or []
-                if not isinstance(chunk, list):
-                    raise AccessError(f"Expected list at {key!r} from {url}")
-                items.extend(chunk)
-                link = resp.headers.get("Link") or ""
-                next_url = None
-                for part in link.split(","):
-                    if 'rel="next"' in part:
-                        next_url = part[part.find("<") + 1 : part.find(">")]
-                        break
-                url = next_url
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", errors="replace")[:500]
-            raise AccessError(f"GitHub API HTTP {e.code} for {url}: {detail}") from e
-        except urllib.error.URLError as e:
-            raise AccessError(f"GitHub API unreachable for {url}: {e}") from e
-
-    if require_total_count:
-        if reported_total is None:
-            raise AccessError(f"Incomplete inventory for {path}: total_count never reported")
-        if len(items) != reported_total:
-            raise AccessError(
-                f"Incomplete pagination for {path}: got {len(items)} items, "
-                f"total_count={reported_total}"
-            )
-    elif reported_total is not None and len(items) != reported_total:
-        raise AccessError(
-            f"Incomplete pagination for {path}: got {len(items)} items, "
-            f"total_count={reported_total}"
-        )
-    return items
-
-
 def check_collaborators(token: str) -> list[str]:
     notes: list[str] = []
     collabs = api_get_paginated(token, f"/repos/{OWNER}/{REPO}/collaborators?affiliation=all")
@@ -286,7 +198,13 @@ def check_collaborators(token: str) -> list[str]:
     return notes
 
 
-def check_ruleset(token: str) -> list[str]:
+def check_ruleset(token: str) -> tuple[list[str], bool]:
+    """Validate protect-main; return (notes, zero_bypass_confirmed).
+
+    ``zero_bypass_confirmed`` is True only when ``bypass_actors`` is an explicit
+    empty list. The app-protection assertion consumes that flag — it must not be
+    inferred from a skipped or partial ruleset read.
+    """
     notes: list[str] = []
     repo = api_get(token, f"/repos/{OWNER}/{REPO}")
     default_branch = (repo or {}).get("default_branch") or "main"
@@ -330,18 +248,30 @@ def check_ruleset(token: str) -> list[str]:
         raise AccessError(
             f"{REQUIRED_RULESET}: bypass_actors is null (unverified); want explicit []"
         )
+    if not isinstance(bypass, list):
+        raise AccessError(
+            f"{REQUIRED_RULESET}: bypass_actors invalid (want list, got {type(bypass)})"
+        )
     if bypass:
+        # Includes Integration (GitHub App) actors — any bypass fails closed.
         raise AccessError(f"{REQUIRED_RULESET}: bypass_actors not empty: {bypass!r}")
     types = {r.get("type") for r in (detail.get("rules") or [])}
     missing = REQUIRED_RULE_TYPES - types
     if missing:
         raise AccessError(f"{REQUIRED_RULESET}: missing rules {sorted(missing)}")
+    zero_bypass_confirmed = True
     notes.append(
         f"ruleset OK: {REQUIRED_RULESET} active on ~DEFAULT_BRANCH "
         f"(default={default_branch}, exclude={exclude}), "
         f"empty bypass, rules={sorted(types)}"
     )
-    return notes
+    notes.append(
+        "apps cannot bypass: "
+        f"{REQUIRED_RULESET} has zero bypass_actors and enforces "
+        "deletion / non_fast_forward / pull_request on the default branch, so no "
+        "installed GitHub App can push to or delete main without a reviewed PR"
+    )
+    return notes, zero_bypass_confirmed
 
 
 def check_deploy_keys(token: str) -> list[str]:
@@ -362,77 +292,43 @@ def check_invitations(token: str) -> list[str]:
     return ["invitations OK: none pending"]
 
 
-def check_app_installations(token: str) -> list[str]:
-    """Inventory GitHub Apps attached to this repo; gate contents:write.
+def check_app_installations(*, ruleset_zero_bypass: bool) -> list[str]:
+    """Assert apps cannot write main without a PR — no installation inventory API.
 
-    Uses ``GET /repos/{owner}/{repo}/installations`` (admin-readable, paginated
-    envelope). This lists apps installed on the repository itself — not
-    ``/user/installations``, which only returns installations of the
-    authenticating GitHub App. Fail closed when the token cannot produce a
-    non-empty inventory (owner admin-read PAT / CLIPVAULT_REPO_ACCESS_TOKEN).
+    GitHub does not expose a PAT-accessible REST endpoint that lists apps
+    installed on a repository (``GET /repos/{owner}/{repo}/installations`` is
+    not a real endpoint; ``/user/installations`` only lists installs of the
+    authenticating GitHub App). Inventory-by-API is therefore impossible and is
+    not attempted.
+
+    Instead this check **requires** that ``check_ruleset`` already confirmed
+    ``protect-main`` has an explicit empty ``bypass_actors`` list (including no
+    Integration/app bypass). Combined with deletion / non_fast_forward /
+    pull_request on the default branch, no installed app can push to or delete
+    main without a reviewed PR. Fail closed if that ruleset proof is missing.
     """
-    notes: list[str] = []
-    path = f"/repos/{OWNER}/{REPO}/installations"
-    try:
-        installations = api_get_paginated_keyed(
-            token, path, "installations", require_total_count=True
-        )
-    except AccessError as e:
+    if not ruleset_zero_bypass:
         raise AccessError(
-            "Cannot inventory GitHub App installations for this repository "
-            f"(need owner admin-read credential that can GET {path}): {e}"
-        ) from e
-
-    if not installations:
-        raise AccessError(
-            "Incomplete app inventory: GET "
-            f"{path} returned zero installations. "
-            "Set CLIPVAULT_REPO_ACCESS_TOKEN to an owner admin-read credential "
-            "that can enumerate repository GitHub Apps."
+            "App protection unverified: ruleset check did not confirm "
+            f"{REQUIRED_RULESET} has zero bypass_actors "
+            "(cannot prove installed apps are blocked from main)"
         )
-
-    writers: list[str] = []
-    seen: list[str] = []
-    for inst in installations:
-        slug = str(inst.get("app_slug") or inst.get("app_id") or "?")
-        if "permissions" not in inst or not isinstance(inst.get("permissions"), dict):
-            raise AccessError(
-                f"GitHub App {slug}: permissions omitted/invalid (incomplete inventory)"
-            )
-        perms = inst["permissions"]
-        if "contents" not in perms:
-            raise AccessError(
-                f"GitHub App {slug}: permissions.contents omitted (incomplete inventory)"
-            )
-        contents = str(perms.get("contents") or "").lower()
-        seen.append(f"{slug}:contents={contents or 'none'}")
-        if contents == "write":
-            writers.append(slug)
-
-    unexpected = sorted({w for w in writers if w not in ALLOWED_CONTENTS_WRITE_APPS})
-    if unexpected:
-        raise AccessError(
-            "GitHub Apps with contents:write not on allowlist: "
-            f"{unexpected} (allowlist={sorted(ALLOWED_CONTENTS_WRITE_APPS)}; seen={seen})"
-        )
-    notes.append(
-        "app installations OK: contents:write apps "
-        f"{sorted(set(writers)) or '[]'} ⊆ allowlist; seen={seen}"
-    )
-    notes.append(
-        "note: CodeRabbit should use contents:read only "
-        f"(not in allowlist {sorted(ALLOWED_CONTENTS_WRITE_APPS)})"
-    )
-    return notes
+    return [
+        "app write path OK: no PAT-accessible repo app-inventory API; "
+        f"{REQUIRED_RULESET} zero bypass_actors + deletion / non_fast_forward / "
+        "pull_request blocks any installed app from pushing to or deleting the "
+        "default branch without a reviewed PR"
+    ]
 
 
 def run_checks(token: str) -> list[str]:
     notes: list[str] = []
     notes.extend(check_collaborators(token))
-    notes.extend(check_ruleset(token))
+    ruleset_notes, zero_bypass = check_ruleset(token)
+    notes.extend(ruleset_notes)
     notes.extend(check_deploy_keys(token))
     notes.extend(check_invitations(token))
-    notes.extend(check_app_installations(token))
+    notes.extend(check_app_installations(ruleset_zero_bypass=zero_bypass))
     return notes
 
 
