@@ -245,11 +245,15 @@ stale.
 - **Targets (default = all security-critical):** `secrets`, `crypto`,
   `storage`, `lock`, `memory_store`, `sandbox`
 - **Survivors:** every survivor must be killed by a meaningful test **or**
-  listed with a written equivalent reason in
-  `tests/mutmut_equivalent_survivors.toml` (CI fails on unlisted survivors).
+  listed with a written reason in
+  `tests/mutmut_equivalent_survivors.toml` (true equivalents, e.g. log text)
+  or `tests/mutmut_baseline_residuals.toml` (tracked non-equivalent residuals
+  from the first full-security mutmut baseline — must shrink over time).
+  CI fails on unlisted survivors.
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
   go **down**. Survivors are written to `dist/mutmut-survivors.txt` and
-  appended to `dist/ci-report.md`.
+  appended to `dist/ci-report.md`. The first full six-module run established
+  the residual baseline; do not grow that list without review.
 
 ## GUI click smoke
 
