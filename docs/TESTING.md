@@ -244,16 +244,14 @@ stale.
 - **Command:** `bash scripts/run_mutmut.sh` (wired into `ci_local` / release gate)
 - **Targets (default = all security-critical):** `secrets`, `crypto`,
   `storage`, `lock`, `memory_store`, `sandbox`
-- **Survivors:** every survivor must be killed by a meaningful test **or**
-  listed with a written reason in
-  `tests/mutmut_equivalent_survivors.toml` (true equivalents, e.g. log text)
-  or `tests/mutmut_baseline_residuals.toml` (tracked non-equivalent residuals
-  from the first full-security mutmut baseline — must shrink over time).
-  CI fails on unlisted survivors.
+- **Survivors:** every survivor must be killed by a meaningful behavioural
+  test **or** listed with a specific per-mutant reason in
+  `tests/mutmut_equivalent_survivors.toml` (true equivalents only — e.g. log
+  message text with no behavioural effect). CI fails on any unlisted
+  survivor. There is no residual/baseline allowlist.
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
   go **down**. Survivors are written to `dist/mutmut-survivors.txt` and
-  appended to `dist/ci-report.md`. The first full six-module run established
-  the residual baseline; do not grow that list without review.
+  appended to `dist/ci-report.md`.
 
 ## GUI click smoke
 
