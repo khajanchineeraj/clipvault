@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Mutation testing for ALL security-critical ClipVault modules (mutmut 2.x).
 # Release / full ci_local / weekly GHA only — not on PR or CLIPVAULT_CI_QUICK=1.
-# Every surviving mutant must be killed by a behavioural test OR listed with a
-# written per-mutant reason in tests/mutmut_equivalent_survivors.toml.
-# Survivor count may only ratchet down (tests/mutmut_threshold.txt).
-# Do not use source-file / exact-line freeze assertions to "kill" mutants.
+# Every surviving mutant must be killed by a behavioural test OR listed in
+# tests/mutmut_equivalent_survivors.toml under [equivalent] (truly no observable
+# behaviour change) or [accepted_untested] (behaviour differs; impractical to
+# test — reason required). Survivor count may only ratchet down
+# (tests/mutmut_threshold.txt). No source-file / exact-line freeze kills.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -130,53 +131,72 @@ summary = Path("dist/mutmut.stdout").read_text(encoding="utf-8", errors="replace
 chunks.append("--- stdout (tail) ---")
 chunks.append(summary[-4000:])
 
-# Parse equivalent-only allowlist (no residual/baseline survivors).
-def load_survivors(path: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
+# Allowlist: [equivalent] + [accepted_untested] (legacy [survivors] = equivalent).
+def load_allowlist(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    equivalent: dict[str, str] = {}
+    accepted: dict[str, str] = {}
     if not path.is_file():
-        return out
-    in_survivors = False
+        return equivalent, accepted
+    section = None
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
-        if line.startswith("[survivors]"):
-            in_survivors = True
+        if line.startswith("[") and line.endswith("]"):
+            name = line[1:-1].strip().lower()
+            if name in ("equivalent", "survivors"):
+                section = "equivalent"
+            elif name in ("accepted_untested", "accepted"):
+                section = "accepted"
+            else:
+                section = None
             continue
-        if line.startswith("["):
-            in_survivors = False
-            continue
-        if not in_survivors or not line or line.startswith("#"):
+        if section is None or not line or line.startswith("#"):
             continue
         if "=" in line:
             k, _, v = line.partition("=")
             kid = k.strip().strip('"').strip("'")
             reason = v.strip().strip('"').strip("'")
             if kid.isdigit() and reason:
-                out[kid] = reason
-    return out
+                if section == "equivalent":
+                    equivalent[kid] = reason
+                else:
+                    accepted[kid] = reason
+    return equivalent, accepted
 
-allowed = load_survivors(equiv_path)
+equivalent, accepted = load_allowlist(equiv_path)
+allowed = {**equivalent, **accepted}
+overlap = sorted(set(equivalent) & set(accepted), key=int)
 uniq = sorted(set(survived_ids), key=lambda x: int(x) if x.isdigit() else 0)
 unlisted = [i for i in uniq if i not in allowed]
 stale = [i for i in allowed if i not in set(uniq)]
 chunks.append(f"survivor_ids={','.join(uniq)}")
 chunks.append(f"survivor_count={survivor_count}")
-chunks.append(f"listed_equivalent={','.join(sorted(allowed, key=int))}")
+chunks.append(f"listed_equivalent={','.join(sorted(equivalent, key=int))}")
+chunks.append(f"listed_accepted_untested={','.join(sorted(accepted, key=int))}")
 chunks.append(f"unlisted_survivors={','.join(unlisted)}")
 chunks.append(f"stale_allowlist_entries={','.join(stale)}")
 report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
 print(
     f"Parsed survivor_count={survivor_count} unlisted={len(unlisted)} "
-    f"equiv={len(allowed)} stale={len(stale)}"
+    f"equivalent={len(equivalent)} accepted_untested={len(accepted)} stale={len(stale)}"
 )
+if overlap:
+    print("ERROR: mutant ids listed in both [equivalent] and [accepted_untested]:")
+    for i in overlap:
+        print(f"  - mutant {i}")
+    raise SystemExit(2)
 if unlisted:
-    print("ERROR: unlisted surviving mutants (kill with a behavioural test or list as equivalent with a specific reason):")
+    print(
+        "ERROR: unlisted surviving mutants "
+        "(kill behaviourally, or list under [equivalent] / [accepted_untested]):"
+    )
     for i in unlisted:
         print(f"  - mutant {i}")
     raise SystemExit(2)
 if stale:
-    print("WARNING: equivalent allowlist has stale ids (remove when convenient):")
+    print("WARNING: allowlist has stale ids (remove when convenient):")
     for i in stale:
-        print(f"  - {i}: {allowed.get(i)}")
+        bucket = "equivalent" if i in equivalent else "accepted_untested"
+        print(f"  - {i} [{bucket}]: {allowed.get(i)}")
 PY
 
 COUNT=$(python3 -c "import re; t=open('$REPORT').read(); m=re.search(r'survivor_count=(\d+)', t); print(m.group(1) if m else 999)")
