@@ -1,0 +1,74 @@
+# Mutation testing for security-critical modules (mutmut 2.x).
+# Not on the PR / shared test-suite path — release gate + weekly only.
+name: Mutation testing
+
+on:
+  schedule:
+    # Mondays 06:15 UTC
+    - cron: "15 6 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+permissions: read-all
+
+jobs:
+  mutmut:
+    name: mutmut (security modules)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install system packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-gi python3-cryptography python3-argon2 \
+            python3-secretstorage gir1.2-secret-1 \
+            libgirepository1.0-dev
+
+      - name: Install Python deps + mutmut
+        run: |
+          set -euo pipefail
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+          python3 -m pip install 'mutmut>=2.4,<3' coverage
+
+      - name: Coverage baseline for --use-coverage
+        env:
+          CLIPVAULT_FORCE_FILE_KEYRING: "1"
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+          python3 -m coverage run -m unittest \
+            tests.test_mutmut_constant_contracts \
+            tests.test_mutmut_kill_security \
+            tests.test_secrets tests.test_secrets_detection_extra \
+            tests.test_memory_store tests.test_memory_store_images \
+            tests.test_lock tests.test_lock_pin_paths \
+            tests.test_crypto_keyring tests.test_storage \
+            tests.test_sandbox_full tests.test_security_critical_coverage -q
+
+      - name: Run mutmut (security modules)
+        env:
+          CLIPVAULT_FORCE_FILE_KEYRING: "1"
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+          bash ./scripts/run_mutmut.sh
+
+      - name: Upload mutmut survivors report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutmut-survivors
+          path: |
+            dist/mutmut-survivors.txt
+            dist/mutmut.stdout
+            dist/mutmut.stderr
+          if-no-files-found: warn

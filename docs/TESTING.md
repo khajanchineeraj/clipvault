@@ -8,12 +8,15 @@ fail CI. No `continue-on-error`, no “warn and proceed,” no retries-until-gre
 ## Run everything
 
 ```bash
-./scripts/ci_local.sh
+./scripts/ci_local.sh                 # full suite (includes mutmut)
+CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh   # PR-style: skips mutmut
 ```
 
-That is the single command that exercises the full local matrix (same intent as
-the reusable GitHub Actions test suite). Exit 0 only when every **required**
+Full `ci_local` is the release gate (same intent as the reusable GitHub Actions
+test suite **plus** mutation testing). Exit 0 only when every **required**
 step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
+`CLIPVAULT_CI_QUICK=1` skips mutmut for day-to-day / PR-style checks; mutation
+testing is release/full-ci + weekly only (see below).
 
 After a green run, release-oriented artifacts under `dist/` include:
 
@@ -241,14 +244,26 @@ stale.
 
 ## Mutation testing
 
-- **Command:** `bash scripts/run_mutmut.sh` (wired into `ci_local` / release gate)
+Mutation testing is **not** on the PR / shared test-suite path. It runs only:
+
+| When | How |
+|------|-----|
+| Full local CI / release | `./scripts/ci_local.sh` (default) → `scripts/run_mutmut.sh`; `release_local.sh` always uses this |
+| Quick / PR-style local | `CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh` — **skips** mutmut |
+| Weekly scheduled GHA | `.github/workflows/mutmut.yml` (Mondays) + `workflow_dispatch` |
+| GHA release | `release.yml` calls `mutmut.yml` as a required job (separate from `test-suite.yml`) |
+
+- **Command:** `bash scripts/run_mutmut.sh`
 - **Targets (default = all security-critical):** `secrets`, `crypto`,
   `storage`, `lock`, `memory_store`, `sandbox`
-- **Survivors:** every survivor must be killed by a meaningful behavioural
-  test **or** listed with a specific per-mutant reason in
-  `tests/mutmut_equivalent_survivors.toml` (true equivalents only — e.g. log
-  message text with no behavioural effect). CI fails on any unlisted
-  survivor. There is no residual/baseline allowlist.
+- **Kill rule:** survivors must be killed by **behavioural** assertions
+  (inputs→outputs, errors, boundaries, side effects) — not by reading the
+  module source and asserting exact lines/literals.
+- **Survivors:** every survivor must be killed **or** listed with a specific
+  per-mutant reason in `tests/mutmut_equivalent_survivors.toml` (true
+  equivalents such as log-message text, or a written “genuinely hard” reason).
+  The gate fails on any unlisted survivor. There is no residual/baseline
+  allowlist.
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
   go **down**. Survivors are written to `dist/mutmut-survivors.txt` and
   appended to `dist/ci-report.md`.

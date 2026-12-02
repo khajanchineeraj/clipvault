@@ -97,10 +97,9 @@ jobs:
           fi
           python3 ./scripts/check_fix_has_regression.py
 
-      - name: Mutation testing (mutmut core)
-        run: |
-          set -euo pipefail
-          bash ./scripts/run_mutmut.sh
+      # Mutation testing is NOT on the PR / shared test-suite path.
+      # It runs only in release_local / full ci_local, and the weekly
+      # scheduled workflow (.github/workflows/mutmut.yml).
 
       - name: Daemon smoke (Xvfb + dbus)
         run: |

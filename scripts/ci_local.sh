@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Local reproduction of .github/workflows/test-suite.yml (hard-fail).
+# Local reproduction of the hard-fail test matrix.
 # Prefer this over GitHub Actions when Actions minutes are exhausted.
-# Usage: ./scripts/ci_local.sh
+# Usage:
+#   ./scripts/ci_local.sh                 # full suite (includes mutmut)
+#   CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh   # skip mutmut (PR-style)
+# Mutation testing is a release/full-ci gate only (also weekly GHA mutmut.yml).
 # Exit 0 only if every required step passes. Prints a summary table.
 set -euo pipefail
 
@@ -112,8 +115,18 @@ run_required "ui-action-inventory" python3 ./scripts/check_ui_action_inventory.p
 run_required "test-plans" python3 ./scripts/check_test_plans.py
 run_required "fix-regression" python3 ./scripts/check_fix_has_regression.py
 run_required "tests-catalog" python3 ./scripts/generate_tests_md.py --check
-# Mutation testing (core modules); surviving-mutant threshold ratchet
-run_required "mutmut" bash ./scripts/run_mutmut.sh
+# Mutation testing: release / full ci_local only — never the quick path.
+# Set CLIPVAULT_CI_QUICK=1 to skip (day-to-day / PR-style local checks).
+# release_local.sh always runs the full suite (mutmut included).
+if [[ "${CLIPVAULT_CI_QUICK:-0}" == "1" ]]; then
+  echo ""
+  echo "========== mutmut =========="
+  echo "SKIP: CLIPVAULT_CI_QUICK=1 (mutation testing is release/full-ci only)"
+  record "mutmut" "SKIP" "CLIPVAULT_CI_QUICK=1; run full ci_local or scripts/run_mutmut.sh"
+else
+  # Surviving-mutant threshold ratchet; every survivor listed with a reason
+  run_required "mutmut" bash ./scripts/run_mutmut.sh
+fi
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
 run_required "atheris-fuzz" ./scripts/run_fuzz.sh "${CLIPVAULT_FUZZ_SECONDS:-60}"
 run_required "daemon-smoke" ./scripts/smoke_daemon.sh
@@ -268,7 +281,8 @@ if [[ -f dist/mutmut-survivors.txt ]]; then
   fi
 fi
 
-# SKIPs are allowed only for optional host tools (flatpak-builder, snapcraft, appstream)
+# SKIPs: optional host tools (flatpak-builder, snapcraft, appstream),
+# live repo-access without PAT, and mutmut when CLIPVAULT_CI_QUICK=1.
 if [[ "$FAILURES" -gt 0 ]]; then
   echo "LOCAL CI FAILED"
   exit 1

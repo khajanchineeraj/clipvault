@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Mutation testing for ALL security-critical ClipVault modules (mutmut 2.x).
-# Every surviving mutant must be killed by a meaningful test OR listed with a
-# written reason in tests/mutmut_equivalent_survivors.toml.
+# Release / full ci_local / weekly GHA only — not on PR or CLIPVAULT_CI_QUICK=1.
+# Every surviving mutant must be killed by a behavioural test OR listed with a
+# written per-mutant reason in tests/mutmut_equivalent_survivors.toml.
 # Survivor count may only ratchet down (tests/mutmut_threshold.txt).
+# Do not use source-file / exact-line freeze assertions to "kill" mutants.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

@@ -18,6 +18,11 @@ jobs:
     name: Test suite
     uses: ./.github/workflows/test-suite.yml
 
+  # Mutation testing is a release gate (not part of the shared PR test-suite).
+  mutmut:
+    name: Mutation testing
+    uses: ./.github/workflows/mutmut.yml
+
   meta:
     runs-on: ubuntu-latest
     permissions:
@@ -47,7 +52,7 @@ jobs:
           echo "Resolved version=$VERSION dry_run=$DRY_RUN"
 
   build-deb:
-    needs: [meta, ci]
+    needs: [meta, ci, mutmut]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -107,7 +112,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [meta, ci, build-deb]
+    needs: [meta, ci, mutmut, build-deb]
     runs-on: ubuntu-latest
     permissions:
       contents: write
