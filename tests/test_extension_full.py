@@ -70,12 +70,25 @@ class TestExtensionPaths(unittest.TestCase):
 
 class TestShellSettingsAndDbus(unittest.TestCase):
     def test_shell_settings_none_when_schema_missing(self):
-        with mock.patch("gi.repository.Gio.SettingsSchemaSource.get_default") as gd:
-            gd.return_value = None
-            # may return None or real settings depending on host — force None path
-            with mock.patch.object(ext, "_shell_settings", wraps=ext._shell_settings):
-                pass
-        # Direct exercise of exception path
+        source = mock.Mock()
+        source.lookup.return_value = None
+        with (
+            mock.patch("gi.require_version"),
+            mock.patch("gi.repository.Gio.SettingsSchemaSource.get_default", return_value=source),
+            mock.patch("gi.repository.Gio.Settings.list_schemas", return_value=[]),
+        ):
+            import gi
+
+            gi.require_version("Gio", "2.0")
+            from gi.repository import Gio
+
+            with (
+                mock.patch.object(Gio.SettingsSchemaSource, "get_default", return_value=source),
+                mock.patch.object(Gio.Settings, "list_schemas", return_value=[]),
+            ):
+                self.assertIsNone(ext._shell_settings())
+                source.lookup.assert_called()
+        # Exception path → None
         with mock.patch("gi.require_version", side_effect=ValueError("no gi")):
             self.assertIsNone(ext._shell_settings())
 

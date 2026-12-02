@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from io import BytesIO
@@ -48,8 +49,14 @@ class TestIndicatorLibsProbe(unittest.TestCase):
     def test_probe_runs_subprocess(self):
         tray = TrayIndicator()
         # Real probe — Ayatana is installed in this env
-        result = tray._indicator_libs_available()
-        self.assertIsInstance(result, bool)
+        with mock.patch("clipvault.tray.subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0)
+            self.assertTrue(tray._indicator_libs_available())
+            run.assert_called_once()
+            args = run.call_args
+            self.assertEqual(args.args[0][0], sys.executable)
+            self.assertEqual(args.kwargs.get("timeout"), 5)
+            self.assertIn("capture_output", args.kwargs)
 
     def test_probe_handles_exception(self):
         tray = TrayIndicator()
@@ -70,11 +77,18 @@ class TestDrainAndWatch(unittest.TestCase):
             self.assertIn("line two", text)
 
     def test_drain_stderr_swallows_errors(self):
-        proc = mock.Mock()
-        proc.stderr = mock.Mock()
-        proc.stderr.readline.side_effect = OSError("closed")
-        tray = TrayIndicator()
-        tray._drain_stderr(proc, Path("/tmp/unused-tray.log"))
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / "unused-tray.log"
+            proc = mock.Mock()
+            proc.stderr = mock.Mock()
+            proc.stderr.readline.side_effect = OSError("closed")
+            tray = TrayIndicator()
+            tray._drain_stderr(proc, log)  # must not raise
+            # File may be created by open("a") before readline fails; no lines written
+            if log.exists():
+                self.assertEqual(log.read_text(), "")
+            else:
+                self.assertFalse(log.exists())
 
     def test_watch_exit_zero(self):
         proc = mock.Mock()
@@ -98,7 +112,12 @@ class TestDrainAndWatch(unittest.TestCase):
         proc = mock.Mock()
         proc.wait.side_effect = OSError("gone")
         tray = TrayIndicator()
+        tray._last_exit_code = None
+        tray._last_error = None
         tray._watch_exit(proc)
+        # Early return before assigning exit code / error
+        self.assertIsNone(tray._last_exit_code)
+        self.assertIsNone(tray._last_error)
 
     def test_watch_exit_log_write_fails(self):
         tray = TrayIndicator()

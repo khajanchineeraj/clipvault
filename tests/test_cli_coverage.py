@@ -244,7 +244,10 @@ class TestCliStatusTrayAutostart(unittest.TestCase):
             "clipvault.cli.subprocess.run",
             side_effect=FileNotFoundError,
         ):
-            cli._print_tray_status()
+            buf = io.StringIO()
+            with mock.patch("sys.stdout", buf):
+                cli._print_tray_status()
+            self.assertIn("Tray helper: not running", buf.getvalue())
 
     def test_autostart_failures_and_unknown(self):
         with mock.patch(

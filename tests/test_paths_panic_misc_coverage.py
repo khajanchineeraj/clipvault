@@ -310,10 +310,17 @@ class TestAutostartCoverage(unittest.TestCase):
                 mock.patch("pathlib.Path.unlink", side_effect=OSError("busy")),
             ):
                 # Still writes new file despite legacy unlink failure
-                try:
-                    autostart_mod.set_enabled(True)
-                except OSError:
-                    pass
+                result = autostart_mod.set_enabled(True)
+                new_path = autostart_mod._xdg_autostart_path()
+                text = new_path.read_text() if new_path.is_file() else ""
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["method"], "xdg-autostart")
+            self.assertEqual(result["detail"], "written")
+            # Legacy file remains because unlink failed
+            self.assertEqual(legacy.read_text(), "x")
+            self.assertTrue(new_path.is_file())
+            self.assertIn("X-GNOME-Autostart-enabled=true", text)
+            self.assertIn("Exec=clipvault launch", text)
 
 
 class TestCompositorCoverage(unittest.TestCase):
@@ -530,8 +537,12 @@ class TestConfigCoverage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "c.json"
             cfg = Config(config_path=path)
+            cfg.config["max_history"] = 42
             with mock.patch("builtins.open", side_effect=OSError("ro")):
                 cfg.save()  # logs, no raise
+            self.assertEqual(cfg.config["max_history"], 42)
+            # Failed write must not create/update the on-disk file
+            self.assertFalse(path.exists())
 
     def test_auto_expire_invalid_in_file(self):
         with tempfile.TemporaryDirectory() as td:
@@ -784,13 +795,17 @@ class TestTrayRecentCoverage(unittest.TestCase):
 
     def test_thumb_b64_from_image(self):
         b64, w, h = _thumb_b64_from_image(_png(40, 20))
-        # May be None if Gdk missing; still exercise path
+        # Gdk may be unavailable in headless CI — both outcomes are defined
         if b64 is None:
-            self.assertEqual(w, 0)
+            self.assertEqual((w, h), (0, 0))
         else:
-            self.assertTrue(isinstance(b64, str))
+            self.assertIsInstance(b64, str)
+            self.assertGreater(len(b64), 0)
             self.assertGreater(w, 0)
-        self.assertEqual(_thumb_b64_from_image(b"bad")[0], None)
+            self.assertGreater(h, 0)
+        bad_b64, bad_w, bad_h = _thumb_b64_from_image(b"bad")
+        self.assertIsNone(bad_b64)
+        self.assertEqual((bad_w, bad_h), (0, 0))
 
     def test_image_unmasked_label_without_dims(self):
         with tempfile.TemporaryDirectory() as td:
