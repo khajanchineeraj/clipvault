@@ -64,6 +64,16 @@ jobs:
           set -euo pipefail
           python3 ./scripts/check_coverage_floors.py
 
+      - name: Coverage pragma exclusions allowlist
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_coverage_exclusions.py
+
+      - name: Security-critical 100% line+branch
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_security_coverage.py
+
       - name: UI action inventory
         run: |
           set -euo pipefail

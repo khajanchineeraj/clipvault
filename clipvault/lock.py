@@ -15,7 +15,7 @@ try:
     from argon2.exceptions import InvalidHash, VerifyMismatchError
 
     ARGON2_AVAILABLE = True
-except ImportError:
+except ImportError:  # pragma: no cover  # argon2-cffi is a required runtime dep in CI/.deb
     logger.warning("argon2-cffi not available, falling back to scrypt")
     ARGON2_AVAILABLE = False
     PasswordHasher = None  # type: ignore[misc, assignment]

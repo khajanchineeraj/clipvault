@@ -21,7 +21,7 @@ try:
 
     _libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
     _HAS_MLOCK = hasattr(_libc, "mlock")
-except Exception:
+except Exception:  # pragma: no cover  # ctypes/libC always present on Linux CI hosts
     _libc = None
     _HAS_MLOCK = False
 

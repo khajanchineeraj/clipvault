@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Mutation testing for core ClipVault modules (mutmut 2.x + coverage filter).
-# Records surviving mutants; fails if survivors exceed tests/mutmut_threshold.txt.
-# Threshold may only decrease (ratchet) via intentional commits.
+# Mutation testing for ALL security-critical ClipVault modules (mutmut 2.x).
+# Every surviving mutant must be killed by a meaningful test OR listed with a
+# written reason in tests/mutmut_equivalent_survivors.toml.
+# Survivor count may only ratchet down (tests/mutmut_threshold.txt).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -14,6 +15,7 @@ export PATH="${HOME}/.local/bin:${PATH}"
 export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 
 THRESHOLD_FILE=tests/mutmut_threshold.txt
+EQUIV_FILE=tests/mutmut_equivalent_survivors.toml
 REPORT=dist/mutmut-survivors.txt
 mkdir -p dist
 
@@ -33,12 +35,8 @@ case "$MUT_VER" in
     ;;
 esac
 
-if [[ "${CLIPVAULT_MUTMUT_FULL:-}" == "1" ]]; then
-  PATHS="clipvault/secrets.py,clipvault/crypto.py,clipvault/storage.py,clipvault/lock.py,clipvault/memory_store.py"
-else
-  # Default CI scope (threshold calibrated here). Full five-module set: CLIPVAULT_MUTMUT_FULL=1
-  PATHS="clipvault/secrets.py,clipvault/memory_store.py"
-fi
+# Default release/CI scope: ALL security-critical modules (not a subset).
+PATHS="clipvault/secrets.py,clipvault/crypto.py,clipvault/storage.py,clipvault/lock.py,clipvault/memory_store.py,clipvault/sandbox.py"
 echo "=== mutmut $MUT_VER on: $PATHS (use-coverage) ==="
 
 # Need coverage data for --use-coverage
@@ -47,8 +45,8 @@ if [[ ! -f .coverage ]]; then
 fi
 
 set +e
-# Focused suite keeps mutation wall-time bounded (full discover is ~11s/mutant).
-RUNNER="python3 -m unittest   tests.test_secrets tests.test_secrets_detection_extra   tests.test_memory_store tests.test_memory_store_images   tests.test_lock tests.test_lock_pin_paths   tests.test_crypto_keyring tests.test_storage -q"
+# Focused suite keeps mutation wall-time bounded; includes security coverage pack.
+RUNNER="python3 -m unittest   tests.test_secrets tests.test_secrets_detection_extra   tests.test_memory_store tests.test_memory_store_images   tests.test_lock tests.test_lock_pin_paths   tests.test_crypto_keyring tests.test_storage   tests.test_sandbox_full tests.test_security_critical_coverage -q"
 mutmut run \
   --paths-to-mutate="$PATHS" \
   --use-coverage \
@@ -67,6 +65,7 @@ import subprocess
 from pathlib import Path
 
 report = Path("dist/mutmut-survivors.txt")
+equiv_path = Path("tests/mutmut_equivalent_survivors.toml")
 chunks: list[str] = []
 survivor_count = 0
 try:
@@ -96,10 +95,47 @@ chunks.append(summary[-4000:])
 ms = re.findall(r"🙁\s*(\d+)", summary)
 if ms:
     survivor_count = int(ms[-1])
-chunks.append(f"survivor_ids={','.join(sorted(set(survived_ids), key=lambda x: int(x) if x.isdigit() else 0))}")
+
+# Parse equivalent-survivor allowlist
+allowed: dict[str, str] = {}
+if equiv_path.is_file():
+    in_survivors = False
+    for raw in equiv_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line.startswith("[survivors]"):
+            in_survivors = True
+            continue
+        if line.startswith("["):
+            in_survivors = False
+            continue
+        if not in_survivors or not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            k, _, v = line.partition("=")
+            kid = k.strip().strip('"').strip("'")
+            reason = v.strip().strip('"').strip("'")
+            if kid.isdigit() and reason:
+                allowed[kid] = reason
+
+uniq = sorted(set(survived_ids), key=lambda x: int(x) if x.isdigit() else 0)
+unlisted = [i for i in uniq if i not in allowed]
+stale = [i for i in allowed if i not in set(uniq)]
+chunks.append(f"survivor_ids={','.join(uniq)}")
 chunks.append(f"survivor_count={survivor_count}")
+chunks.append(f"listed_equivalent={','.join(sorted(allowed, key=int))}")
+chunks.append(f"unlisted_survivors={','.join(unlisted)}")
+chunks.append(f"stale_equivalent_entries={','.join(stale)}")
 report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
-print(f"Parsed survivor_count={survivor_count}")
+print(f"Parsed survivor_count={survivor_count} unlisted={len(unlisted)} stale_allowlist={len(stale)}")
+if unlisted:
+    print("ERROR: unlisted surviving mutants (kill with a test or list as equivalent):")
+    for i in unlisted:
+        print(f"  - mutant {i}")
+    raise SystemExit(2)
+if stale:
+    print("WARNING: equivalent-survivor allowlist has stale ids (remove when convenient):")
+    for i in stale:
+        print(f"  - {i}: {allowed[i]}")
 PY
 
 COUNT=$(python3 -c "import re; t=open('$REPORT').read(); m=re.search(r'survivor_count=(\d+)', t); print(m.group(1) if m else 999)")
@@ -114,5 +150,5 @@ if [[ "$COUNT" -gt "$MAX" ]]; then
   echo "ERROR: surviving mutants $COUNT > threshold $MAX" >&2
   exit 1
 fi
-echo "MUTMUT OK ($COUNT ≤ $MAX)"
+echo "MUTMUT OK ($COUNT ≤ $MAX; all survivors listed-equivalent or none)"
 exit 0

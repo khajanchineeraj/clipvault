@@ -43,6 +43,25 @@ if grep -Eq '^FAILED \(.*skip' "$OUT"; then
   exit 1
 fi
 
+# Measure gui/preferences/tray_helper under real Xvfb GUI smokes (no omit).
+export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
+run_gui_cov() {
+  local script="$1"
+  [[ -f "$script" ]] || return 0
+  echo "=== coverage append: $script ==="
+  if command -v xvfb-run >/dev/null 2>&1; then
+    xvfb-run -a -s '-screen 0 1280x800x24' python3 -m coverage run -a "$script"
+  else
+    python3 -m coverage run -a "$script"
+  fi
+}
+run_gui_cov scripts/smoke_gui_clicks.py
+run_gui_cov scripts/smoke_ui.py
+run_gui_cov scripts/smoke_tray_menu.py
+if [[ -f scripts/smoke_icon_contrast.py ]]; then
+  run_gui_cov scripts/smoke_icon_contrast.py || true
+fi
+
 # .coveragerc fail_under makes this non-zero when below the floor
 python3 -m coverage report -m | tee dist/coverage.txt
 python3 -m coverage xml -o dist/coverage.xml >/dev/null

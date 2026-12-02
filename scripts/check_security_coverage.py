@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Fail unless security-critical modules have 100% line AND branch coverage.
+
+Requires an existing ``.coverage`` data file (run unit+Xvfb coverage first).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SECURITY = (
+    "clipvault/secrets.py",
+    "clipvault/crypto.py",
+    "clipvault/storage.py",
+    "clipvault/lock.py",
+    "clipvault/memory_store.py",
+    "clipvault/sandbox.py",
+)
+
+
+def _lookup(files: dict, rel: str):
+    if rel in files:
+        return files[rel]
+    abs_path = str(ROOT / rel)
+    if abs_path in files:
+        return files[abs_path]
+    for k, v in files.items():
+        if k.replace("\\", "/").endswith(rel):
+            return v
+    return None
+
+
+def main() -> int:
+    if not (ROOT / ".coverage").is_file():
+        print("ERROR: missing .coverage — run scripts/run_unit_tests.sh first", file=sys.stderr)
+        return 1
+
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        json_path = Path(tf.name)
+    try:
+        # Ignore .coveragerc fail_under — this script only checks security files.
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "coverage",
+                "json",
+                "-o",
+                str(json_path),
+                "--pretty-print",
+                "--fail-under=0",
+            ],
+            cwd=str(ROOT),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if not json_path.is_file() or json_path.stat().st_size == 0:
+            raise RuntimeError("coverage json produced no output")
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+    finally:
+        json_path.unlink(missing_ok=True)
+
+    files = payload.get("files", {})
+    errors: list[str] = []
+    for rel in SECURITY:
+        info = _lookup(files, rel)
+        if info is None:
+            errors.append(f"{rel}: not present in coverage data")
+            continue
+        summary = info.get("summary", {})
+        covered = summary.get("covered_lines", 0)
+        n_stmt = summary.get("num_statements", 0)
+        missing = info.get("missing_lines", [])
+        covered_branches = summary.get("covered_branches", 0)
+        n_branches = summary.get("num_branches", 0)
+        missing_branches = info.get("missing_branches", [])
+        line_ok = n_stmt == 0 or covered == n_stmt
+        branch_ok = n_branches == 0 or covered_branches == n_branches
+        if not line_ok or not branch_ok:
+            errors.append(
+                f"{rel}: line {covered}/{n_stmt} branch {covered_branches}/{n_branches} "
+                f"(missing lines={missing} missing_branches={missing_branches})"
+            )
+        else:
+            print(f"OK {rel}: 100% line+branch ({n_stmt} stmts, {n_branches} branches)")
+
+    if errors:
+        print("SECURITY COVERAGE FAILED:", file=sys.stderr)
+        for e in errors:
+            print(f"  - {e}", file=sys.stderr)
+        return 1
+    print("SECURITY COVERAGE OK (100% line+branch on all critical modules)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,18 +1,13 @@
 [run]
 source = clipvault
-branch = False
-omit =
-    # GTK widget trees; exercised by scripts/smoke_ui.py + installed-.deb smoke
-    clipvault/gui.py
-    clipvault/preferences.py
-    # Separate Ayatana indicator process; degrade paths covered in tests/test_tray.py
-    clipvault/tray_helper.py
+branch = True
+# gui/preferences/tray_helper measured via unit tests + Xvfb smokes in run_unit_tests.sh
 
 [report]
 precision = 0
 show_missing = True
 skip_empty = False
-# Floor raises as coverage grows; do not lower without documenting why in docs/TESTING.md
+# Overall floor; ratchet UP only. Security modules gated at 100% via floors + tests.
 fail_under = 66
 exclude_lines =
     pragma: no cover

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Enforce per-file and overall coverage floors from tests/coverage_floors.toml.
 
-Fails if any listed file drops below its floor, or TOTAL below overall.
-Use scripts/ratchet_coverage_floors.py to raise floors after improvements.
+Floors are **line** coverage percent (branch is gated separately for
+security-critical modules). Fails if any listed file drops below its floor,
+or TOTAL below overall. Use scripts/ratchet_coverage_floors.py to raise floors.
 """
 
 from __future__ import annotations
 
 import argparse
-import re
+import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,40 +43,65 @@ def _parse_floors(text: str) -> tuple[int, dict[str, int]]:
     return overall, files
 
 
-def _coverage_table() -> dict[str, int]:
-    out = subprocess.check_output(
-        [sys.executable, "-m", "coverage", "report", "--precision=0"],
-        cwd=ROOT,
-        text=True,
-    )
+def _line_table() -> dict[str, int]:
+    """Return relative path → line coverage percent (0–100)."""
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        json_path = Path(tf.name)
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "coverage",
+                "json",
+                "-o",
+                str(json_path),
+                "--pretty-print",
+                "--fail-under=0",
+            ],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+    finally:
+        json_path.unlink(missing_ok=True)
+
     table: dict[str, int] = {}
-    for line in out.splitlines():
-        # clipvault/foo.py  100  20  80%
-        m = re.match(r"^(clipvault/\S+\.py)\s+\d+\s+\d+\s+(\d+)%", line)
-        if m:
-            table[m.group(1)] = int(m.group(2))
-        m2 = re.match(r"^TOTAL\s+\d+\s+\d+\s+(\d+)%", line)
-        if m2:
-            table["TOTAL"] = int(m2.group(1))
+    totals = payload.get("totals", {})
+    n = int(totals.get("num_statements") or 0)
+    c = int(totals.get("covered_lines") or 0)
+    table["TOTAL"] = 100 if n == 0 else int(round(100.0 * c / n))
+
+    for key, info in payload.get("files", {}).items():
+        rel = key.replace("\\", "/")
+        if "/clipvault/" in rel:
+            rel = "clipvault/" + rel.split("/clipvault/", 1)[1]
+        elif not rel.startswith("clipvault/"):
+            continue
+        summary = info.get("summary", {})
+        n_stmt = int(summary.get("num_statements") or 0)
+        covered = int(summary.get("covered_lines") or 0)
+        pct = 100 if n_stmt == 0 else int(round(100.0 * covered / n_stmt))
+        table[rel] = pct
     return table
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__)
-    p.parse_args(argv)
+    argparse.ArgumentParser(description=__doc__).parse_args(argv)
     if not FLOORS.is_file():
         print(f"ERROR: missing {FLOORS}", file=sys.stderr)
         return 1
-    # Need a prior coverage run
     if not (ROOT / ".coverage").is_file():
         print("ERROR: no .coverage data — run unit tests under coverage first", file=sys.stderr)
         return 1
     overall_floor, file_floors = _parse_floors(FLOORS.read_text(encoding="utf-8"))
-    table = _coverage_table()
+    table = _line_table()
     errors: list[str] = []
     total = table.get("TOTAL")
     if total is None:
-        errors.append("could not parse TOTAL from coverage report")
+        errors.append("could not parse TOTAL from coverage data")
     elif total < overall_floor:
         errors.append(f"TOTAL {total}% < overall floor {overall_floor}%")
     for path, floor in sorted(file_floors.items()):
