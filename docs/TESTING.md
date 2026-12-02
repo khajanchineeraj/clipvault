@@ -192,12 +192,58 @@ stale.
   without documenting why here). Current floor matches the measured total.
 - README shows the measured integer percent and a sync marker
   (`<!-- COVERAGE_PCT:NN -->`).
+- **Per-file floors:** `tests/coverage_floors.toml` enforced by
+  `scripts/check_coverage_floors.py` (CI fails if any listed file or TOTAL
+  drops). Raise floors after improvements with
+  `python3 scripts/ratchet_coverage_floors.py` (never lowers).
+
+## UI action inventory
+
+- **File:** `tests/ui_actions.yaml` — every user-facing control (buttons, menu
+  items, shortcuts, tray items) with a mapped real GUI click test.
+- **Check:** `python3 scripts/check_ui_action_inventory.py`
+- **Fails when:** an inventory entry lacks a click test; a new GUI handler in
+  `clipvault/gui.py` is not inventoried; a click marker is missing from its
+  smoke script. Adding a button without an inventory row (or without a smoke)
+  fails CI.
+
+## Fix-commit regression gate
+
+- **Check:** `python3 scripts/check_fix_has_regression.py`
+- For each `fix:` / `fix(scope):` commit since the PR base (or merge-base with
+  `main`), CI runs the new/changed tests against the **parent** tree’s
+  `clipvault/` package and requires **at least one failure**.
+- **Opt-out (explicit only):**
+  - Commit body: `Regression-Test: not-applicable` plus a reason (prefer
+    relabeling as `docs:` / `chore:` instead), or
+  - PR label `skip-fix-regression` (non-behavioural fixes only), or
+  - `CLIPVAULT_SKIP_FIX_REGRESSION=1` for local emergencies.
+- Smoke-only fixes still need a unit regression when practical (smoke-only →
+  fail the gate so authors add a unit case).
+
+## Test plans (test-plan-first)
+
+- **Convention:** `docs/test-plans/<feature>.md` — short list of behaviours and
+  failure cases, each mapped to `test:` (unittest id) or `smoke:`
+  (`scripts/….py::marker`).
+- **Check:** `python3 scripts/check_test_plans.py`
+- Plans exist for eye/mask override, memory-only actions, and (on the What’s
+  new branch) What’s new.
+
+## Mutation testing
+
+- **Command:** `bash scripts/run_mutmut.sh` (wired into `ci_local` / release gate)
+- **Targets:** `secrets`, `crypto`, `storage`, `lock`, `memory_store`
+- **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
+  go **down**. Survivors are written to `dist/mutmut-survivors.txt` and
+  appended to `dist/ci-report.md`.
 
 ## GUI click smoke
 
 - **Command:** `./scripts/smoke_gui_clicks.sh` (Xvfb)
 - **Proves:** real GTK clicks for eye/mask (disk + memory-only persistence),
-  search, pin, and delete.
+  search, pin, delete, filters, unlock, shortcuts, and related inventory
+  markers.
 
 ## Feature matrix notes
 

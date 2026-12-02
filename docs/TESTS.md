@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **282** tests.
+Total: **328** tests.
 
 | Test | Description |
 |------|-------------|
@@ -73,6 +73,11 @@ Total: **282** tests.
 | `tests.test_config.TestConfig.test_keyboard_shortcut_property` | test keyboard shortcut property |
 | `tests.test_config.TestConfig.test_bool_coercion_from_strings` | test bool coercion from strings |
 | `tests.test_config.TestConfig.test_ignored_apps_string_coercion` | test ignored apps string coercion |
+| `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |
+| `tests.test_config_security_keys.TestConfigSecurityKeys.test_start_at_login_default_true` | test start at login default true |
+| `tests.test_config_security_keys.TestConfigSecurityKeys.test_auto_clear_seconds_coercion` | test auto clear seconds coercion |
+| `tests.test_config_security_keys.TestConfigSecurityKeys.test_banner_dismiss_flags` | test banner dismiss flags |
+| `tests.test_config_security_keys.TestConfigSecurityKeys.test_unknown_key_preserved` | test unknown key preserved |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_key_must_be_32_bytes` | test key must be 32 bytes |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_encrypt_requires_key` | test encrypt requires key |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_decrypt_requires_key` | test decrypt requires key |
@@ -82,6 +87,15 @@ Total: **282** tests.
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_tamper_fails` | test tamper fails |
 | `tests.test_crypto_keyring.TestFileKeyring.test_store_and_retrieve` | test store and retrieve |
 | `tests.test_crypto_keyring.TestFileKeyring.test_get_keyring_manager_honors_force_file` | test get keyring manager honors force file |
+| `tests.test_daemon_capture.TestDaemonCapture.test_sensitive_goes_to_memory_only` | test sensitive goes to memory only |
+| `tests.test_daemon_capture.TestDaemonCapture.test_normal_text_goes_to_disk` | test normal text goes to disk |
+| `tests.test_daemon_capture.TestDaemonCapture.test_skip_password_manager_hint` | test skip password manager hint |
+| `tests.test_daemon_capture.TestDaemonCapture.test_binary_looking_text_ignored` | test binary looking text ignored |
+| `tests.test_daemon_capture.TestDaemonCapture.test_image_capture_persists` | test image capture persists |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_for_sensitive` | test schedule auto clear for sensitive |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_skips_when_disabled` | test schedule auto clear skips when disabled |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_enable_disable_incognito` | test enable disable incognito |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_live_clipboard_x11_path` | test clear live clipboard x11 path |
 | `tests.test_daemon_single_instance.TestDaemonSingleInstance.test_main_claims_pid_before_constructing_daemon` | test main claims pid before constructing daemon |
 | `tests.test_daemon_single_instance.TestDaemonSingleInstance.test_start_kills_tray_on_pid_conflict` | test start kills tray on pid conflict |
 | `tests.test_deb_desktop_entries.TestDebDesktopEntries.test_exactly_one_visible_applications_desktop` | test exactly one visible applications desktop |
@@ -104,6 +118,8 @@ Total: **282** tests.
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
 | `tests.test_extension_enable.TestEnsureEnabled.test_idempotent_when_already_listed` | test idempotent when already listed |
+| `tests.test_extension_gsettings.TestExtensionGsettings.test_enable_via_gsettings_cli_appends_uuid` | test enable via gsettings cli appends uuid |
+| `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_reads_schema` | test user extensions disabled reads schema |
 | `tests.test_fuzz_regressions.TestCryptoFuzzGuards.test_decrypt_text_non_utf8_raises_value_error` | test decrypt text non utf8 raises value error |
 | `tests.test_fuzz_regressions.TestCryptoFuzzGuards.test_corrupt_history_row_skipped` | test corrupt history row skipped |
 | `tests.test_fuzz_regressions.TestImageFuzzGuards.test_huge_png_dimensions_rejected` | test huge png dimensions rejected |
@@ -111,6 +127,14 @@ Total: **282** tests.
 | `tests.test_fuzz_regressions.TestConfigFuzzGuards.test_bad_types_coerced` | test bad types coerced |
 | `tests.test_fuzz_regressions.TestConfigFuzzGuards.test_non_object_json_uses_defaults` | test non object json uses defaults |
 | `tests.test_fuzz_regressions.TestSecretsFuzzGuards.test_show_everything_never_masks` | test show everything never masks |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_requires_start` | test ingest requires start |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_duplicate_text_ignored` | test duplicate text ignored |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_paused_blocks` | test paused blocks |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_pm_hint_forwarded` | test pm hint forwarded |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_image_formats` | test image formats |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_image_b64` | test ingest image b64 |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_set_clipboard_text_calls_wl_copy` | test set clipboard text calls wl copy |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_stop` | test stop |
 | `tests.test_icons.TestIconThemePaths.test_packaged_theme_is_prebuilt` | test packaged theme is prebuilt |
 | `tests.test_icons.TestIconThemePaths.test_install_icon_theme_never_writes_packaged_tree` | test install icon theme never writes packaged tree |
 | `tests.test_icons.TestIconThemePaths.test_materialize_refuses_system_cache_env` | test materialize refuses system cache env |
@@ -147,6 +171,12 @@ Total: **282** tests.
 | `tests.test_lock.TestLockManager.test_pin_verification_timing_safe` | Test that PIN verification is timing-safe (constant time). |
 | `tests.test_lock.TestLockManager.test_failed_attempts_reset_on_success` | Test that failed attempts counter resets on successful unlock. |
 | `tests.test_lock.TestLockManager.test_no_pin_no_system_auth` | Test that enabling lock without PIN or system auth fails. |
+| `tests.test_lock_pin_paths.TestLockPinPaths.test_reenable_with_new_pin` | test reenable with new pin |
+| `tests.test_lock_pin_paths.TestLockPinPaths.test_disable_lock_clears_state` | test disable lock clears state |
+| `tests.test_lock_pin_paths.TestLockPinPaths.test_persist_across_instances` | test persist across instances |
+| `tests.test_lock_pin_paths.TestLockPinPaths.test_empty_pin_rejected_on_enable` | test empty pin rejected on enable |
+| `tests.test_lock_pin_paths.TestLockPinPaths.test_unlock_when_disabled_succeeds` | test unlock when disabled succeeds |
+| `tests.test_lock_pin_paths.TestLockPinPaths.test_lock_when_enabled` | test lock when enabled |
 | `tests.test_log_safety.TestLogSafety.test_no_content_in_logger_calls` | test no content in logger calls |
 | `tests.test_log_safety.TestLogSafety.test_daemon_does_not_log_safe_preview` | test daemon does not log safe preview |
 | `tests.test_log_safety.TestPublicApiDocstrings.test_core_classes_documented` | test core classes documented |
@@ -162,6 +192,10 @@ Total: **282** tests.
 | `tests.test_memory_store.TestMemorySensitiveStore.test_cycle_mask_override_persists_across_get_all` | Regression: eye-button must mutate MemoryEntry, not a to_dict() copy. |
 | `tests.test_memory_store.TestMemorySensitiveStore.test_set_mask_override_and_pinned` | test set mask override and pinned |
 | `tests.test_memory_store.TestMemorySensitiveStore.test_mask_override_unknown_entry_is_safe` | test mask override unknown entry is safe |
+| `tests.test_memory_store_images.TestMemoryStoreImages.test_add_image_and_trim` | test add image and trim |
+| `tests.test_memory_store_images.TestMemoryStoreImages.test_invalid_override_falls_back_to_auto` | test invalid override falls back to auto |
+| `tests.test_memory_store_images.TestMemoryStoreImages.test_set_pinned_missing_id` | test set pinned missing id |
+| `tests.test_memory_store_images.TestMemoryStoreImages.test_cycle_unknown_current_resets` | test cycle unknown current resets |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_password_hint_detection` | test password hint detection |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_no_password_hint` | test no password hint |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_password_hint_formats_error` | test password hint formats error |
@@ -237,6 +271,13 @@ Total: **282** tests.
 | `tests.test_secrets.TestSecretDetectorTable.test_masked_preview_opaque` | test masked preview opaque |
 | `tests.test_secrets.TestSecretDetectorTable.test_mime_hint_detection` | test mime hint detection |
 | `tests.test_secrets.TestSecretDetectorSystemDict.test_no_dict_still_masks_tokens` | test no dict still masks tokens |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_aws_access_key_flagged` | test aws access key flagged |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_private_key_pem_flagged` | test private key pem flagged |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_password_manager_hint_alone` | test password manager hint alone |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_masked_preview_hides_content` | test masked preview hides content |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_should_mask_respects_overrides` | test should mask respects overrides |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_benign_sentence_not_sensitive` | test benign sentence not sensitive |
+| `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_safe_notification_for_sensitive` | test safe notification for sensitive |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_empty` | test parse empty |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_single` | test parse single |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_multiple` | test parse multiple |
@@ -271,6 +312,11 @@ Total: **282** tests.
 | `tests.test_tray_recent.TestTrayRecent.test_recent_order_and_limit` | test recent order and limit |
 | `tests.test_tray_recent.TestTrayRecent.test_image_item_and_masking` | test image item and masking |
 | `tests.test_tray_recent.TestTrayRecent.test_always_mask_ignored_when_show_everything` | test always mask ignored when show everything |
+| `tests.test_tray_resolve.TestResolveTrayHelper.test_prefers_clipvault_tray_binary` | test prefers clipvault tray binary |
+| `tests.test_tray_resolve.TestResolveTrayHelper.test_falls_back_to_python_module` | test falls back to python module |
+| `tests.test_tray_resolve.TestTrayIndicatorExtras.test_log_path_under_xdg_data_home` | test log path under xdg data home |
+| `tests.test_tray_resolve.TestTrayIndicatorExtras.test_set_paused_noop_without_proc` | test set paused noop without proc |
+| `tests.test_tray_resolve.TestTrayIndicatorExtras.test_last_error_after_failed_start` | test last error after failed start |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_package_parent_dir_is_import_root` | test package parent dir is import root |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_python_module_env_prepends_package_parent` | test python module env prepends package parent |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_resolve_prefers_clipvault_tray_binary` | test resolve prefers clipvault tray binary |

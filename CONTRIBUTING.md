@@ -101,6 +101,22 @@ tracebacks in smoke logs. The Release workflow `needs:` the reusable test suite
 so a release cannot publish if tests fail. Only build-provenance attestation may
 stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTING.md).
 
+**Safeguards (required for PRs):**
+
+1. **Every fix needs a test.** `fix:` commits must include a regression that
+   fails on the parent tree (`scripts/check_fix_has_regression.py`). Opt out
+   only with `Regression-Test: not-applicable` + reason, or PR label
+   `skip-fix-regression` for non-behavioural work.
+2. **UI actions.** New buttons / menus / shortcuts / tray items → update
+   `tests/ui_actions.yaml` and add a real GUI click smoke marker.
+3. **Test plans.** Features get a short file under `docs/test-plans/` with
+   cases mapped to tests; CI checks the mapping.
+4. **Coverage floors.** Do not lower `.coveragerc` `fail_under` or
+   `tests/coverage_floors.toml` without documenting why. Ratchet up with
+   `scripts/ratchet_coverage_floors.py`.
+5. **Mutation testing.** Core modules run under mutmut in `ci_local`; keep
+   survivors ≤ `tests/mutmut_threshold.txt`.
+
 - Add unit tests for new features (same PR as the feature when practical)
 - Ensure all tests pass before submitting: `./scripts/run_unit_tests.sh`
 - Run static analysis locally: `ruff check` / `ruff format` and `bandit -r clipvault -ll`

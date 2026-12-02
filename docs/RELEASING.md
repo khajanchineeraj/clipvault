@@ -54,7 +54,10 @@ git push github v0.2.0
 ```
 
 **Do not tag until local CI is green** on the commit you intend to release
-([docs/TESTING.md](TESTING.md) hard-fail rules).
+([docs/TESTING.md](TESTING.md) hard-fail rules). `./scripts/ci_local.sh` now
+also enforces UI-action inventory, test-plan mapping, per-file coverage floors,
+`fix:` regression tests, and mutmut survivor thresholds — all must stay green
+before a release tag.
 
 Preferred when Actions minutes are limited:
 
