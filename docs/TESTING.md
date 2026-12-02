@@ -259,11 +259,12 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
 - **Kill rule:** survivors must be killed by **behavioural** assertions
   (inputs→outputs, errors, boundaries, side effects) — not by reading the
   module source and asserting exact lines/literals.
-- **Survivors:** every survivor must be killed **or** listed with a specific
-  per-mutant reason in `tests/mutmut_equivalent_survivors.toml` (true
-  equivalents such as log-message text, or a written “genuinely hard” reason).
-  The gate fails on any unlisted survivor. There is no residual/baseline
-  allowlist.
+- **Survivors:** every survivor must be killed **or** listed in
+  `tests/mutmut_equivalent_survivors.toml` under **`[equivalent]`** (truly no
+  observable behaviour change — e.g. log-message text) or
+  **`[accepted_untested]`** (behaviour can differ but is impractical to test
+  here — reason required per mutant). The gate fails on any unlisted survivor.
+  There is no residual/baseline allowlist.
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
   go **down** within a methodology. After the v0.3.8 switch to behavioural-only
   kills (no source-literal freezes), the floor was re-baselined to the

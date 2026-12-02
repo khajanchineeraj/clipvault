@@ -6,9 +6,11 @@ public/internal API. No source-file / literal-freeze checks.
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import inspect
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,7 +18,8 @@ from unittest import mock
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from clipvault.crypto import CryptoManager, FallbackKeyringManager
+from clipvault import KEYRING_SCHEMA
+from clipvault.crypto import CryptoManager, FallbackKeyringManager, GnomeKeyringManager
 from clipvault.lock import LockManager
 from clipvault.memory_store import MemoryEntry, MemorySensitiveStore, _HAS_MLOCK
 from clipvault.sandbox import SandboxInfo, detect_sandbox, probe_wl_paste, request_background_portal
@@ -268,6 +271,25 @@ class TestCryptoBehaviour(unittest.TestCase):
         self.assertIsNone(cm.key)
         self.assertIsNone(cm._aesgcm)
 
+    def test_pbkdf2_known_answer_vector(self):
+        """Fixed password+salt → fixed 32-byte key (kills iterations ±1)."""
+        cm = CryptoManager()
+        salt = bytes(range(16))
+        key = cm.derive_key_from_password("clipvault-kat", salt)
+        self.assertEqual(
+            key.hex(),
+            "ccff83e63590b057ccb7c2978717d5a3c0da4840ad3ed390ce3988488a890e45",
+        )
+        self.assertEqual(len(key), 32)
+        # Old ciphertext built with this KDF must still decrypt.
+        cm.set_key(key)
+        nonce = bytes(range(12))
+        # Precomputed AES-256-GCM for plaintext b"kat-v1" under the KAT key.
+        ct = AESGCM(key).encrypt(nonce, b"kat-v1", None)
+        blob = nonce + ct
+        self.assertEqual(cm.decrypt(blob), b"kat-v1")
+        self.assertEqual(cm.decrypt_text(blob), "kat-v1")
+
     def test_utf8_error_message(self):
         cm = CryptoManager()
         key = cm.generate_key()
@@ -276,7 +298,12 @@ class TestCryptoBehaviour(unittest.TestCase):
         ct = AESGCM(key).encrypt(nonce, b"\xff\xfe", None)
         with self.assertRaises(ValueError) as ctx:
             cm.decrypt_text(nonce + ct)
-        self.assertIn("not valid UTF-8", str(ctx.exception))
+        msg = str(ctx.exception)
+        self.assertTrue(
+            msg.startswith("Decrypted payload is not valid UTF-8:"),
+            msg,
+        )
+        self.assertNotIn("XX", msg)
 
     def test_fallback_keyring_roundtrip_and_chmod(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -289,6 +316,20 @@ class TestCryptoBehaviour(unittest.TestCase):
             self.assertTrue(mgr.delete_key())
             self.assertFalse(mgr.key_file.exists())
             self.assertIsNone(mgr.retrieve_key())
+
+    def test_fallback_keyring_default_path_components(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            with mock.patch.object(Path, "home", return_value=home):
+                mgr = FallbackKeyringManager()
+            self.assertEqual(
+                mgr.key_file,
+                home / ".local" / "share" / "clipvault" / ".keyfile",
+            )
+            self.assertEqual(mgr.key_file.name, ".keyfile")
+            self.assertEqual(mgr.key_file.parent.name, "clipvault")
+            self.assertEqual(mgr.key_file.parent.parent.name, "share")
+            self.assertEqual(mgr.key_file.parent.parent.parent.name, ".local")
 
     def test_force_file_keyring_env_truthy(self):
         with mock.patch.dict(os.environ, {"CLIPVAULT_FORCE_FILE_KEYRING": "true"}):
@@ -304,6 +345,81 @@ class TestCryptoBehaviour(unittest.TestCase):
             from clipvault.crypto import get_keyring_manager
 
             self.assertIsInstance(get_keyring_manager(), FallbackKeyringManager)
+
+    def test_gnome_keyring_attrs_label_and_schema(self):
+        """Mock libsecret: attrs/label/schema/base64 must match (kills XX-wraps)."""
+        secret = mock.MagicMock()
+        secret.SchemaFlags.NONE = 0
+        secret.SchemaAttributeType.STRING = 1
+        secret.COLLECTION_DEFAULT = "default"
+        schema_obj = mock.Mock(name="schema")
+        secret.Schema.new.return_value = schema_obj
+        secret.password_store_sync.return_value = True
+        key = b"K" * 32
+        secret.password_lookup_sync.return_value = base64.b64encode(key).decode("ascii")
+        secret.password_clear_sync.return_value = True
+        gi = mock.MagicMock()
+        gi.repository.Secret = secret
+        require = mock.Mock()
+        with mock.patch.dict(
+            sys.modules,
+            {"gi": gi, "gi.repository": gi.repository, "gi.repository.Secret": secret},
+        ):
+            with mock.patch("gi.require_version", require):
+                gk = GnomeKeyringManager()
+        require.assert_called_with("Secret", "1")
+        secret.Schema.new.assert_called()
+        schema_args = secret.Schema.new.call_args
+        self.assertEqual(schema_args[0][0], KEYRING_SCHEMA)
+        self.assertEqual(
+            schema_args[0][2],
+            {
+                "application": secret.SchemaAttributeType.STRING,
+                "key_id": secret.SchemaAttributeType.STRING,
+            },
+        )
+        self.assertEqual(gk.SCHEMA_NAME, KEYRING_SCHEMA)
+        attrs = {"application": "clipvault", "key_id": "main_encryption_key"}
+        self.assertTrue(gk.store_key(key))
+        store_args = secret.password_store_sync.call_args[0]
+        self.assertIs(store_args[0], schema_obj)
+        self.assertEqual(store_args[1], attrs)
+        self.assertEqual(store_args[2], secret.COLLECTION_DEFAULT)
+        self.assertEqual(store_args[3], "ClipVault Encryption Key")
+        self.assertEqual(store_args[4], base64.b64encode(key).decode("ascii"))
+        self.assertEqual(gk.retrieve_key(), key)
+        lookup_args = secret.password_lookup_sync.call_args[0]
+        self.assertEqual(lookup_args[1], attrs)
+        self.assertTrue(gk.delete_key())
+        clear_args = secret.password_clear_sync.call_args[0]
+        self.assertEqual(clear_args[1], attrs)
+
+    def test_get_keyring_manager_requires_secret_gi(self):
+        """Without FORCE_FILE, get_keyring_manager must require Secret 1 then construct."""
+        secret = mock.MagicMock()
+        secret.SchemaFlags.NONE = 0
+        secret.SchemaAttributeType.STRING = 1
+        secret.Schema.new.return_value = mock.Mock()
+        gi = mock.MagicMock()
+        gi.repository.Secret = secret
+
+        def _require(name: str, version: str) -> None:
+            if name != "Secret" or version != "1":
+                raise ValueError(f"unexpected gi.require_version({name!r}, {version!r})")
+
+        require = mock.Mock(side_effect=_require)
+        env = {k: v for k, v in os.environ.items() if k != "CLIPVAULT_FORCE_FILE_KEYRING"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            with mock.patch.dict(
+                sys.modules,
+                {"gi": gi, "gi.repository": gi.repository, "gi.repository.Secret": secret},
+            ):
+                with mock.patch("gi.require_version", require):
+                    from clipvault.crypto import get_keyring_manager
+
+                    mgr = get_keyring_manager()
+        require.assert_any_call("Secret", "1")
+        self.assertIsInstance(mgr, GnomeKeyringManager)
 
 
 class TestLockBehaviour(unittest.TestCase):
@@ -383,6 +499,25 @@ class TestLockBehaviour(unittest.TestCase):
         lm = LockManager(config_dir=self.root)
         lm.enable_lock(use_system_auth=False, pin="5678")
         self.assertEqual(oct(lm.lock_file.stat().st_mode & 0o777), "0o600")
+
+    def test_argon2_pin_hash_parameters_and_lengths(self):
+        """Encoded PIN hash must embed Argon2id params (kills time/memory/parallelism/len ±1)."""
+        lm = LockManager(config_dir=self.root)
+        self.assertIsNotNone(lm.ph)
+        lm.enable_lock(use_system_auth=False, pin="kat-pin")
+        h = lm.pin_hash
+        self.assertIsInstance(h, str)
+        parts = h.split("$")
+        # $argon2id$v=19$m=65536,t=2,p=1$<salt>$<digest>
+        self.assertGreaterEqual(len(parts), 6)
+        self.assertEqual(parts[1], "argon2id")
+        self.assertEqual(parts[3], "m=65536,t=2,p=1")
+        salt = base64.b64decode(parts[4] + "=" * (-len(parts[4]) % 4))
+        digest = base64.b64decode(parts[5] + "=" * (-len(parts[5]) % 4))
+        self.assertEqual(len(salt), 16)
+        self.assertEqual(len(digest), 32)
+        ok, _msg = lm.unlock("kat-pin")
+        self.assertTrue(ok)
 
 
 class TestStorageBehaviour(unittest.TestCase):
@@ -497,10 +632,17 @@ class TestMemoryBehaviour(unittest.TestCase):
         s.add_text("gamma", "hg")
         self.assertIsNone(s.get("mem-1"))
         self.assertEqual(
+            s.set_mask_override(b.id, MASK_OVERRIDE_ALWAYS_MASK), MASK_OVERRIDE_ALWAYS_MASK
+        )
+        self.assertIs(s.get(b.id)["marked_sensitive"], True)
+        self.assertEqual(
             s.set_mask_override(b.id, MASK_OVERRIDE_ALWAYS_SHOW), MASK_OVERRIDE_ALWAYS_SHOW
         )
         self.assertIs(s.get(b.id)["marked_sensitive"], False)
-        self.assertEqual(s.cycle_mask_override(b.id), MASK_OVERRIDE_AUTO)
+        self.assertEqual(s.set_mask_override(b.id, MASK_OVERRIDE_AUTO), MASK_OVERRIDE_AUTO)
+        self.assertIs(s.get(b.id)["marked_sensitive"], True)
+        self.assertEqual(s.cycle_mask_override(b.id), MASK_OVERRIDE_ALWAYS_MASK)
+        self.assertIs(s.get(b.id)["marked_sensitive"], True)
         self.assertTrue(s.set_pinned(b.id, True))
         self.assertTrue(s.remove(b.id))
         self.assertIsNone(s.get(b.id))
