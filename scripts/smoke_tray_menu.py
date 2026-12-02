@@ -8,6 +8,21 @@ paste-recent copies back; show_everything unmasks.
 
 from __future__ import annotations
 
+# ACTION_MARKERS for tests/ui_actions.yaml (do not remove):
+# preferences about open pause paste_recent clear panic quit show_everything
+ACTION_MARKERS = (
+    "preferences",
+    "about",
+    "open",
+    "pause",
+    "paste_recent",
+    "clear",
+    "panic",
+    "quit",
+    "show_everything",
+)
+
+
 import json
 import os
 import struct

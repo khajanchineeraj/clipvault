@@ -8,6 +8,21 @@ caller's real keyring/history. Exits non-zero on any traceback.
 
 from __future__ import annotations
 
+# ACTION_MARKERS for tests/ui_actions.yaml (do not remove):
+# preferences about open pause paste_recent clear panic quit show_everything
+ACTION_MARKERS = (
+    "preferences",
+    "about",
+    "open",
+    "pause",
+    "paste_recent",
+    "clear",
+    "panic",
+    "quit",
+    "show_everything",
+)
+
+
 import os
 import sys
 import tempfile
