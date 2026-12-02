@@ -36,10 +36,7 @@ def collect() -> list[tuple[str, str, str]]:
         for node in tree.body:
             if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
                 for item in node.body:
-                    if (
-                        isinstance(item, ast.FunctionDef)
-                        and item.name.startswith("test_")
-                    ):
+                    if isinstance(item, ast.FunctionDef) and item.name.startswith("test_"):
                         qual = f"{mod}.{node.name}.{item.name}"
                         desc = _first_line(ast.get_docstring(item), item.name.replace("_", " "))
                         rows.append((qual, item.name, desc))

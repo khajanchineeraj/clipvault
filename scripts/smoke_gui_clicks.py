@@ -29,7 +29,7 @@ def main() -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, GLib, Gtk
+    from gi.repository import Adw, GLib
 
     from clipvault.autoclear import AutoClearManager
     from clipvault.config import Config
@@ -163,8 +163,6 @@ def main() -> int:
             assert disk_row is not None and disk_row.sens_btn is not None
             disk_row.sens_btn.emit("clicked")
             win.refresh_history()
-            got = storage.get_entry(disk_id) if hasattr(storage, "get_entry") else None
-            # Fallback: scan history
             hist = {e["id"]: e for e in storage.get_history()}
             if hist[disk_id]["mask_override"] != MASK_OVERRIDE_ALWAYS_MASK:
                 fail(f"disk mask not persisted: {hist[disk_id]['mask_override']}")
@@ -212,9 +210,7 @@ def main() -> int:
                 fail("disk pin click did not persist")
 
             # Cycle presentation helper
-            icon, tip = ClipboardHistoryRow._mask_button_presentation(
-                MASK_OVERRIDE_AUTO, True
-            )
+            icon, tip = ClipboardHistoryRow._mask_button_presentation(MASK_OVERRIDE_AUTO, True)
             if icon != "conceal" or "Auto-hidden" not in tip:
                 fail(f"bad auto-hidden presentation {icon} {tip}")
             icon, tip = ClipboardHistoryRow._mask_button_presentation(
