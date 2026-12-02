@@ -58,8 +58,10 @@ git push github v0.2.0
 (default, **not** `CLIPVAULT_CI_QUICK=1`) enforces UI-action inventory,
 test-plan mapping, per-file coverage floors, `fix:` regression tests, and
 **mutmut** survivor thresholds — all must stay green before a release tag.
-Mutation testing is a release/full-ci gate only (also a weekly scheduled GHA
-run); it is not part of the PR / shared `test-suite.yml` path.
+Survivors are listed under `[equivalent]` or `[accepted_untested]` in
+`tests/mutmut_equivalent_survivors.toml`. Mutation testing is a release/full-ci
+gate only (also a weekly scheduled GHA run); it is not part of the PR / shared
+`test-suite.yml` path.
 
 Preferred when Actions minutes are limited:
 
