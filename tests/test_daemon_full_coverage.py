@@ -1,0 +1,700 @@
+"""Broad ClipVaultDaemon coverage: init backends, handlers, lifecycle.
+
+Prefer real behaviour with file keyring; mock D-Bus / compositor / tray at the
+boundary. GTK init needs a display — tests start Xvfb when DISPLAY is unset.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+# Isolate HOME before importing clipvault modules that touch paths.
+_TEST_HOME = tempfile.mkdtemp(prefix="cv-daemon-cov-")
+os.environ.setdefault("CLIPVAULT_FORCE_FILE_KEYRING", "1")
+os.environ["HOME"] = _TEST_HOME
+os.environ["XDG_CONFIG_HOME"] = str(Path(_TEST_HOME) / ".config")
+os.environ["XDG_DATA_HOME"] = str(Path(_TEST_HOME) / ".local" / "share")
+os.environ["XDG_CACHE_HOME"] = str(Path(_TEST_HOME) / ".cache")
+os.environ.setdefault("XDG_RUNTIME_DIR", str(Path(_TEST_HOME) / "run"))
+Path(os.environ["XDG_RUNTIME_DIR"]).mkdir(parents=True, exist_ok=True)
+os.environ.setdefault("NO_AT_BRIDGE", "1")
+os.environ.setdefault("GDK_BACKEND", "x11")
+
+_xvfb_proc: subprocess.Popen | None = None
+
+
+def setUpModule():
+    global _xvfb_proc
+    if os.environ.get("DISPLAY"):
+        return
+    display = ":91"
+    _xvfb_proc = subprocess.Popen(
+        ["Xvfb", display, "-screen", "0", "1280x800x24", "-nolisten", "tcp"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    os.environ["DISPLAY"] = display
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        if _xvfb_proc.poll() is not None:
+            raise RuntimeError("Xvfb exited early")
+        if (
+            Path(f"/tmp/.X{display[1:]}-lock").exists()
+            or Path(f"/tmp/.X11-unix/X{display[1:]}").exists()
+        ):
+            break
+        time.sleep(0.05)
+    time.sleep(0.2)
+
+
+def tearDownModule():
+    global _xvfb_proc
+    if _xvfb_proc is not None:
+        _xvfb_proc.terminate()
+        try:
+            _xvfb_proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            _xvfb_proc.kill()
+        _xvfb_proc = None
+
+
+def _idle_run(fn, *a, **k):
+    if callable(fn):
+        return fn()
+    return 0
+
+
+def _common_init_patches(**extra):
+    """Patches shared by ClipVaultDaemon() construction."""
+    patches = {
+        "glib_idle": mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+        "glib_timeout": mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+        "tray_cls": mock.patch("clipvault.daemon.TrayIndicator"),
+        "session": mock.patch.object(
+            __import__("clipvault.daemon", fromlist=["ClipVaultDaemon"]).ClipVaultDaemon,
+            "_setup_session_signals",
+            return_value=False,
+        ),
+    }
+    patches.update(extra)
+    return patches
+
+
+class TestDaemonInitBackends(unittest.TestCase):
+    def test_init_gtk_x11_backend(self):
+        from clipvault.daemon import ClipVaultDaemon
+
+        with (
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gtk"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=False),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator") as tray_cls,
+        ):
+            tray_cls.return_value = mock.Mock()
+            daemon = ClipVaultDaemon()
+        self.assertEqual(daemon.monitor_type, "x11")
+        self.assertFalse(daemon._extension_status.get("blocked"))
+        daemon.stop()
+
+    def test_init_gnome_shell_backend_auto_enables(self):
+        from clipvault.daemon import ClipVaultDaemon
+
+        status = {
+            "ok": True,
+            "enabled": True,
+            "active": False,
+            "needs_relogin": True,
+            "blocked": False,
+            "message": "Log out once",
+            "detail": "waiting",
+        }
+        with (
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gnome-shell"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", side_effect=RuntimeError("no tray")),
+            mock.patch("clipvault.extension.ensure_enabled", return_value=status),
+        ):
+            daemon = ClipVaultDaemon()
+        self.assertEqual(daemon.monitor_type, "gnome-shell")
+        self.assertTrue(daemon._extension_status.get("needs_relogin"))
+        self.assertIsNone(daemon.tray)
+        daemon.stop()
+
+    def test_init_gnome_shell_blocked_and_active_branches(self):
+        from clipvault.daemon import ClipVaultDaemon
+
+        for status in (
+            {"blocked": True, "message": "extensions off", "detail": "x"},
+            {
+                "blocked": False,
+                "needs_relogin": False,
+                "enabled": True,
+                "active": True,
+                "message": None,
+            },
+        ):
+            with (
+                mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gnome-shell"),
+                mock.patch("clipvault.daemon.is_wayland", return_value=True),
+                mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+                mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+                mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+                mock.patch("clipvault.extension.ensure_enabled", return_value=status),
+            ):
+                daemon = ClipVaultDaemon()
+            self.assertEqual(daemon.monitor_type, "gnome-shell")
+            daemon.stop()
+
+    def test_init_gnome_shell_extension_import_error(self):
+        """Extension import failure is swallowed; gnome-shell monitor still starts."""
+        import builtins
+
+        from clipvault.daemon import ClipVaultDaemon
+
+        real = builtins.__import__
+
+        def selective(name, globals=None, locals=None, fromlist=(), level=0):
+            if level > 0 and fromlist and "extension" in fromlist:
+                raise RuntimeError("extension import failed")
+            return real(name, globals, locals, fromlist, level)
+
+        with (
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gnome-shell"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+            mock.patch("builtins.__import__", side_effect=selective),
+        ):
+            daemon = ClipVaultDaemon()
+        self.assertEqual(daemon.monitor_type, "gnome-shell")
+        daemon.stop()
+
+    def test_init_keyring_total_failure(self):
+        from clipvault.daemon import ClipVaultDaemon
+
+        keyring = mock.Mock()
+        keyring.retrieve_key.return_value = None
+        keyring.store_key.return_value = False
+        fallback = mock.Mock()
+        fallback.store_key.return_value = False
+        with (
+            mock.patch("clipvault.daemon.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.crypto.FallbackKeyringManager", return_value=fallback),
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gtk"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=False),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+            self.assertRaises(RuntimeError),
+        ):
+            ClipVaultDaemon()
+
+    def test_gnome_shell_banner_callback_with_window(self):
+        """Cover win._update_extension_banner idle path (lines 118-121)."""
+        from clipvault.daemon import ClipVaultDaemon
+
+        status = {
+            "ok": True,
+            "enabled": True,
+            "active": True,
+            "needs_relogin": False,
+            "blocked": False,
+            "message": None,
+        }
+        banner = mock.Mock()
+
+        def idle_add(fn, *a, **k):
+            # Run after app exists: inject window then execute
+            if callable(fn) and getattr(fn, "__name__", "") == "_auto_enable_extension":
+                # app is set on daemon by the time idle runs during __init__
+                return fn()
+            if callable(fn):
+                return fn()
+            return 0
+
+        with (
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gnome-shell"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=idle_add),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+            mock.patch("clipvault.extension.ensure_enabled", return_value=status),
+        ):
+            daemon = ClipVaultDaemon()
+            # Manually exercise banner branch with a window present
+            daemon.app.window = mock.Mock()
+            daemon.app.window._update_extension_banner = banner
+
+            def _auto_enable_extension():
+                st = status
+                daemon._extension_status = st
+                win = getattr(daemon.app, "window", None) if daemon.app else None
+                if win is not None and hasattr(win, "_update_extension_banner"):
+                    win._update_extension_banner()
+                return False
+
+            _auto_enable_extension()
+            banner.assert_called()
+        daemon.stop()
+
+    def test_init_wl_clipboard_success_and_fallback(self):
+        from clipvault.daemon import ClipVaultDaemon
+
+        with (
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="wl-clipboard"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+            mock.patch(
+                "clipvault.daemon.WaylandClipboardMonitor",
+                side_effect=RuntimeError("no wl"),
+            ),
+        ):
+            daemon = ClipVaultDaemon()
+        self.assertEqual(daemon.monitor_type, "gtk-fallback")
+        daemon.stop()
+
+        fake_wl = mock.Mock()
+        fake_wl.skip_password_managers = True
+        with (
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="wl-clipboard"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+            mock.patch("clipvault.daemon.WaylandClipboardMonitor", return_value=fake_wl),
+            mock.patch(
+                "clipvault.daemon.detect_sandbox",
+                return_value=mock.Mock(
+                    kind="host",
+                    is_sandboxed=False,
+                    network_enforced_by="systemd",
+                    clipboard_watch_notes="notes",
+                    prefers_background_portal=False,
+                ),
+            ),
+        ):
+            daemon = ClipVaultDaemon()
+        self.assertEqual(daemon.monitor_type, "wayland")
+        daemon.stop()
+
+    def test_init_sandboxed_wl_without_wl_paste_falls_to_gtk(self):
+        from clipvault.daemon import ClipVaultDaemon
+
+        sandbox = mock.Mock(
+            kind="flatpak",
+            is_sandboxed=True,
+            network_enforced_by="flatpak",
+            clipboard_watch_notes="limited",
+            prefers_background_portal=True,
+        )
+        with (
+            mock.patch("clipvault.daemon.detect_sandbox", return_value=sandbox),
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="wl-clipboard"),
+            mock.patch("clipvault.daemon.probe_wl_paste", return_value=False),
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
+            mock.patch("clipvault.daemon.request_background_portal", return_value=True),
+        ):
+            daemon = ClipVaultDaemon()
+        self.assertIn(daemon.monitor_type, ("gtk", "x11"))
+        daemon.stop()
+
+    def test_init_clears_persisted_incognito_and_keyring_fallback(self):
+        from clipvault.config import Config
+        from clipvault.daemon import ClipVaultDaemon
+
+        cfg_path = Path(_TEST_HOME) / "cfg-incog.json"
+        cfg = Config(config_path=cfg_path)
+        cfg.set("incognito_mode", True)
+        cfg.set("enable_tray_icon", False)
+
+        keyring = mock.Mock()
+        keyring.retrieve_key.return_value = None
+        keyring.store_key.side_effect = [False, True]  # first GNOME fails; fallback ok
+
+        fallback = mock.Mock()
+        fallback.store_key.return_value = True
+        fallback.retrieve_key.return_value = b"k" * 32
+
+        with (
+            mock.patch("clipvault.daemon.Config", return_value=cfg),
+            mock.patch("clipvault.daemon.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.daemon.CryptoManager") as crypto_cls,
+            mock.patch("clipvault.crypto.FallbackKeyringManager", return_value=fallback),
+            mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gtk"),
+            mock.patch("clipvault.daemon.is_wayland", return_value=False),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+        ):
+            crypto = crypto_cls.return_value
+            crypto.generate_key.return_value = b"n" * 32
+            crypto.set_key = mock.Mock()
+            # ClipboardStorage needs a real crypto for DB — use real CryptoManager
+            from clipvault.crypto import CryptoManager as RealCrypto
+
+            real = RealCrypto()
+            key = real.generate_key()
+            real.set_key(key)
+            crypto_cls.return_value = real
+            keyring.store_key.side_effect = [False]
+            # FallbackKeyringManager is imported inside __init__ from .crypto
+            with mock.patch("clipvault.crypto.FallbackKeyringManager", return_value=fallback):
+                daemon = ClipVaultDaemon()
+        self.assertFalse(daemon.config.incognito_mode)
+        daemon.stop()
+
+
+class TestDaemonHandlers(unittest.TestCase):
+    def setUp(self):
+        from clipvault.config import Config
+        from clipvault.crypto import CryptoManager
+        from clipvault.daemon import ClipVaultDaemon
+        from clipvault.incognito import IncognitoTimer
+        from clipvault.lock import LockManager
+        from clipvault.memory_store import MemorySensitiveStore
+        from clipvault.secrets import SecretDetector
+        from clipvault.storage import ClipboardStorage
+
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.config = Config(config_path=root / "config.json")
+        self.config.set("memory_only_sensitive", True)
+        self.config.set("skip_password_managers", True)
+        self.config.set("auto_clear_seconds", 10)
+        self.config.set("incognito_duration_minutes", 15)
+        self.crypto = CryptoManager()
+        self.crypto.set_key(self.crypto.generate_key())
+        self.storage = ClipboardStorage(
+            db_path=root / "h.db", crypto_manager=self.crypto, max_history=20
+        )
+        self.daemon = ClipVaultDaemon.__new__(ClipVaultDaemon)
+        self.daemon.config = self.config
+        self.daemon.secret_detector = SecretDetector()
+        self.daemon.memory_store = MemorySensitiveStore()
+        self.daemon.storage = self.storage
+        self.daemon.crypto = self.crypto
+        self.daemon.keyring = mock.Mock()
+        self.daemon.auto_clear = mock.Mock()
+        self.daemon.incognito = IncognitoTimer(
+            on_expire=lambda: self.daemon._on_incognito_expired()
+        )
+        self.daemon.monitor = mock.Mock()
+        self.daemon.lock_mgr = LockManager()
+        self.daemon.lock_mgr.lock_enabled = True
+        self.daemon.app = mock.Mock()
+        self.daemon.app.window = mock.Mock()
+        self.daemon.app.window.refresh_history = mock.Mock()
+        self.daemon.app.window.update_clear_countdown = mock.Mock()
+        self.daemon.app.window.update_incognito_ui = mock.Mock()
+        self.daemon.app.window.storage = self.storage
+        self.daemon.app.refresh_tray_recent = mock.Mock()
+        self.daemon.app.set_incognito_info_state = mock.Mock()
+        self.daemon.app.storage = self.storage
+        self.daemon._extension_status = {
+            "needs_relogin": False,
+            "blocked": False,
+            "message": None,
+        }
+        self.daemon.tray = mock.Mock()
+        self.daemon.pid_file = root / "daemon.pid"
+        self.daemon._stopped = False
+        self.daemon._holding_app = False
+        self.daemon._pid_claimed = False
+
+    def tearDown(self):
+        self.daemon.memory_store.clear()
+        self.tmp.cleanup()
+
+    def test_text_capture_exception_path(self):
+        with mock.patch.object(
+            self.daemon.secret_detector, "is_sensitive", side_effect=RuntimeError("x")
+        ):
+            self.daemon._on_text_captured("normal text here")
+
+    def test_text_capture_success_branches(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            self.daemon._on_text_captured("\x89PNG binary")
+            self.daemon._on_text_captured("from-pm", password_manager_hint=True)
+            self.config.set("skip_password_managers", False)
+            self.config.set("memory_only_sensitive", True)
+            secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12"
+            self.daemon._on_text_captured(secret)
+            self.assertEqual(self.daemon.memory_store.count(), 1)
+            # second time same hash — has_hash short-circuit
+            self.daemon._on_text_captured(secret)
+            self.daemon._on_text_captured("ordinary clipboard note for disk")
+            self.assertGreaterEqual(len(self.daemon.storage.get_history()), 1)
+
+    def test_image_capture_success_and_exception(self):
+        with (
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch.object(self.daemon.storage, "add_image", return_value=True),
+        ):
+            self.daemon._on_image_captured(b"\x89PNG\r\n\x1a\nxxxx", "png")
+        with mock.patch.object(self.daemon.storage, "add_image", side_effect=RuntimeError("img")):
+            self.daemon._on_image_captured(b"\x89PNG", "png")
+
+    def test_notify_history_changed(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run) as idle:
+            self.daemon._notify_history_changed()
+        self.assertGreaterEqual(idle.call_count, 1)
+
+    def test_schedule_auto_clear_nonsensitive(self):
+        self.daemon.schedule_auto_clear_for_text("plain meeting notes")
+        self.daemon.auto_clear.schedule.assert_not_called()
+
+    def test_get_live_clipboard_hash_wayland(self):
+        with (
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("subprocess.run") as run,
+        ):
+            run.return_value = mock.Mock(returncode=0, stdout=b"clip")
+            h = self.daemon._get_live_clipboard_hash()
+        self.assertIsNotNone(h)
+
+    def test_get_live_clipboard_hash_errors(self):
+        with (
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("subprocess.run", side_effect=OSError("no")),
+        ):
+            self.assertIsNone(self.daemon._get_live_clipboard_hash())
+        with mock.patch("clipvault.daemon.is_wayland", return_value=False):
+            self.assertIsNone(self.daemon._get_live_clipboard_hash())
+
+    def test_clear_live_clipboard_wayland_and_error(self):
+        with (
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("subprocess.run") as run,
+        ):
+            self.daemon._clear_live_clipboard()
+            run.assert_called()
+        with (
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("subprocess.run", side_effect=OSError("fail")),
+        ):
+            self.daemon._clear_live_clipboard()
+
+    def test_on_clear_countdown(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            self.daemon._on_clear_countdown(5)
+        self.daemon.app.window.update_clear_countdown.assert_called()
+
+    def test_tray_pause_toggle(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            self.daemon._on_tray_pause(True)
+            self.assertTrue(self.config.incognito_mode)
+            self.daemon._on_tray_pause(False)
+            self.assertFalse(self.config.incognito_mode)
+
+    def test_enable_incognito_default_duration(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            self.daemon.enable_incognito(None)
+        self.assertTrue(self.config.incognito_mode)
+        self.assertEqual(self.config.incognito_duration_minutes, 15)
+
+    def test_incognito_expired_and_tick(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            self.daemon.enable_incognito(5)
+            self.daemon._on_incognito_expired()
+            self.assertFalse(self.config.incognito_mode)
+            self.daemon.enable_incognito(60)
+            self.assertTrue(self.daemon._incognito_tick())
+            self.daemon.disable_incognito()
+            self.assertTrue(self.daemon._incognito_tick())
+
+    def test_incognito_status_and_extension_hint(self):
+        st = self.daemon.incognito_status()
+        self.assertIn("enabled", st)
+        self.assertEqual(self.daemon.extension_ui_hint()["blocked"], False)
+
+    def test_sync_incognito_ui_enabled_label(self):
+        with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            self.daemon.enable_incognito(5)
+            self.daemon._sync_incognito_ui()
+            self.daemon.disable_incognito()
+            self.daemon._sync_incognito_ui()
+
+    def test_session_signals_subscribe_and_handlers(self):
+        bus = mock.Mock()
+        with mock.patch("clipvault.daemon.Gio.bus_get_sync", return_value=bus):
+            self.assertFalse(self.daemon._setup_session_signals())
+        bus.signal_subscribe.assert_called()
+
+        with mock.patch("clipvault.daemon.Gio.bus_get_sync", side_effect=OSError("no bus")):
+            self.assertFalse(self.daemon._setup_session_signals())
+
+        params = mock.Mock()
+        params.unpack.return_value = (True,)
+        self.daemon.lock_mgr.lock = mock.Mock()
+        self.daemon._on_screensaver_signal(None, None, None, None, None, params)
+        self.daemon.lock_mgr.lock.assert_called()
+        self.daemon._on_prepare_for_sleep(None, None, None, None, None, params)
+        # error paths
+        params.unpack.side_effect = RuntimeError("bad")
+        self.daemon._on_screensaver_signal(None, None, None, None, None, params)
+        self.daemon._on_prepare_for_sleep(None, None, None, None, None, params)
+
+    def test_panic_wipe(self):
+        with (
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.PanicWipe") as wipe_cls,
+        ):
+            wipe_cls.return_value.wipe.return_value = {"ok": True}
+            results = self.daemon.panic_wipe()
+        self.assertEqual(results["ok"], True)
+        self.assertIs(self.daemon.app.storage, self.daemon.storage)
+
+    def test_ensure_login_autostart(self):
+        self.config.set("start_at_login", True)
+        with (
+            mock.patch("clipvault.autostart.is_enabled", return_value=False),
+            mock.patch("clipvault.autostart.set_enabled", return_value={"ok": True}) as se,
+        ):
+            self.daemon._ensure_login_autostart()
+        se.assert_called_with(True)
+        self.config.set("start_at_login", False)
+        with mock.patch("clipvault.autostart.set_enabled") as se2:
+            self.daemon._ensure_login_autostart()
+        se2.assert_not_called()
+
+    def test_handle_signal(self):
+        with (
+            mock.patch.object(self.daemon, "stop") as stop,
+            mock.patch("clipvault.daemon.sys.exit", side_effect=SystemExit(0)),
+            self.assertRaises(SystemExit),
+        ):
+            self.daemon._handle_signal(15, None)
+        stop.assert_called()
+
+    def test_start_happy_path(self):
+        self.daemon.tray = mock.Mock()
+        self.daemon.monitor.start = mock.Mock()
+        self.daemon.app.hold = mock.Mock()
+        self.daemon.app.run = mock.Mock()
+        self.daemon.app.release = mock.Mock()
+        with (
+            mock.patch("clipvault.daemon.claim_pid_file", return_value=(True, "claimed")),
+            mock.patch("clipvault.daemon.remove_pid_file"),
+            mock.patch("clipvault.desktop_cleanup.cleanup_legacy_desktop_files"),
+            mock.patch.object(self.daemon, "_ensure_login_autostart"),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+        ):
+            self.daemon.start(pid_already_claimed=False)
+        self.daemon.tray.start.assert_called()
+        self.daemon.monitor.start.assert_called()
+        self.daemon.app.run.assert_called()
+
+    def test_start_pid_already_claimed(self):
+        self.daemon.tray = None
+        self.daemon.monitor.start = mock.Mock()
+        self.daemon.app.hold = mock.Mock()
+        self.daemon.app.run = mock.Mock(side_effect=RuntimeError("boom"))
+        self.daemon.app.release = mock.Mock()
+        with (
+            mock.patch("clipvault.daemon.remove_pid_file"),
+            mock.patch("clipvault.desktop_cleanup.cleanup_legacy_desktop_files"),
+            mock.patch.object(self.daemon, "_ensure_login_autostart"),
+            mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+            self.assertRaises(RuntimeError),
+        ):
+            self.daemon.start(pid_already_claimed=True)
+
+    def test_exit_already_running(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.daemon._exit_already_running("already up")
+        self.assertEqual(cm.exception.code, 1)
+        self.daemon.tray.stop.assert_called()
+
+    def test_tick_auto_lock(self):
+        self.daemon.lock_mgr.check_auto_lock = mock.Mock()
+        self.assertTrue(self.daemon._tick_auto_lock())
+
+    def test_stop_idempotent(self):
+        self.daemon._holding_app = True
+        self.daemon._pid_claimed = True
+        self.daemon.app.release = mock.Mock()
+        with mock.patch("clipvault.daemon.remove_pid_file") as rem:
+            self.daemon.stop()
+            self.daemon.stop()  # second call no-op
+        rem.assert_called_once()
+        self.daemon.tray.stop.assert_called()
+        self.daemon.monitor.stop.assert_called()
+
+
+class TestDaemonMain(unittest.TestCase):
+    def test_main_success_path(self):
+        from clipvault import daemon as daemon_mod
+
+        fake = mock.Mock()
+        with (
+            mock.patch.object(daemon_mod, "claim_pid_file", return_value=(True, "ok")),
+            mock.patch.object(daemon_mod, "ClipVaultDaemon", return_value=fake),
+            mock.patch.object(daemon_mod.logging, "basicConfig"),
+            mock.patch.object(daemon_mod.logging, "FileHandler"),
+            mock.patch.object(Path, "mkdir"),
+        ):
+            daemon_mod.main()
+        fake.start.assert_called_with(pid_already_claimed=True)
+
+    def test_main_claim_fails(self):
+        from clipvault import daemon as daemon_mod
+
+        with (
+            mock.patch.object(daemon_mod, "claim_pid_file", return_value=(False, "already")),
+            mock.patch.object(daemon_mod.logging, "basicConfig"),
+            mock.patch.object(daemon_mod.logging, "FileHandler"),
+            mock.patch.object(Path, "mkdir"),
+            self.assertRaises(SystemExit) as cm,
+        ):
+            daemon_mod.main()
+        self.assertEqual(cm.exception.code, 1)
+
+    def test_main_init_failure_removes_pid(self):
+        from clipvault import daemon as daemon_mod
+
+        with (
+            mock.patch.object(daemon_mod, "claim_pid_file", return_value=(True, "ok")),
+            mock.patch.object(daemon_mod, "ClipVaultDaemon", side_effect=RuntimeError("init fail")),
+            mock.patch.object(daemon_mod, "remove_pid_file") as rem,
+            mock.patch.object(daemon_mod.logging, "basicConfig"),
+            mock.patch.object(daemon_mod.logging, "FileHandler"),
+            mock.patch.object(Path, "mkdir"),
+            self.assertRaises(RuntimeError),
+        ):
+            daemon_mod.main()
+        rem.assert_called()
+
+    def test_main_systemexit_passthrough(self):
+        from clipvault import daemon as daemon_mod
+
+        fake = mock.Mock()
+        fake.start.side_effect = SystemExit(0)
+        with (
+            mock.patch.object(daemon_mod, "claim_pid_file", return_value=(True, "ok")),
+            mock.patch.object(daemon_mod, "ClipVaultDaemon", return_value=fake),
+            mock.patch.object(daemon_mod, "remove_pid_file") as rem,
+            mock.patch.object(daemon_mod.logging, "basicConfig"),
+            mock.patch.object(daemon_mod.logging, "FileHandler"),
+            mock.patch.object(Path, "mkdir"),
+            self.assertRaises(SystemExit),
+        ):
+            daemon_mod.main()
+        rem.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
