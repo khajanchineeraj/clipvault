@@ -1,0 +1,426 @@
+"""Raise coverage for clipvault.cli (mocked subprocess / D-Bus)."""
+
+from __future__ import annotations
+
+import io
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from clipvault import cli
+
+
+class TestCliSystemdAndDbus(unittest.TestCase):
+    def test_systemd_stop_success(self):
+        with mock.patch("clipvault.cli.subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+            self.assertTrue(cli._systemd_stop())
+
+    def test_dbus_name_has_owner_true(self):
+        with mock.patch("clipvault.cli.subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="(true,)\n")
+            self.assertTrue(cli._dbus_name_has_owner())
+
+    def test_dbus_name_has_owner_false_and_errors(self):
+        with mock.patch("clipvault.cli.subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="(false,)\n")
+            self.assertFalse(cli._dbus_name_has_owner())
+        with mock.patch("clipvault.cli.subprocess.run", side_effect=FileNotFoundError):
+            self.assertFalse(cli._dbus_name_has_owner())
+        with mock.patch(
+            "clipvault.cli.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd="gdbus", timeout=3),
+        ):
+            self.assertFalse(cli._dbus_name_has_owner())
+
+    def test_systemd_start_ok_and_errors(self):
+        with mock.patch("clipvault.cli.subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0)
+            self.assertTrue(cli._systemd_start())
+            run.return_value = mock.Mock(returncode=1)
+            self.assertFalse(cli._systemd_start())
+        with mock.patch("clipvault.cli.subprocess.run", side_effect=OSError("x")):
+            self.assertFalse(cli._systemd_start())
+
+    def test_wait_for_daemon_via_name(self):
+        with mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[False, True]):
+            with mock.patch("clipvault.cli.time.sleep"):
+                self.assertTrue(cli._wait_for_daemon(timeout=1.0))
+
+    def test_wait_for_daemon_via_pid_then_activate(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[False, False, True]),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=42),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+            mock.patch("clipvault.cli.time.sleep"),
+            mock.patch("clipvault.cli.time.monotonic", side_effect=[0.0, 0.1, 0.2, 10.0]),
+        ):
+            self.assertTrue(cli._wait_for_daemon(timeout=1.0))
+
+    def test_wait_for_daemon_timeout(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli.time.sleep"),
+            mock.patch("clipvault.cli.time.monotonic", side_effect=[0.0, 0.5, 9.0]),
+        ):
+            self.assertFalse(cli._wait_for_daemon(timeout=1.0))
+
+    def test_spawn_daemon_background_uses_which(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake = Path(td) / "clipvault-daemon"
+            fake.write_text("#!/bin/sh\n")
+            fake.chmod(0o755)
+            with (
+                mock.patch("shutil.which", return_value=str(fake)),
+                mock.patch("clipvault.cli.subprocess.Popen") as popen,
+            ):
+                cli._spawn_daemon_background()
+                popen.assert_called_once()
+                self.assertEqual(popen.call_args[0][0][0], str(fake))
+
+    def test_spawn_daemon_background_falls_back_to_module(self):
+        with (
+            mock.patch("shutil.which", return_value=None),
+            mock.patch("os.path.isfile", return_value=False),
+            mock.patch("clipvault.cli.subprocess.Popen") as popen,
+            mock.patch(
+                "clipvault.paths.python_module_argv",
+                return_value=["python", "-m", "clipvault.daemon"],
+            ),
+            mock.patch("clipvault.paths.python_module_env", return_value={"PYTHONPATH": "."}),
+        ):
+            cli._spawn_daemon_background()
+            popen.assert_called_once()
+            self.assertEqual(popen.call_args[0][0][1:], ["-m", "clipvault.daemon"])
+
+
+class TestCliLaunchAndStop(unittest.TestCase):
+    def test_launch_already_running(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+
+    def test_launch_spawn_and_show(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[False, False, True]),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background"),
+            mock.patch("clipvault.cli._systemd_start", return_value=True),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+
+    def test_launch_spawn_oserror_falls_back_systemd(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch(
+                "clipvault.cli._spawn_daemon_background",
+                side_effect=OSError("fail"),
+            ),
+            mock.patch("clipvault.cli._systemd_start", return_value=False),
+        ):
+            self.assertEqual(cli.launch_app(), 1)
+
+    def test_launch_wait_fails(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background"),
+            mock.patch("clipvault.cli._systemd_start", return_value=True),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=False),
+            mock.patch("clipvault.cli._dbus_activate", return_value=False),
+        ):
+            self.assertEqual(cli.launch_app(), 1)
+
+    def test_launch_running_but_show_fails(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background"),
+            mock.patch("clipvault.cli._systemd_start", return_value=True),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=False),
+        ):
+            self.assertEqual(cli.launch_app(), 1)
+
+    def test_launch_with_existing_pid_waits(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[False, True]),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=99),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+
+    def test_stop_via_systemd(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=True),
+            mock.patch("clipvault.cli._systemd_stop", return_value=True),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli.remove_pid_file"),
+        ):
+            self.assertEqual(cli.stop_daemon(), 0)
+
+    def test_stop_systemd_fails(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=True),
+            mock.patch("clipvault.cli._systemd_stop", return_value=False),
+        ):
+            self.assertEqual(cli.stop_daemon(), 1)
+
+    def test_stop_via_pid_kill(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=4242),
+            mock.patch("clipvault.cli.subprocess.run") as run,
+            mock.patch("clipvault.cli.pid_is_alive", side_effect=[True, False]),
+            mock.patch("clipvault.cli.time.sleep"),
+            mock.patch("clipvault.cli.remove_pid_file"),
+            mock.patch("clipvault.cli.signal.signal"),
+        ):
+            run.return_value = mock.Mock(returncode=0)
+            self.assertEqual(cli.stop_daemon(), 0)
+
+    def test_stop_pid_kill_fails(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=7),
+            mock.patch("clipvault.cli.subprocess.run", side_effect=OSError("nope")),
+            mock.patch("clipvault.cli.signal.signal"),
+        ):
+            self.assertEqual(cli.stop_daemon(), 1)
+
+
+class TestCliStatusTrayAutostart(unittest.TestCase):
+    def test_status_systemd_with_pid(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=True),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=55),
+            mock.patch("clipvault.cli._print_tray_status"),
+        ):
+            self.assertEqual(cli.status(), 0)
+
+    def test_status_systemd_without_pid(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=True),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._print_tray_status"),
+        ):
+            self.assertEqual(cli.status(), 0)
+
+    def test_print_tray_status_running(self):
+        with mock.patch("clipvault.cli.subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="111\n222\n")
+            buf = io.StringIO()
+            with mock.patch("sys.stdout", buf):
+                cli._print_tray_status()
+            self.assertIn("running", buf.getvalue())
+
+    def test_print_tray_status_log_errors(self):
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / "tray-helper.log"
+            log.write_text("Traceback (most recent call last):\nERROR: boom\n")
+            with (
+                mock.patch("clipvault.cli.subprocess.run") as run,
+                mock.patch("clipvault.paths.data_dir", return_value=Path(td)),
+            ):
+                run.return_value = mock.Mock(returncode=1, stdout="")
+                buf = io.StringIO()
+                with mock.patch("sys.stdout", buf):
+                    cli._print_tray_status()
+                out = buf.getvalue()
+                self.assertIn("not running", out)
+                self.assertIn("Tray helper log", out)
+
+    def test_print_tray_status_pgrep_missing(self):
+        with mock.patch(
+            "clipvault.cli.subprocess.run",
+            side_effect=FileNotFoundError,
+        ):
+            cli._print_tray_status()
+
+    def test_autostart_failures_and_unknown(self):
+        with mock.patch(
+            "clipvault.autostart.set_enabled",
+            return_value={"ok": False, "method": "xdg", "detail": "denied"},
+        ):
+            self.assertEqual(cli.autostart_cmd("on"), 1)
+            self.assertEqual(cli.autostart_cmd("off"), 1)
+        self.assertEqual(cli.autostart_cmd("weird"), 1)
+        with mock.patch("clipvault.autostart.is_enabled", return_value=False):
+            self.assertEqual(cli.autostart_cmd("status"), 1)
+
+
+class TestCliHistoryStatsPanicShortcut(unittest.TestCase):
+    def test_clear_history_no_key(self):
+        keyring = mock.Mock()
+        keyring.retrieve_key.return_value = None
+        with (
+            mock.patch("clipvault.crypto.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.crypto.CryptoManager"),
+        ):
+            self.assertEqual(cli.clear_history(), 1)
+
+    def test_clear_history_ok(self):
+        keyring = mock.Mock()
+        keyring.retrieve_key.return_value = b"k" * 32
+        storage = mock.Mock()
+        with (
+            mock.patch("clipvault.crypto.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.crypto.CryptoManager"),
+            mock.patch("clipvault.storage.ClipboardStorage", return_value=storage),
+        ):
+            self.assertEqual(cli.clear_history(), 0)
+            storage.clear_history.assert_called_once_with(keep_pinned=True)
+
+    def test_stats_no_key_and_ok(self):
+        keyring = mock.Mock()
+        keyring.retrieve_key.return_value = None
+        with (
+            mock.patch("clipvault.crypto.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.crypto.CryptoManager"),
+        ):
+            self.assertEqual(cli.stats(), 1)
+
+        keyring.retrieve_key.return_value = b"k" * 32
+        storage = mock.Mock()
+        storage.get_stats.return_value = {
+            "total": 3,
+            "pinned": 1,
+            "text": 2,
+            "images": 1,
+        }
+        with (
+            mock.patch("clipvault.crypto.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.crypto.CryptoManager"),
+            mock.patch("clipvault.storage.ClipboardStorage", return_value=storage),
+        ):
+            self.assertEqual(cli.stats(), 0)
+
+    def test_panic_standalone_wipe(self):
+        keyring = mock.Mock()
+        keyring.retrieve_key.return_value = b"k" * 32
+        wipe = mock.Mock()
+        wipe.wipe.return_value = {"memory": True, "database": False}
+        with (
+            mock.patch("clipvault.cli._dbus_activate", return_value=False),
+            mock.patch("clipvault.crypto.get_keyring_manager", return_value=keyring),
+            mock.patch("clipvault.crypto.CryptoManager"),
+            mock.patch("clipvault.memory_store.MemorySensitiveStore"),
+            mock.patch("clipvault.panic.PanicWipe", return_value=wipe),
+        ):
+            self.assertEqual(cli.panic_cmd(yes=True), 0)
+
+    def test_shortcut_install_remove_show_unknown(self):
+        mgr = mock.Mock()
+        mgr.install.return_value = {"binding": "<Control><Alt>v", "notes": ["n1"]}
+        mgr.uninstall.return_value = True
+        mgr.find_clipvault_binding.return_value = ("/path", "<Super>v")
+        cfg = mock.Mock()
+        cfg.keyboard_shortcut = None
+        with (
+            mock.patch("clipvault.shortcuts.ShortcutManager", return_value=mgr),
+            mock.patch("clipvault.config.Config", return_value=cfg),
+        ):
+            self.assertEqual(cli.shortcut_cmd("install"), 0)
+            self.assertEqual(cli.shortcut_cmd("remove"), 0)
+            self.assertEqual(cli.shortcut_cmd("show"), 0)
+            self.assertEqual(cli.shortcut_cmd("nope"), 1)
+
+        mgr.uninstall.return_value = False
+        mgr.find_clipvault_binding.return_value = None
+        with (
+            mock.patch("clipvault.shortcuts.ShortcutManager", return_value=mgr),
+            mock.patch("clipvault.config.Config", return_value=cfg),
+        ):
+            self.assertEqual(cli.shortcut_cmd("remove"), 0)
+            self.assertEqual(cli.shortcut_cmd("show"), 0)
+
+
+class TestCliMainBranches(unittest.TestCase):
+    def test_main_launch_stop_clear_stats_panic(self):
+        patches = {
+            "launch": mock.patch("clipvault.cli.launch_app", return_value=0),
+            "stop": mock.patch("clipvault.cli.stop_daemon", return_value=0),
+            "clear": mock.patch("clipvault.cli.clear_history", return_value=0),
+            "stats": mock.patch("clipvault.cli.stats", return_value=0),
+            "panic": mock.patch("clipvault.cli.panic_cmd", return_value=0),
+        }
+        for cmd, p in patches.items():
+            with p as m, mock.patch("sys.argv", ["clipvault", cmd] + (["--yes"] if cmd == "panic" else [])):
+                self.assertEqual(cli.main(), 0)
+                m.assert_called_once()
+
+    def test_main_autostart_and_shortcut(self):
+        with (
+            mock.patch("clipvault.cli.autostart_cmd", return_value=0) as a,
+            mock.patch("sys.argv", ["clipvault", "autostart", "on"]),
+        ):
+            self.assertEqual(cli.main(), 0)
+            a.assert_called_once_with("on")
+        with (
+            mock.patch("clipvault.cli.shortcut_cmd", return_value=0) as s,
+            mock.patch("sys.argv", ["clipvault", "shortcut", "show"]),
+        ):
+            self.assertEqual(cli.main(), 0)
+            s.assert_called_once()
+
+    def test_main_extension_install_and_status(self):
+        import clipvault.extension as ext_mod
+
+        with (
+            mock.patch.object(
+                ext_mod,
+                "enable",
+                return_value={"ok": True, "detail": "d", "message": "m"},
+            ),
+            mock.patch("sys.argv", ["clipvault", "extension", "install"]),
+        ):
+            self.assertEqual(cli.main(), 0)
+
+        with (
+            mock.patch.object(
+                ext_mod,
+                "enable",
+                return_value={"ok": False, "detail": "no", "needs_relogin": True},
+            ),
+            mock.patch.object(ext_mod, "RELOGIN_MESSAGE", "please relogin"),
+            mock.patch("sys.argv", ["clipvault", "extension", "install"]),
+        ):
+            self.assertEqual(cli.main(), 1)
+
+        with (
+            mock.patch.object(
+                ext_mod,
+                "status",
+                return_value={
+                    "uuid": "u",
+                    "installed": False,
+                    "enabled": False,
+                    "active": False,
+                    "needs_relogin": True,
+                    "path": "/p",
+                },
+            ),
+            mock.patch("sys.argv", ["clipvault", "extension", "status"]),
+        ):
+            self.assertEqual(cli.main(), 1)
+
+    def test_main_start_invokes_daemon(self):
+        with (
+            mock.patch("clipvault.daemon.main", return_value=0) as dm,
+            mock.patch("sys.argv", ["clipvault", "start"]),
+        ):
+            self.assertEqual(cli.main(), 0)
+            dm.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
