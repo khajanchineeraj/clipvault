@@ -240,7 +240,9 @@ class TestPreferencesCoverage(unittest.TestCase):
                 self.assertIsNotNone(switch)
                 self.assertFalse(switch.get_sensitive())
 
-        _ = prefs
+        # First prefs still reflects successful toggle from earlier in the test
+        self.assertTrue(prefs is not None)
+        self.assertTrue(self.config.get("start_at_login"))
 
     def test_show_everything_and_masking_refresh(self):
         prefs = self._open_prefs()
@@ -331,9 +333,11 @@ class TestPreferencesCoverage(unittest.TestCase):
             lock_row.set_active(True)
             self.assertFalse(lock_row.get_active())
 
-        # No lock_mgr early return
+        # No lock_mgr early return — lock state unchanged
+        was_enabled = self.lock.lock_enabled
         prefs.lock_mgr = None
         prefs._on_lock_toggled(lock_row, None)
+        self.assertEqual(self.lock.lock_enabled, was_enabled)
 
         # Auto-lock minutes
         prefs.lock_mgr = self.lock
@@ -391,10 +395,15 @@ class TestPreferencesCoverage(unittest.TestCase):
         prefs = self._open_prefs()
         self.assertIsNotNone(prefs)
 
-        # Exercise duration notify by finding Incognito duration ComboRow
+        # Unknown duration 99 → ComboRow falls back to index 0 ("Until I turn it off")
         combo = self._find_combo_row(prefs, "Incognito duration")
         self.assertIsNotNone(combo)
-        # Construction already selected 0 for unknown 99 — change away then back
+        self.assertEqual(combo.get_selected(), 0)
+        expire = self._find_combo_row(prefs, "Auto-delete items after")
+        self.assertIsNotNone(expire)
+        # Unknown 123 days → fallback selection index 0
+        self.assertEqual(expire.get_selected(), 0)
+        # Change away then back
         combo.set_selected(2)  # 15 minutes
         self.assertEqual(self.config.incognito_duration_minutes, 15)
         combo.set_selected(0)  # Until I turn it off → None

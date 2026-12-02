@@ -523,22 +523,29 @@ class TestGuiCoverage(unittest.TestCase):
         # Populate text / image / pinned / memory for filters
         self.storage.add_text("filter-text-item")
         self.storage.add_image(_png())
-        pinned_id = self.storage.get_history(limit=1)[0]["id"]
         # ensure a text id for pin
         texts = [e for e in self.storage.get_history() if e["type"] == "text"]
-        if texts:
-            self.storage.toggle_pin(texts[0]["id"])
+        self.assertTrue(texts)
+        pinned_id = texts[0]["id"]
+        self.assertTrue(self.storage.toggle_pin(pinned_id))
+        pinned_entry = self.storage.get_entry(pinned_id)
+        self.assertIsNotNone(pinned_entry)
+        self.assertTrue(pinned_entry.get("pinned"))
         secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ99"
         mem_entry = self.mem.add_text(secret, AutoClearManager.hash_text(secret))
         self.win.refresh_history()
 
         self.win._filter_buttons["text"].set_active(True)
         self.win.refresh_history()
+        self.assertEqual(self.win.active_filter, "text")
         self.win._filter_buttons["images"].set_active(True)
         self.win.refresh_history()
+        self.assertEqual(self.win.active_filter, "images")
         self.win._filter_buttons["pinned"].set_active(True)
         self.win.refresh_history()
+        self.assertEqual(self.win.active_filter, "pinned")
         self.win._filter_buttons["all"].set_active(True)
+        self.assertEqual(self.win.active_filter, "all")
         # Memory search miss → continue; keep a live memory item
         self.mem.add_text("memory-search-miss", AutoClearManager.hash_text("memory-search-miss"))
         self.win.search_entry.set_text("no-such-memory-match")
@@ -635,14 +642,16 @@ class TestGuiCoverage(unittest.TestCase):
         self.win._on_unlock_activate()
         self.assertTrue(self.win.unlock_error.get_label())
 
-        # Locked refresh early-return
+        # Locked refresh early-return — history list stays empty / locked UI
         self.win.refresh_history()
+        self.assertTrue(self.lock.is_locked)
+        self.assertTrue(self.win.unlock_box.get_visible() or self.win.unlock_entry.get_visible())
 
-        # Non-entry row activation
+        # Non-entry row activation — must not paste / clear
+        before_text = self.monitor.last_text
         plain = Gtk.ListBoxRow()
         self.win._on_row_activated(self.win.history_list, plain)
-
-        _ = pinned_id  # silence lint if unused in some paths
+        self.assertEqual(self.monitor.last_text, before_text)
 
     def test_app_actions_paste_capture_panic(self):
         self.storage.add_text("disk-paste-target")

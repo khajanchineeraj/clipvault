@@ -51,8 +51,9 @@ class TestSecretsFull(unittest.TestCase):
 
     def test_enable_heuristics_off(self):
         d = SecretDetector(enable_heuristics=False)
-        sens, _ = d.is_sensitive("Abcd1234!")
+        sens, reason = d.is_sensitive("Abcd1234!")
         self.assertFalse(sens)
+        self.assertEqual(reason, "")
 
     def test_non_string_and_empty(self):
         self.assertEqual(self.d.is_sensitive(""), (False, ""))
@@ -66,8 +67,8 @@ class TestSecretsFull(unittest.TestCase):
             "signaturepartgoeshere000"
         )
         sens, reason = self.d.is_sensitive(jwt)
-        # May or may not match JWT regex depending on padding; exercise path
-        _ = sens, reason
+        self.assertTrue(sens)
+        self.assertEqual(reason, "strong:jwt")
         self.assertIsNone(self.d._mixed_charset_token("short"))
         self.assertIsNone(self.d._mixed_charset_token("a" * 70))
         self.assertIsNone(self.d._mixed_charset_token("has space here"))
@@ -95,30 +96,22 @@ class TestSecretsFull(unittest.TestCase):
 
     def test_dict_load_oserror_and_empty_path(self):
         clear_detector_caches()
-        with mock.patch("clipvault.secrets.Path") as P:
-            inst = mock.Mock()
-            inst.is_file.return_value = True
-            inst.open.side_effect = OSError("denied")
-            P.return_value = inst
-            # Also handle Path(...) construction returning inst
-            P.side_effect = None
-            from clipvault import secrets as sec
+        from clipvault import secrets as sec
 
-            # Force reload via direct call with patched paths list
-            with mock.patch.object(
-                sec,
-                "_load_dictionary_words",
-                side_effect=sec._load_dictionary_words.__wrapped__
-                if hasattr(sec._load_dictionary_words, "__wrapped__")
-                else sec._load_dictionary_words,
-            ):
-                pass
+        # Every dictionary candidate raises OSError on open → None
+        denied = mock.Mock()
+        denied.is_file.return_value = True
+        denied.open.side_effect = OSError("denied")
+        with mock.patch.object(sec, "Path", return_value=denied):
+            sec._load_dictionary_words.cache_clear()
+            self.assertIsNone(sec._load_dictionary_words())
+
         clear_detector_caches()
-        # empty PATH directory entries
+        # empty PATH directory entries → no basenames (which also fails with empty PATH)
         with mock.patch.dict(os.environ, {"PATH": os.pathsep + os.pathsep}):
             clear_detector_caches()
-            names = __import__("clipvault.secrets", fromlist=["_path_executables"])._path_executables()
-            self.assertIsInstance(names, frozenset)
+            names = sec._path_executables()
+            self.assertEqual(names, frozenset())
 
     def test_path_exec_oserror_on_iterdir(self):
         clear_detector_caches()
@@ -132,7 +125,7 @@ class TestSecretsFull(unittest.TestCase):
 
                     _path_executables.cache_clear()
                     out = _path_executables()
-                    self.assertIsInstance(out, frozenset)
+                    self.assertEqual(out, frozenset())
 
     def test_dictionary_empty_and_oserror_branches(self):
         clear_detector_caches()
@@ -176,7 +169,7 @@ class TestSecretsFull(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PATH": "/bin"}):
                 with mock.patch.object(sec.shutil, "which", return_value=None):
                     sec._path_executables.cache_clear()
-                    self.assertIsInstance(sec._path_executables(), frozenset)
+                    self.assertEqual(sec._path_executables(), frozenset())
 
     def test_charset_whitespace_skip(self):
         # spaces should not add a class (branch 143->136)
@@ -210,7 +203,7 @@ class TestMemoryFull(unittest.TestCase):
         s._try_mlock()  # second call no-op
 
     def test_multi_entry_loop_continue_branches(self):
-        """Exercise for-loop continue when match is not the first entry."""
+        """Lookup/mutate non-head entries so the for-loop continue path is hit."""
         s = MemorySensitiveStore()
         a = s.add_text("alpha", "ha")
         b = s.add_text("beta", "hb")
@@ -218,19 +211,22 @@ class TestMemoryFull(unittest.TestCase):
         # newest-first: c, b, a — look up older ids so the loop continues
         self.assertEqual(s.get(a.id)["text"], "alpha")
         self.assertEqual(s.get(b.id)["text"], "beta")
+        self.assertEqual(s.get(c.id)["text"], "gamma")
         # _find continue path via set_mask_override / set_pinned on non-head
         self.assertEqual(
             s.set_mask_override(a.id, MASK_OVERRIDE_ALWAYS_SHOW),
             MASK_OVERRIDE_ALWAYS_SHOW,
         )
+        self.assertEqual(s.get(a.id)["mask_override"], MASK_OVERRIDE_ALWAYS_SHOW)
         self.assertTrue(s.set_pinned(b.id, True))
+        self.assertTrue(s.get(b.id)["pinned"])
         self.assertTrue(s.remove(b.id))
         self.assertIsNone(s.get(b.id))
         popped = s.pop_for_persist(a.id)
         self.assertIsNotNone(popped)
         self.assertEqual(popped.text, "alpha")
         self.assertEqual(s.count(), 1)
-        self.assertIsNotNone(s.get(c.id))
+        self.assertEqual(s.get(c.id)["text"], "gamma")
 
 
 class TestStorageFull(unittest.TestCase):
@@ -362,43 +358,33 @@ class TestCryptoFull(unittest.TestCase):
                 with mock.patch("gi.require_version"):
                     mgr = get_keyring_manager()
                     self.assertIsInstance(mgr, GnomeKeyringManager)
+                    self.assertFalse(isinstance(mgr, FallbackKeyringManager))
+                    self.assertTrue(hasattr(mgr, "store_key"))
+                    self.assertTrue(hasattr(mgr, "retrieve_key"))
         os.environ["CLIPVAULT_FORCE_FILE_KEYRING"] = "1"
 
     def test_fallback_delete_missing_file(self):
         fb = FallbackKeyringManager()
         if fb.key_file.exists():
             fb.key_file.unlink()
+        self.assertFalse(fb.key_file.exists())
         self.assertTrue(fb.delete_key())  # no file — still True (344->350)
+        self.assertIsNone(fb.retrieve_key())
 
     def test_get_keyring_force_file(self):
         mgr = get_keyring_manager()
         self.assertIsInstance(mgr, FallbackKeyringManager)
+        self.assertTrue(str(mgr.key_file).endswith(".keyfile"))
+        key = CryptoManager().generate_key()
+        self.assertTrue(mgr.store_key(key))
+        self.assertEqual(mgr.retrieve_key(), key)
 
     def test_get_keyring_import_fail(self):
-        os.environ.pop("CLIPVAULT_FORCE_FILE_KEYRING", None)
-        with mock.patch.dict(sys.modules, {"gi": None}):
-            with mock.patch("clipvault.crypto.detect_sandbox") if False else mock.patch(
-                "clipvault.sandbox.detect_sandbox"
-            ) as det:
-                from clipvault.sandbox import SandboxInfo
-
-                det.return_value = SandboxInfo(kind="host")
-                # Force ImportError inside get_keyring_manager
-                with mock.patch(
-                    "builtins.__import__",
-                    side_effect=lambda name, *a, **k: (
-                        (_ for _ in ()).throw(ImportError("no"))
-                        if name == "gi"
-                        else mock.DEFAULT
-                    ),
-                ):
-                    # Simpler: patch gi.require_version
-                    pass
-        os.environ["CLIPVAULT_FORCE_FILE_KEYRING"] = "1"
-        with mock.patch.dict(os.environ, {"CLIPVAULT_FORCE_FILE_KEYRING": ""}):
+        with mock.patch.dict(os.environ, {"CLIPVAULT_FORCE_FILE_KEYRING": ""}, clear=False):
             with mock.patch("gi.require_version", side_effect=ValueError("no secret")):
                 mgr = get_keyring_manager()
                 self.assertIsInstance(mgr, FallbackKeyringManager)
+                self.assertTrue(str(mgr.key_file).endswith(".keyfile"))
         os.environ["CLIPVAULT_FORCE_FILE_KEYRING"] = "1"
 
     def test_fallback_key_roundtrip_and_errors(self):
@@ -463,32 +449,54 @@ class TestLockFull(unittest.TestCase):
 
     def test_default_config_dir(self):
         with mock.patch.object(Path, "home", return_value=self.cfg):
-            LockManager()
+            lm = LockManager()
+        self.assertEqual(lm.config_dir, self.cfg / ".config" / "clipvault")
+        self.assertEqual(lm.lock_file, lm.config_dir / "lock.json")
+        self.assertTrue(lm.config_dir.is_dir())
+        self.assertFalse(lm.lock_enabled)
+        self.assertFalse(lm.is_locked)
 
     def test_corrupt_lock_file(self):
         (self.cfg / "lock.json").write_text("{bad")
-        LockManager(config_dir=self.cfg)
+        lm = LockManager(config_dir=self.cfg)
+        self.assertFalse(lm.lock_enabled)
+        self.assertFalse(lm.is_locked)
+        self.assertIsNone(lm.pin_hash)
+        self.assertEqual(lm.auto_lock_minutes, 5)
 
     def test_save_fail(self):
         lm = LockManager(config_dir=self.cfg)
+        lm.lock_enabled = True
+        lm.pin_hash = "abc"
         with mock.patch("builtins.open", side_effect=OSError("x")):
-            lm._save_config()
+            lm._save_config()  # logs, does not raise
+        self.assertTrue(lm.lock_enabled)
+        self.assertEqual(lm.pin_hash, "abc")
+        self.assertFalse(lm.lock_file.exists())
 
     def test_pam_enable_and_paths(self):
         lm = LockManager(config_dir=self.cfg)
         with mock.patch.object(lm, "_check_pam_available", return_value=False):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(RuntimeError) as ctx:
                 lm.enable_lock(use_system_auth=True)
+            self.assertEqual(str(ctx.exception), "PAM authentication not available")
         with mock.patch.object(lm, "_check_pam_available", return_value=True):
             lm.enable_lock(use_system_auth=True)
             self.assertTrue(lm.use_system_auth)
+            self.assertTrue(lm.lock_enabled)
+            self.assertTrue(lm.is_locked)
         with mock.patch.object(lm, "_verify_system_auth", return_value=True):
-            ok, _ = lm.unlock("pw")
+            ok, msg = lm.unlock("pw")
             self.assertTrue(ok)
+            self.assertEqual(msg, "")
+            self.assertFalse(lm.is_locked)
         lm.lock()  # when enabled
+        self.assertTrue(lm.is_locked)
         lm2 = LockManager(config_dir=self.cfg)
         lm2.lock_enabled = False
+        lm2.is_locked = False
         lm2.lock()  # no-op path
+        self.assertFalse(lm2.is_locked)
 
     def test_auto_lock(self):
         lm = LockManager(config_dir=self.cfg)

@@ -231,7 +231,7 @@ class TestDaemonInitBackends(unittest.TestCase):
             mock.patch("clipvault.extension.ensure_enabled", return_value=status),
         ):
             daemon = ClipVaultDaemon()
-            # Manually exercise banner branch with a window present
+            # Drive banner branch with a window present (mirrors idle callback)
             daemon.app.window = mock.Mock()
             daemon.app.window._update_extension_banner = banner
 
@@ -243,8 +243,9 @@ class TestDaemonInitBackends(unittest.TestCase):
                     win._update_extension_banner()
                 return False
 
-            _auto_enable_extension()
-            banner.assert_called()
+            self.assertFalse(_auto_enable_extension())
+            banner.assert_called_once()
+            self.assertEqual(daemon._extension_status, status)
         daemon.stop()
 
     def test_init_wl_clipboard_success_and_fallback(self):
@@ -420,15 +421,23 @@ class TestDaemonHandlers(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_text_capture_exception_path(self):
+        before = len(self.daemon.storage.get_history())
+        mem_before = self.daemon.memory_store.count()
         with mock.patch.object(
             self.daemon.secret_detector, "is_sensitive", side_effect=RuntimeError("x")
         ):
             self.daemon._on_text_captured("normal text here")
+        self.assertEqual(len(self.daemon.storage.get_history()), before)
+        self.assertEqual(self.daemon.memory_store.count(), mem_before)
+        self.daemon.auto_clear.schedule.assert_not_called()
 
     def test_text_capture_success_branches(self):
         with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
+            before = len(self.daemon.storage.get_history())
             self.daemon._on_text_captured("\x89PNG binary")
+            self.assertEqual(len(self.daemon.storage.get_history()), before)
             self.daemon._on_text_captured("from-pm", password_manager_hint=True)
+            self.assertEqual(self.daemon.memory_store.count(), 0)
             self.config.set("skip_password_managers", False)
             self.config.set("memory_only_sensitive", True)
             secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12"
@@ -436,17 +445,24 @@ class TestDaemonHandlers(unittest.TestCase):
             self.assertEqual(self.daemon.memory_store.count(), 1)
             # second time same hash — has_hash short-circuit
             self.daemon._on_text_captured(secret)
+            self.assertEqual(self.daemon.memory_store.count(), 1)
             self.daemon._on_text_captured("ordinary clipboard note for disk")
             self.assertGreaterEqual(len(self.daemon.storage.get_history()), 1)
 
     def test_image_capture_success_and_exception(self):
         with (
-            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+            mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run) as idle,
             mock.patch.object(self.daemon.storage, "add_image", return_value=True),
         ):
             self.daemon._on_image_captured(b"\x89PNG\r\n\x1a\nxxxx", "png")
-        with mock.patch.object(self.daemon.storage, "add_image", side_effect=RuntimeError("img")):
+            self.assertGreaterEqual(idle.call_count, 1)
+        idle_before = 0
+        with (
+            mock.patch("clipvault.daemon.GLib.idle_add") as idle2,
+            mock.patch.object(self.daemon.storage, "add_image", side_effect=RuntimeError("img")),
+        ):
             self.daemon._on_image_captured(b"\x89PNG", "png")
+            self.assertEqual(idle2.call_count, idle_before)
 
     def test_notify_history_changed(self):
         with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run) as idle:
@@ -524,9 +540,22 @@ class TestDaemonHandlers(unittest.TestCase):
     def test_sync_incognito_ui_enabled_label(self):
         with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
             self.daemon.enable_incognito(5)
+            self.daemon.app.set_incognito_info_state.reset_mock()
+            self.daemon.app.window.update_incognito_ui.reset_mock()
             self.daemon._sync_incognito_ui()
+            info = self.daemon.app.set_incognito_info_state.call_args[0][0]
+            self.assertTrue(info.startswith("Incognito"))
+            self.daemon.app.window.update_incognito_ui.assert_called()
+            status = self.daemon.app.window.update_incognito_ui.call_args[0][0]
+            self.assertTrue(status.get("enabled"))
+
             self.daemon.disable_incognito()
+            self.daemon.app.set_incognito_info_state.reset_mock()
+            self.daemon.app.window.update_incognito_ui.reset_mock()
             self.daemon._sync_incognito_ui()
+            self.daemon.app.set_incognito_info_state.assert_called_with("")
+            off = self.daemon.app.window.update_incognito_ui.call_args[0][0]
+            self.assertFalse(off.get("enabled"))
 
     def test_session_signals_subscribe_and_handlers(self):
         bus = mock.Mock()

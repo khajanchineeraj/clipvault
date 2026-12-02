@@ -179,8 +179,11 @@ class TestIconHelpers(unittest.TestCase):
             button.set_child.assert_called_once()
 
     def test_set_button_icon_exception_swallowed(self):
+        button = mock.Mock()
         with mock.patch.object(icons, "install_icon_theme", side_effect=RuntimeError("x")):
-            icons.set_button_icon(mock.Mock(), "clear")  # must not raise
+            icons.set_button_icon(button, "clear")  # must not raise
+        button.set_icon_name.assert_not_called()
+        button.set_child.assert_not_called()
 
     def test_make_image_and_fallback(self):
         try:

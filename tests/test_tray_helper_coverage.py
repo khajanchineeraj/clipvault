@@ -315,12 +315,15 @@ _GTK3_PROBE = textwrap.dedent(
                 child.set_active(False)
 
         # Drain scheduled rebuild/refresh callbacks across all recent payloads
+        cb_errors = []
         for _ in range(len(recent_payloads) + 3):
             for cb in list(pending):
                 try:
                     cb()
                 except Exception as e:
-                    print("callback error", e)
+                    cb_errors.append(str(e))
+        assert not cb_errors, f"rebuild/refresh callbacks failed: {cb_errors}"
+        assert idx["i"] >= len(recent_payloads)
         # Cover refresh with empty incognito-info (pause deactivate)
         idx["i"] = 0
 
@@ -341,27 +344,29 @@ _GTK3_PROBE = textwrap.dedent(
             return ""
 
         with mock.patch.object(th, "describe_action_state", side_effect=fake_describe_off):
+            off_errors = []
             for cb in list(pending):
                 try:
                     cb()
-                except Exception:
-                    pass
+                except Exception as e:
+                    off_errors.append(str(e))
+            assert not off_errors, f"incognito-off callbacks failed: {off_errors}"
 
         # Second indicator build for icon theme paths
         pending.clear()
-        indicator2, _ = th.build_indicator()
+        indicator2, gtk2 = th.build_indicator()
         assert indicator2 is not None
+        assert gtk2 is not None
         for cb in list(pending):
-            try:
-                cb()
-            except Exception:
-                pass
+            cb()
         act.assert_called()
+        assert act.call_count >= 1
 
     # no AppIndicator library path
     with mock.patch("gi.require_version", side_effect=ValueError("missing")):
         ind, gtk = th.build_indicator()
-    assert ind is None and gtk is None
+    assert ind is None
+    assert gtk is None
 
     print("TRAY_HELPER_GTK3_OK")
     """

@@ -23,7 +23,10 @@ class TestMonitorCoverage(unittest.TestCase):
     def test_start_already_monitoring(self):
         mon = ClipboardMonitor()
         mon._monitoring = True
-        mon.start()  # early return
+        with mock.patch("clipvault.monitor.Gdk.Display.get_default") as get_disp:
+            mon.start()  # early return — must not touch display
+            get_disp.assert_not_called()
+        self.assertTrue(mon._monitoring)
 
     def test_start_no_clipboard(self):
         display = mock.Mock()
@@ -43,14 +46,19 @@ class TestMonitorCoverage(unittest.TestCase):
             self.assertTrue(mon._monitoring)
             clipboard.connect.assert_called_once()
             mon.start()  # second call no-op
+            clipboard.connect.assert_called_once()
             mon.stop()
+            self.assertFalse(mon._monitoring)
 
     def test_start_exception(self):
         with mock.patch(
             "clipvault.monitor.Gdk.Display.get_default",
             side_effect=RuntimeError("display"),
         ):
-            ClipboardMonitor().start()
+            mon = ClipboardMonitor()
+            mon.start()
+            self.assertFalse(mon._monitoring)
+            self.assertIsNone(mon.clipboard)
 
     def test_looks_like_binary_text(self):
         self.assertFalse(ClipboardMonitor._looks_like_binary_text(""))
@@ -100,20 +108,25 @@ class TestMonitorCoverage(unittest.TestCase):
         clipboard.read_texture_finish.return_value = texture
         mon._on_texture_read(clipboard, mock.Mock())
         self.assertEqual(len(seen), 1)
+        self.assertEqual(mon.last_image_hash, hash(b"pngdata"))
         mon._on_texture_read(clipboard, mock.Mock())  # duplicate hash
         self.assertEqual(len(seen), 1)
 
         texture.save_to_png_bytes.return_value = None
         mon.last_image_hash = None
         mon._on_texture_read(clipboard, mock.Mock())
+        self.assertEqual(len(seen), 1)
+        self.assertIsNone(mon.last_image_hash)
 
         clipboard.read_texture_finish.side_effect = Exception("no img")
         mon._on_texture_read(clipboard, mock.Mock())
+        self.assertEqual(len(seen), 1)
 
     def test_set_clipboard_image_paths(self):
         mon = ClipboardMonitor()
         mon.clipboard = None
         mon.set_clipboard_image(b"x")  # no-op
+        self.assertIsNone(mon.last_image_hash)
 
         mon.clipboard = mock.Mock()
         # Failure path
@@ -122,6 +135,8 @@ class TestMonitorCoverage(unittest.TestCase):
             side_effect=RuntimeError("bad"),
         ):
             mon.set_clipboard_image(b"\x89PNG")
+        mon.clipboard.set_content.assert_not_called()
+        self.assertIsNone(mon.last_image_hash)
 
         loader = mock.Mock()
         pixbuf = mock.Mock()
@@ -163,12 +178,13 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
 
     def test_start_stop_with_threads(self):
         mon = WaylandClipboardMonitor()
-        # Make monitor loops exit quickly
+        started = {"text": False, "image": False}
+
         def fake_monitor_text():
-            mon._monitoring = False
+            started["text"] = True
 
         def fake_monitor_image():
-            pass
+            started["image"] = True
 
         with (
             mock.patch.object(mon, "_check_wl_paste", return_value=True),
@@ -176,23 +192,29 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             mock.patch.object(mon, "_monitor_image", side_effect=fake_monitor_image),
         ):
             mon.start()
-            self.assertTrue(mon._monitoring or True)
+            self.assertTrue(mon._monitoring)
+            self.assertIsNotNone(mon._text_thread)
+            self.assertIsNotNone(mon._image_thread)
             # Wait threads
-            if mon._text_thread:
-                mon._text_thread.join(timeout=1)
-            if mon._image_thread:
-                mon._image_thread.join(timeout=1)
+            mon._text_thread.join(timeout=1)
+            mon._image_thread.join(timeout=1)
+            self.assertTrue(started["text"])
+            self.assertTrue(started["image"])
+            self.assertTrue(mon._monitoring)  # fakes do not clear the flag
 
         proc = mock.Mock()
         mon._text_process = proc
         mon._image_process = proc
         mon._monitoring = True
         mon.stop()
-        proc.terminate.assert_called()
-        # Already stopped start early-return path
+        self.assertFalse(mon._monitoring)
+        self.assertEqual(proc.terminate.call_count, 2)
+        # Already monitoring → start early-return path
         mon._monitoring = True
-        with mock.patch.object(mon, "_check_wl_paste", return_value=True):
+        with mock.patch.object(mon, "_check_wl_paste", return_value=True) as check:
             mon.start()  # returns early
+            check.assert_not_called()
+        self.assertTrue(mon._monitoring)
 
     def test_monitor_text_loop(self):
         from clipvault.wayland_monitor import _WATCH_MARK
@@ -213,7 +235,8 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
         ):
             mon.paused = False
             mon._monitor_text()
-        self.assertTrue(fetches)
+        self.assertEqual(fetches, [1])
+        self.assertIs(mon._text_process, proc)
 
     def test_monitor_text_paused_skips(self):
         from clipvault.wayland_monitor import _WATCH_MARK
@@ -241,6 +264,7 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
         mon = WaylandClipboardMonitor()
         mon._monitoring = True
         calls = {"n": 0}
+        sleeps = []
 
         def boom(*_a, **_k):
             calls["n"] += 1
@@ -250,9 +274,11 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
 
         with (
             mock.patch.object(mon, "_spawn_watch", side_effect=boom),
-            mock.patch("clipvault.wayland_monitor.time.sleep"),
+            mock.patch("clipvault.wayland_monitor.time.sleep", side_effect=lambda s: sleeps.append(s)),
         ):
             mon._monitor_text()
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(sleeps, [1])
 
     def test_monitor_image_loop(self):
         from clipvault.wayland_monitor import _WATCH_MARK
@@ -261,8 +287,10 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
         mon._monitoring = True
         proc = mock.Mock()
         proc.stdout = [_WATCH_MARK]
+        fetches = []
 
         def stop(*_a, **_k):
+            fetches.append(1)
             mon._monitoring = False
 
         with (
@@ -270,6 +298,8 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             mock.patch.object(mon, "_fetch_image", side_effect=stop),
         ):
             mon._monitor_image()
+        self.assertEqual(fetches, [1])
+        self.assertIs(mon._image_process, proc)
 
     def test_clipboard_has_pm_hint(self):
         mon = WaylandClipboardMonitor()
@@ -293,10 +323,13 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             self.assertFalse(mon._clipboard_has_pm_hint())
 
     def test_fetch_text_pm_skip_and_hint(self):
-        mon = WaylandClipboardMonitor(on_text=lambda *a, **k: None)
+        skip_seen = []
+        mon = WaylandClipboardMonitor(on_text=lambda *a, **k: skip_seen.append(a))
         mon.skip_password_managers = True
         with mock.patch.object(mon, "_clipboard_has_pm_hint", return_value=True):
             mon._fetch_text()
+        self.assertEqual(skip_seen, [])
+        self.assertIsNone(mon.last_text)
 
         seen = []
 
@@ -313,8 +346,10 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
         ):
             mon._fetch_text()
         self.assertEqual(seen, [("pw", True)])
+        self.assertEqual(mon.last_text, "pw")
 
-        # empty / error
+        # empty / error — last_text unchanged, callback not re-fired
+        seen.clear()
         with (
             mock.patch.object(mon, "_clipboard_has_pm_hint", return_value=False),
             mock.patch(
@@ -323,6 +358,8 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             ),
         ):
             mon._fetch_text()
+        self.assertEqual(seen, [])
+        self.assertEqual(mon.last_text, "pw")
         with (
             mock.patch.object(mon, "_clipboard_has_pm_hint", return_value=False),
             mock.patch(
@@ -331,19 +368,25 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             ),
         ):
             mon._fetch_text()
+        self.assertEqual(seen, [])
+        self.assertEqual(mon.last_text, "pw")
 
     def test_fetch_image_errors_and_dup(self):
-        mon = WaylandClipboardMonitor(on_image=lambda d, f: None)
+        seen = []
+        mon = WaylandClipboardMonitor(on_image=lambda d, f: seen.append((d, f)))
         with mock.patch(
             "clipvault.wayland_monitor.subprocess.run",
             return_value=mock.Mock(returncode=1, stdout=b""),
         ):
             mon._fetch_image()
+        self.assertEqual(seen, [])
+        self.assertIsNone(mon.last_image_hash)
         with mock.patch(
             "clipvault.wayland_monitor.subprocess.run",
             side_effect=RuntimeError("x"),
         ):
             mon._fetch_image()
+        self.assertEqual(seen, [])
         png = b"abc"
         mon.last_image_hash = hash(png)
         with mock.patch(
@@ -351,6 +394,8 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             return_value=mock.Mock(returncode=0, stdout=png),
         ):
             mon._fetch_image()
+        self.assertEqual(seen, [])  # duplicate hash skipped
+        self.assertEqual(mon.last_image_hash, hash(png))
 
     def test_set_clipboard_image_and_text_errors(self):
         mon = WaylandClipboardMonitor()
@@ -359,7 +404,10 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
             side_effect=RuntimeError("fail"),
         ):
             mon.set_clipboard_text("x")
+            # last_text / last_image_hash are assigned before subprocess runs
+            self.assertEqual(mon.last_text, "x")
             mon.set_clipboard_image(b"png")
+            self.assertEqual(mon.last_image_hash, hash(b"png"))
         with mock.patch(
             "clipvault.wayland_monitor.subprocess.run",
             return_value=mock.Mock(returncode=0),
