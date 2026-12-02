@@ -8,7 +8,7 @@ precision = 0
 show_missing = True
 skip_empty = False
 # Overall floor; ratchet UP only. Security modules gated at 100% via floors + tests.
-fail_under = 66
+fail_under = 90
 exclude_lines =
     pragma: no cover
     if __name__ == .__main__.:

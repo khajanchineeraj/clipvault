@@ -16,7 +16,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
-export COVERAGE_PROCESS_START="${COVERAGE_PROCESS_START:-$ROOT/.coveragerc}"
+# Do NOT export COVERAGE_PROCESS_START globally — it poisons later
+# `coverage report/json` invocations. tray_helper GTK3 coverage is collected
+# via explicit `coverage run --parallel-mode` in its subprocess probe.
+unset COVERAGE_PROCESS_START || true
 
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
