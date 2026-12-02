@@ -490,18 +490,26 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         header.pack_end(self.menu_button)
         self.main_box.append(header)
 
-        # One-time What's new notice after a version change (bundled notes only)
+        # One-time What's new notice after a version change (bundled notes only).
+        # Dismiss is the banner button; a dedicated button opens the page so the
+        # banner-wide click cannot also fire when dismissing.
+        self._whats_new_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self._whats_new_banner = Adw.Banner()
         self._whats_new_banner.set_title("ClipVault updated — see What's new")
         self._whats_new_banner.set_button_label("Dismiss")
         self._whats_new_banner.add_css_class("accent")
         self._whats_new_banner.set_revealed(False)
         self._whats_new_banner.connect("button-clicked", self._on_whats_new_banner_dismiss)
-        # Clicking the banner body opens the page
-        click = Gtk.GestureClick.new()
-        click.connect("pressed", self._on_whats_new_banner_open)
-        self._whats_new_banner.add_controller(click)
-        self.main_box.append(self._whats_new_banner)
+        self._whats_new_box.append(self._whats_new_banner)
+        self._whats_new_open_btn = Gtk.Button(label="What's new")
+        self._whats_new_open_btn.add_css_class("flat")
+        self._whats_new_open_btn.set_halign(Gtk.Align.START)
+        self._whats_new_open_btn.set_margin_start(12)
+        self._whats_new_open_btn.set_margin_bottom(4)
+        self._whats_new_open_btn.set_visible(False)
+        self._whats_new_open_btn.connect("clicked", self._on_whats_new_banner_open)
+        self._whats_new_box.append(self._whats_new_open_btn)
+        self.main_box.append(self._whats_new_box)
 
         # One-time GNOME Wayland capture hint (re-login / extensions disabled)
         self._ext_banner = Adw.Banner()
@@ -683,11 +691,21 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         mark_notice_seen(self.config)
         if hasattr(self, "_whats_new_banner"):
             self._whats_new_banner.set_revealed(False)
+        if hasattr(self, "_whats_new_open_btn"):
+            self._whats_new_open_btn.set_visible(False)
 
     def _on_whats_new_banner_open(self, *_args):
+        # Dedicated control only — never shared with Dismiss (no banner GestureClick).
+        from .whats_new import mark_notice_seen
+
+        mark_notice_seen(self.config)
+        self._whats_new_banner.set_revealed(False)
+        if hasattr(self, "_whats_new_open_btn"):
+            self._whats_new_open_btn.set_visible(False)
         app = self.get_application()
         if app is not None:
-            app.activate_action("whats-new", None)
+            # Call handler directly so smoke/tests work without GApplication registration.
+            app._on_whats_new(None, None)
 
     def _update_whats_new_banner(self):
         if not hasattr(self, "_whats_new_banner"):
@@ -696,6 +714,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
 
         show = should_show_notice(self.config)
         self._whats_new_banner.set_revealed(bool(show))
+        if hasattr(self, "_whats_new_open_btn"):
+            self._whats_new_open_btn.set_visible(bool(show))
 
     def _update_lock_visibility(self):
         locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)
@@ -1142,9 +1162,17 @@ class ClipVaultApp(Adw.Application):
         self.quit()
 
     def _on_whats_new(self, action, param):
+        from .whats_new import mark_notice_seen
         from .whats_new_window import WhatsNewWindow
 
         self._ensure_window()
+        # Opening the page (menu or banner button) marks the notice seen and hides the banner.
+        mark_notice_seen(self.config)
+        if self.window is not None:
+            if hasattr(self.window, "_whats_new_banner"):
+                self.window._whats_new_banner.set_revealed(False)
+            if hasattr(self.window, "_whats_new_open_btn"):
+                self.window._whats_new_open_btn.set_visible(False)
         win = WhatsNewWindow(parent=self.window)
         win.present()
 

@@ -60,14 +60,37 @@ def markdown_to_pango_markup(md: str) -> str:
 
 
 def should_show_notice(config, version: str | None = None) -> bool:
+    """Show the upgrade banner only after a real version change — never on fresh install.
+
+    First run (no prior config file): record the installed version and stay quiet.
+    Existing config without our keys (upgrade from an older ClipVault): show once.
+    After dismiss/open: ``whats_new_seen_version`` matches current → hidden.
+    """
     ver = version or __version__
-    seen = ""
-    if config is not None:
-        seen = str(config.get("whats_new_seen_version", "") or "")
+    if config is None:
+        return False
+    prev = str(config.get("whats_new_last_running_version", "") or "")
+    seen = str(config.get("whats_new_seen_version", "") or "")
+    if not prev:
+        existed = bool(getattr(config, "config_existed_on_load", False))
+        if not existed:
+            # Fresh install: baseline both keys to current; never flash the banner.
+            config.set("whats_new_last_running_version", ver)
+            config.set("whats_new_seen_version", ver)
+            return False
+        # Returning user / upgrade into this feature: record running version, show until seen.
+        config.set("whats_new_last_running_version", ver)
+        return seen != ver
+    if prev != ver:
+        # Version bumped since last run
+        config.set("whats_new_last_running_version", ver)
+        return seen != ver
     return seen != ver
 
 
 def mark_notice_seen(config, version: str | None = None) -> None:
     if config is None:
         return
-    config.set("whats_new_seen_version", version or __version__)
+    ver = version or __version__
+    config.set("whats_new_seen_version", ver)
+    config.set("whats_new_last_running_version", ver)
