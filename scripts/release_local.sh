@@ -143,15 +143,7 @@ stage_ci_report_pair() {
     echo "ERROR: CI reports must be Result=PASS (md=${md_res:-none} xml=${xml_res:-none})"
     return 1
   fi
-  # Refuse publication when live repo-access was skipped in this report.
-  if grep -Eq '\| `repo-access` \| SKIP \|' "$md"; then
-    echo "ERROR: CI report shows repo-access SKIP — refuse release without a live policy check"
-    return 1
-  fi
-  if ! grep -Eq '\| `repo-access` \| PASS \|' "$md"; then
-    echo "ERROR: CI report missing repo-access PASS row — refuse release"
-    return 1
-  fi
+  # Local repo-access may be SKIP (live policy proof is the GHA check-run gate).
   cp -a "$md" "$REPORT_STAGE/ci-report.md"
   cp -a "$xml" "$REPORT_STAGE/ci-report.junit.xml"
   printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.md.sha"
@@ -161,15 +153,32 @@ stage_ci_report_pair() {
   return 0
 }
 
+# Fail closed unless GitHub Actions check-run "repo access (live)" succeeded on
+# this exact SHA. Query is paginated; newest matching run wins.
+require_gha_repo_access_live() {
+  echo "=== Require GitHub check-run: repo access (live) on $HEAD_SHA ==="
+  if [[ -n "${PUBLISH_TOKEN:-}" ]]; then
+    env GH_TOKEN="$PUBLISH_TOKEN" GITHUB_TOKEN="$PUBLISH_TOKEN" \
+      python3 ./scripts/require_repo_access_check.py "$HEAD_SHA" \
+        --annotate-md "$REPORT_STAGE/ci-report.md" \
+        --annotate-junit "$REPORT_STAGE/ci-report.junit.xml"
+  else
+    python3 ./scripts/require_repo_access_check.py "$HEAD_SHA" \
+      --annotate-md "$REPORT_STAGE/ci-report.md" \
+      --annotate-junit "$REPORT_STAGE/ci-report.junit.xml"
+  fi
+}
+
 if [[ "$SKIP_CI" -ne 1 ]]; then
   echo "=== Running local CI (required) ==="
-  # Inject policy token only into ci_local; do not pass SKIP_LIVE into release CI.
+  # Full suite including docker deb tests. Live repo-access may SKIP locally;
+  # publication is gated on the GHA check-run instead of a local owner PAT.
   if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
-    env -u CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS -u GITHUB_TOKEN -u GH_TOKEN \
+    env -u GITHUB_TOKEN -u GH_TOKEN \
       CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
       ./scripts/ci_local.sh
   else
-    env -u CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS ./scripts/ci_local.sh
+    env CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1 ./scripts/ci_local.sh
   fi
   if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
     echo "ERROR: HEAD moved during CI"
@@ -183,6 +192,8 @@ else
   # Do not clear prior reports; require evidence already on disk for this HEAD.
   stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 fi
+
+require_gha_repo_access_live
 
 MARKER=".ci_local_green_${HEAD_SHA}"
 date -u +"%Y-%m-%dT%H:%M:%SZ local CI green" >"$MARKER"

@@ -1,0 +1,43 @@
+# Live repository access policy check (owner admin-read PAT).
+# Required status check name must match the job name exactly: "repo access (live)".
+name: Repo access
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Daily drift check (UTC).
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  repo-access-live:
+    name: repo access (live)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Live repository access check
+        # Secret only on this step. Empty secret → fail closed (fork PRs included).
+        # Clear Actions GITHUB_TOKEN so the checker cannot fall back to it.
+        env:
+          CLIPVAULT_REPO_ACCESS_TOKEN: ${{ secrets.CLIPVAULT_REPO_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLIPVAULT_REPO_ACCESS_TOKEN}" ]]; then
+            echo "ERROR: CLIPVAULT_REPO_ACCESS_TOKEN secret is empty — fail closed"
+            exit 1
+          fi
+          python3 ./scripts/check_repo_access.py

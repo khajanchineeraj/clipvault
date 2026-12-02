@@ -127,18 +127,33 @@ pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
   A `pull_request` rule does **not** by itself prove required approving reviews.
   **Fails** if no token, the API errors, or `bypass_actors` is omitted/non-empty
   — never skips.
-- **Credential scoping:** set `CLIPVAULT_REPO_ACCESS_TOKEN` for the access-check
-  process only. The token must have enough repository Administration /
-  ruleset visibility for GitHub to **return** `bypass_actors` in the ruleset
-  payload (missing field → fail closed). Prefer an owner fine-grained PAT with
-  Administration: **Read and write** on this repo so bypass visibility is
-  guaranteed; a narrower token that omits the field will fail. `ci_local.sh`
-  unsets `CLIPVAULT_REPO_ACCESS_TOKEN` / `GITHUB_TOKEN` / `GH_TOKEN` from the
-  suite environment and injects the token into that one child process; the
-  checker also scrubs those vars after resolve. For a VM without that PAT, set
-  `CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1` to record an explicit SKIP for the
-  live step only (the checker itself never silently passes; `release_local.sh`
-  refuses to publish when the CI report shows repo-access was skipped).
+- **GitHub Actions (required live proof):** workflow
+  `.github/workflows/repo-access.yml`, job name exactly **`repo access (live)`**
+  (use that string in the branch protection / ruleset required-status-check
+  list). Triggers: `pull_request` → `main`, `push` → `main`,
+  `workflow_dispatch`, and a daily `schedule`. Permissions: `contents: read`
+  only. Actions are SHA-pinned. The owner admin-read PAT is the repo Actions
+  secret `CLIPVAULT_REPO_ACCESS_TOKEN`, injected **only** on the check step
+  (Actions `GITHUB_TOKEN` cleared on that step so the checker cannot fall back
+  to it). Empty secret → **FAIL** (fail closed), including fork PRs. No
+  retries.
+- **Local `ci_local`:** may set `CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1` to record
+  an explicit SKIP when no owner PAT is on the host. `ci_local.sh` still unsets
+  `CLIPVAULT_REPO_ACCESS_TOKEN` / `GITHUB_TOKEN` / `GH_TOKEN` from the suite
+  environment and injects a token into that one child only when present. The
+  checker never silently passes.
+- **Release gate:** `scripts/release_local.sh` keeps running the full local
+  suite (including docker `.deb` tests) and **allows** local `repo-access`
+  SKIP. It **refuses to publish** unless the newest GitHub check-run named
+  `repo access (live)` on the exact release commit SHA has
+  `status=completed` and `conclusion=success` (queried via
+  `GET /repos/khajanchineeraj/clipvault/commits/<sha>/check-runs`, paginated;
+  missing / pending / non-success → fail closed). The check-run id and URL are
+  written into the CI report attached to the release
+  (`scripts/require_repo_access_check.py`).
+- **Credential (Actions):** owner fine-grained PAT with enough Administration /
+  ruleset visibility for GitHub to **return** `bypass_actors` (missing field →
+  fail closed). Prefer Administration: **Read and write** on this repo.
 - **CI tooling only.** The ClipVault app itself must not use the network.
 
 ## Coverage floor
