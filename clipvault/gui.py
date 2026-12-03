@@ -1041,21 +1041,17 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             if row and hasattr(row, "_on_delete_clicked"):
                 row._on_delete_clicked(None)
             return True
-        # Enter paste — only when history/search has focus so What's new and
-        # other buttons can activate with Return.
+        # Enter paste — allow when focus is unset/history/search; let other
+        # widgets (e.g. What's new buttons) receive Return when they have focus.
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             focus = self.get_focus()
             hist = getattr(self, "history_list", None)
             search = getattr(self, "search_entry", None)
-            in_history = False
-            in_search = False
             if focus is not None:
-                if search is not None and (focus is search or focus.is_ancestor(search)):
-                    in_search = True
-                if hist is not None and (focus is hist or focus.is_ancestor(hist)):
-                    in_history = True
-            if not in_history and not in_search:
-                return False
+                in_history = hist is not None and (focus is hist or focus.is_ancestor(hist))
+                in_search = search is not None and (focus is search or focus.is_ancestor(search))
+                if not in_history and not in_search:
+                    return False
             row = self.history_list.get_selected_row() if hist is not None else None
             if row:
                 self._on_row_activated(self.history_list, row)
