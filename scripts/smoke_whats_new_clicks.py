@@ -88,9 +88,10 @@ def main() -> int:
     Adw.init()
 
     # --- Fresh install: no banner ---
+    # Do not pre-create the config dir — Config creates it and What's new writes
+    # the install marker so this is not mistaken for an upgrade.
     home = make_home()
     cfg_path = home / ".config" / "clipvault" / "config.json"
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
     crypto = CryptoManager()
     crypto.set_key(crypto.generate_key())
     storage = ClipboardStorage(crypto_manager=crypto, max_history=20)

@@ -43,12 +43,19 @@ class Config:
     def __init__(self, config_path: Path | None = None):
         if config_path is None:
             config_dir = Path.home() / ".config" / "clipvault"
+            config_dir_existed = config_dir.exists()
             config_dir.mkdir(parents=True, exist_ok=True)
             config_path = config_dir / "config.json"
+        else:
+            config_dir_existed = config_path.parent.exists()
+            config_path.parent.mkdir(parents=True, exist_ok=True)
 
         self.config_path = config_path
-        # True if a config file already existed (upgrade / returning user).
-        # Used by What's new to distinguish fresh install from upgrade.
+        # True if the config directory already existed (prior ClipVault use).
+        # What's new uses this with a marker file — not config.json existence —
+        # because upgrades may never have written config.json.
+        self.config_dir_existed_on_load = config_dir_existed
+        # Kept for compatibility; prefer config_dir_existed_on_load / install marker.
         self.config_existed_on_load = config_path.exists()
         self.config = self.DEFAULT_CONFIG.copy()
         self.load()
