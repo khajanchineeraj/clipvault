@@ -27,6 +27,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIX_RE = re.compile(r"^fix(\([^)]+\))?:", re.I)
 OPT_OUT_RE = re.compile(r"Regression-Test:\s*not-applicable\b", re.I)
+IMPORT_FAIL_RE = re.compile(
+    r"ImportError|ModuleNotFoundError|No module named|ModuleNotFound",
+    re.I,
+)
 
 
 def _git(*args: str) -> str:
@@ -46,8 +50,24 @@ def _commit_body(sha: str) -> str:
     return _git("log", "-1", "--format=%b", sha)
 
 
+def _opt_out_status(body: str) -> str:
+    """Return 'ok' (valid opt-out), 'bare' (missing reason), or 'no'."""
+    m = OPT_OUT_RE.search(body)
+    if not m:
+        return "no"
+    same = body[m.end() :].split("\n", 1)[0].strip().lstrip(": -").strip()
+    if same:
+        return "ok"
+    after = body[m.end() :]
+    lines = after.splitlines()
+    if len(lines) >= 2 and lines[1].strip():
+        return "ok"
+    return "bare"
+
+
 def _changed_tests(sha: str) -> list[str]:
-    out = _git("diff-tree", "--no-commit-id", "--name-only", "-r", sha)
+    # Added/modified only — deleted tests are not regression candidates.
+    out = _git("diff-tree", "--no-commit-id", "--name-only", "-r", "--diff-filter=AM", sha)
     tests = []
     for rel in out.splitlines():
         if rel.startswith("tests/") and rel.endswith(".py"):
@@ -59,7 +79,13 @@ def _changed_tests(sha: str) -> list[str]:
 
 
 def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
-    """Checkout parent clipvault/ into a temp tree overlay and run listed unit tests."""
+    """Checkout parent clipvault/ into a temp tree overlay and run listed unit tests.
+
+    Returns:
+      0 — at least one test failed with a real assertion/error (proves regression)
+      1 — all tests passed on parent (no regression proved)
+      2 — harness/import failure (cannot treat as regression proof)
+    """
     unit = [t for t in test_paths if t.startswith("tests/") and t.endswith(".py")]
     if not unit:
         # Only smoke scripts — treat as opt-in documented; require unit when possible
@@ -88,20 +114,30 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
             init.write_text("", encoding="utf-8")
         env = os.environ.copy()
         env["PYTHONPATH"] = str(td_path)
-        # Run each test module; success if ANY fails
+        # Run each test module; success if ANY fails with a real test failure
         any_failed = False
         for rel in unit:
             mod = rel[:-3].replace("/", ".")
-            rc = subprocess.call(
+            proc = subprocess.run(
                 [sys.executable, "-m", "unittest", mod, "-q"],
                 cwd=td_path,
                 env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
             )
-            if rc != 0:
+            if proc.returncode != 0:
+                err_blob = f"{proc.stderr or ''}{proc.stdout or ''}"
+                if IMPORT_FAIL_RE.search(err_blob):
+                    print(
+                        f"  ERROR: {mod} failed due to ImportError/ModuleNotFoundError "
+                        f"on parent {parent[:8]} — not a valid regression proof",
+                        file=sys.stderr,
+                    )
+                    tail = err_blob[-2000:] if err_blob else "(no stderr)"
+                    print(tail, file=sys.stderr)
+                    return 2
                 any_failed = True
-                print(f"  OK: {mod} fails on parent {parent[:8]} (rc={rc})")
+                print(f"  OK: {mod} fails on parent {parent[:8]} (rc={proc.returncode})")
         return 0 if any_failed else 1
 
 
@@ -130,18 +166,40 @@ def main(argv: list[str] | None = None) -> int:
         print("ERROR: could not resolve base commit for regression check", file=sys.stderr)
         return 1
 
-    commits = _commits(base, args.head)
+    try:
+        base_sha = _git("rev-parse", base)
+        head_sha = _git("rev-parse", args.head)
+    except subprocess.CalledProcessError as e:
+        print(f"ERROR: could not resolve base/head: {e}", file=sys.stderr)
+        return 1
+
+    if base_sha == head_sha:
+        print(f"FIX REGRESSION OK (empty range {base_sha[:8]}..{args.head})")
+        return 0
+
+    commits = _commits(base_sha, args.head)
+    if not commits:
+        print(f"FIX REGRESSION OK (empty range {base_sha[:8]}..{args.head})")
+        return 0
+
     fix_commits = [c for c in commits if FIX_RE.match(_commit_subject(c))]
     if not fix_commits:
-        print(f"FIX REGRESSION OK (no fix: commits in {base[:8]}..{args.head})")
+        print(f"FIX REGRESSION OK (no fix: commits in {base_sha[:8]}..{args.head})")
         return 0
 
     errors: list[str] = []
     for sha in fix_commits:
         subj = _commit_subject(sha)
         body = _commit_body(sha)
-        if OPT_OUT_RE.search(body):
+        opt = _opt_out_status(body)
+        if opt == "ok":
             print(f"NOTE: {sha[:8]} opted out ({subj})")
+            continue
+        if opt == "bare":
+            errors.append(
+                f"{sha[:8]} {subj}: Regression-Test: not-applicable requires a "
+                f"nonempty reason on the same or next line"
+            )
             continue
         tests = _changed_tests(sha)
         # Also include tests changed in the same push range after the fix
@@ -162,10 +220,15 @@ def main(argv: list[str] | None = None) -> int:
         parent = _git("rev-parse", f"{sha}^")
         print(f"Checking fix {sha[:8]} against parent {parent[:8]} with {tests}")
         rc = _run_tests_against_parent(parent, tests)
-        if rc != 0:
+        if rc == 2:
+            errors.append(
+                f"{sha[:8]} {subj}: parent-tree run failed due to import/harness error "
+                f"(cannot prove regression)"
+            )
+        elif rc != 0:
             errors.append(
                 f"{sha[:8]} {subj}: new tests did not fail on parent tree "
-                f"(need a real regression or Regression-Test: not-applicable)"
+                f"(need a real regression or Regression-Test: not-applicable <reason>)"
             )
 
     if errors:

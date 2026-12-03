@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install system packages
         run: |
@@ -95,7 +96,24 @@ jobs:
             echo "SKIP: PR label skip-fix-regression"
             exit 0
           fi
-          python3 ./scripts/check_fix_has_regression.py
+          BASE="${GITHUB_BASE_SHA:-${CLIPVAULT_PR_BASE:-}}"
+          # workflow_dispatch / empty before: resolve a real merge-base with main
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            git fetch --no-tags origin main 2>/dev/null \
+              || git fetch --no-tags origin master 2>/dev/null \
+              || true
+            BASE="$(git merge-base HEAD origin/main 2>/dev/null \
+              || git merge-base HEAD origin/master 2>/dev/null \
+              || git merge-base HEAD main 2>/dev/null \
+              || true)"
+          fi
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [[ -z "$BASE" || "$BASE" == "$HEAD_SHA" ]]; then
+            echo "OK: empty or identical base..HEAD range; nothing to check"
+            exit 0
+          fi
+          export CLIPVAULT_REGRESSION_BASE="$BASE"
+          python3 ./scripts/check_fix_has_regression.py --base "$BASE"
 
       # Mutation testing is NOT on the PR / shared test-suite path.
       # It runs only in release_local / full ci_local, and the weekly
