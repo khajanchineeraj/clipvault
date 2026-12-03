@@ -4,23 +4,35 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
-## [0.3.8] — 2026-12-02
+## [0.3.8] — 2026-12-03
+
+### Security
+
+- Tray / D-Bus recent export never honors Always-show: secret text and image thumbs stay masked for session readers; history-window reveal is UI-only
+- Remask, delete, and pin refresh the tray snapshot immediately so stale unmasked previews cannot linger
+- Mutation testing (mutmut) is release / full `ci_local` / weekly only — not on PR or quick CI — with fail-closed survivor collection and source-identity allowlisting
 
 ### Fixed
 
-- Memory-only eye/mask button persists `mask_override` on the live store (not a throwaway `to_dict()` copy); Auto-hidden icon/tooltip clarifies state and next click
-- Release asset refresh uploads files before notes that embed checksums; CI reports record git tree hash
+- Memory-only eye/mask button persists `mask_override` on the live store (not a throwaway `to_dict()` copy); Auto-hidden icon/tooltip tracks temporary reveal
+- Release asset refresh uploads files before notes that embed checksums; CI reports record the tested tree; optional junit/coverage/mutmut artifacts are staged across `dist/` wipe
+- `release_local` forces full CI (clears quick mode) and rejects reused reports unless mutmut is PASS
+- Fix-regression gate: full history fetch, empty-range OK, import/harness failures are not regression proof, opt-out requires a reason
+- What's new: dismiss does not open the page; upgrade-only notice; Return-to-paste no longer steals focus from notice buttons
+- Config saves are atomic (temp + replace) so interrupted writes cannot reset privacy defaults
+- Setuptools / Flatpak package-data includes bundled `whats_new.md`
 
 ### Added
 
 - Full GPLv3 `LICENSE` text; GUI click smoke (eye/search/pin/delete); generated `docs/TESTS.md` catalog with staleness check; per-test JUnit + coverage XML release artifacts
 - Clarified Show everything vs Auto-mask / Always-mask in Preferences
 - In-app **What's new** page (menu) plus one-time dismissible notice after a version change; notes bundled offline from CHANGELOG
+- Behavioural mutmut kills for KDF/keyring/mask paths and MemoryEntry ISO timestamps; equivalent vs accepted_untested survivor lists
 
 ### Changed
 
-- Coverage floor ratcheted to measured 62%
-- Version bump to 0.3.8
+- Overall coverage floor target documented at **90%** (per-file floors still ratchet from measured coverage)
+- Version 0.3.8 (unreleased packaging bump from 0.3.7)
 
 ## [0.3.7] — 2026-12-01
 
