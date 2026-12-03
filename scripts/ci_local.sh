@@ -250,8 +250,26 @@ echo "Required FAIL count: $FAILURES"
 # Persist machine-readable + human summary for release assets
 mkdir -p dist
 UBUNTU_IMAGES="24.04,25.10,26.04"
-# Bind the high-level report to the git tree that was tested (index write-tree).
-TREE_SHA="$(git write-tree 2>/dev/null || true)"
+# Bind the high-level report to a tree that matches the files under test
+# (worktree contents), not merely the index — unstaged edits are what the
+# suite actually executed.
+TREE_SHA=""
+if TMP_INDEX="$(mktemp 2>/dev/null)"; then
+  # Isolate from the real index so we do not stage developer changes.
+  if GIT_INDEX_FILE="$TMP_INDEX" git read-tree HEAD >/dev/null 2>&1 \
+    && GIT_INDEX_FILE="$TMP_INDEX" git add -A >/dev/null 2>&1; then
+    TREE_SHA="$(GIT_INDEX_FILE="$TMP_INDEX" git write-tree 2>/dev/null || true)"
+  fi
+  rm -f "$TMP_INDEX"
+fi
+if [[ -z "${TREE_SHA}" ]]; then
+  # Fallback: refuse a misleading index-only hash when the worktree differs.
+  if git diff --quiet HEAD -- 2>/dev/null; then
+    TREE_SHA="$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)"
+  else
+    echo "WARNING: could not hash worktree for Tree=; leaving empty (dirty tree)" >&2
+  fi
+fi
 python3 ./scripts/write_ci_report.py \
   --results "$RESULTS_TSV" \
   --md dist/ci-report.md \

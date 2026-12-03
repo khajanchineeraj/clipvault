@@ -116,18 +116,79 @@ report = Path("dist/mutmut-survivors.txt")
 equiv_path = Path("tests/mutmut_equivalent_survivors.toml")
 chunks: list[str] = []
 
-# Prefer mutmut's sqlite cache (IDs are exact). Textual `mutmut results`
-# collapses ranges (221-223) and prints per-file counts that look like IDs.
-survived_ids: list[str] = []
-survivor_count = 0
+# Survivor rows: prefer sqlite identities (file, line, mutation index). Numeric
+# cache IDs alone never authorize an allowlist hit (IDs drift across caches).
+IDENTITY_RE = re.compile(
+    r"^(?P<file>[\w./\-]+\.py):(?P<line>\d+)(?::(?P<idx>\d+))?\s*[—\-]"
+)
+
+
+def _norm_file(path: str) -> str:
+    p = path.replace("\\", "/")
+    if "clipvault/" in p:
+        p = p[p.index("clipvault/") :]
+    return p
+
+
+def load_survivors_from_cache(cache: Path) -> list[dict]:
+    con = sqlite3.connect(cache)
+    rows = con.execute(
+        """
+        SELECT m.id, sf.filename, l.line_number, m."index"
+        FROM Mutant m
+        JOIN Line l ON m.line = l.id
+        JOIN SourceFile sf ON l.sourcefile = sf.id
+        WHERE m.status = 'bad_survived'
+        ORDER BY m.id
+        """
+    ).fetchall()
+    con.close()
+    out = []
+    for mid, filename, line_number, mindex in rows:
+        out.append(
+            {
+                "id": str(mid),
+                "file": _norm_file(str(filename)),
+                "line": int(line_number),
+                "index": int(mindex),
+            }
+        )
+    return out
+
+
+survivors: list[dict] = []
 cache = Path(".mutmut-cache")
 cache_ok = cache.is_file()
 if cache_ok:
-    rows = sqlite3.connect(cache).execute(
-        "SELECT id FROM Mutant WHERE status = 'bad_survived' ORDER BY id"
-    ).fetchall()
-    survived_ids = [str(r[0]) for r in rows]
-    survivor_count = len(survived_ids)
+    try:
+        survivors = load_survivors_from_cache(cache)
+    except Exception as e:
+        chunks.append(f"cache identity join failed: {e}")
+        cache_ok = False
+
+# Machine-readable IDs (avoids parsing "(N)" / "101-103" from human results).
+result_ids_ok = False
+try:
+    rid_out = subprocess.check_output(
+        ["mutmut", "result-ids", "survived"],
+        text=True,
+        stderr=subprocess.STDOUT,
+    ).strip()
+    result_ids_ok = True
+    rid_ids = [x for x in rid_out.split() if x.isdigit()]
+    if not survivors and rid_ids:
+        survivors = [{"id": i, "file": "", "line": 0, "index": -1} for i in rid_ids]
+    elif survivors and rid_ids:
+        # Prefer cache identities; ensure ID set matches result-ids when both exist.
+        cache_ids = {s["id"] for s in survivors}
+        if cache_ids != set(rid_ids):
+            chunks.append(
+                "NOTE: .mutmut-cache survived IDs differ from "
+                f"`mutmut result-ids survived` (cache={sorted(cache_ids, key=int)} "
+                f"result-ids={rid_ids}); using cache identities"
+            )
+except Exception as e:
+    chunks.append(f"mutmut result-ids survived failed: {e}")
 
 results_ok = False
 try:
@@ -137,18 +198,19 @@ except Exception as e:
     out = f"mutmut results failed: {e}\n"
 chunks.append(out.strip())
 
-# Fail closed if we cannot collect results — do NOT treat as 0 survivors.
-if not cache_ok and not results_ok:
+collected = bool(survivors) or cache_ok or result_ids_ok or results_ok
+if not collected:
     print(
         "ERROR: cannot collect mutmut results "
-        "(no .mutmut-cache and `mutmut results` failed)",
+        "(no .mutmut-cache, result-ids, or mutmut results)",
         file=sys.stderr,
     )
     report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
     raise SystemExit(1)
 
-if survivor_count == 0 and results_ok:
-    # Fallback: expand ranges like 221-223; ignore "(N)" section counts.
+# Last-resort textual parse only when we have zero IDs from cache/result-ids.
+if not survivors and results_ok:
+    survived_ids: list[str] = []
     in_survived = False
     for line in out.splitlines():
         if re.search(r"Survived", line, re.I):
@@ -163,26 +225,13 @@ if survivor_count == 0 and results_ok:
             for a, b in re.findall(r"\b(\d+)\s*-\s*(\d+)\b", line):
                 survived_ids.extend(str(i) for i in range(int(a), int(b) + 1))
             line_wo_ranges = re.sub(r"\b\d+\s*-\s*\d+\b", " ", line)
-            survived_ids.extend(re.findall(r"\b(\d+)\b", line_wo_ranges))
-    survived_ids = sorted(set(survived_ids), key=int)
-    survivor_count = len(survived_ids)
-elif survivor_count == 0 and not results_ok and cache_ok:
-    # Cache present but empty survived set is fine; results text failed is OK.
-    pass
-elif not cache_ok and results_ok and survivor_count == 0:
-    # Textual parse already attempted above when survivor_count==0 and results_ok
-    pass
+            # Drop bare "(N)" section counts by ignoring numbers in parentheses.
+            line_wo_counts = re.sub(r"\(\s*\d+\s*\)", " ", line_wo_ranges)
+            survived_ids.extend(re.findall(r"\b(\d+)\b", line_wo_counts))
+    survivors = [{"id": i, "file": "", "line": 0, "index": -1} for i in sorted(set(survived_ids), key=int)]
 
-if not cache_ok and not results_ok:
-    # Defensive (already exited above); keep type-checkers happy.
-    raise SystemExit(1)
-
-# If cache missing and textual parse found nothing, still require that results
-# succeeded — otherwise we would silently accept "0 survivors".
-if not cache_ok and results_ok and "Survived" not in out and "survived" not in out.lower():
-    # results may say "No survivors" — treat as collected zero
+if not survivors and results_ok:
     if not re.search(r"no survivors|0 survived|Survived\s*\(0\)", out, re.I):
-        # If output is empty/garbage, fail closed
         if len(out.strip()) < 8:
             print("ERROR: mutmut results output unusable; cannot gate survivors", file=sys.stderr)
             report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
@@ -192,10 +241,11 @@ summary = Path("dist/mutmut.stdout").read_text(encoding="utf-8", errors="replace
 chunks.append("--- stdout (tail) ---")
 chunks.append(summary[-4000:])
 
-# Allowlist: [equivalent] + [accepted_untested] (legacy [survivors] = equivalent).
-def load_allowlist(path: Path) -> tuple[dict[str, str], dict[str, str]]:
-    equivalent: dict[str, str] = {}
-    accepted: dict[str, str] = {}
+
+def load_allowlist(path: Path) -> tuple[list[dict], list[dict]]:
+    """Parse allowlist; authorization uses source identity from the reason text."""
+    equivalent: list[dict] = []
+    accepted: list[dict] = []
     if not path.is_file():
         return equivalent, accepted
     section = None
@@ -212,27 +262,89 @@ def load_allowlist(path: Path) -> tuple[dict[str, str], dict[str, str]]:
             continue
         if section is None or not line or line.startswith("#"):
             continue
-        if "=" in line:
-            k, _, v = line.partition("=")
-            kid = k.strip().strip('"').strip("'")
-            reason = v.strip().strip('"').strip("'")
-            if kid.isdigit() and reason:
-                if section == "equivalent":
-                    equivalent[kid] = reason
-                else:
-                    accepted[kid] = reason
+        if "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        kid = k.strip().strip('"').strip("'")
+        reason = v.strip().strip('"').strip("'")
+        if not reason:
+            continue
+        m = IDENTITY_RE.match(reason)
+        if not m:
+            print(
+                f"ERROR: allowlist entry {kid!r} reason must start with "
+                f"'path/file.py:LINE — ...' or 'path/file.py:LINE:INDEX — ...'",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        entry = {
+            "legacy_id": kid if kid.isdigit() else None,
+            "file": _norm_file(m.group("file")),
+            "line": int(m.group("line")),
+            "index": int(m.group("idx")) if m.group("idx") is not None else None,
+            "reason": reason,
+        }
+        (equivalent if section == "equivalent" else accepted).append(entry)
     return equivalent, accepted
 
+
+def identity_key(file: str, line: int, index: int | None) -> str:
+    if index is None or index < 0:
+        return f"{file}:{line}"
+    return f"{file}:{line}:{index}"
+
+
+def entry_matches(surv: dict, entry: dict) -> bool:
+    if not surv.get("file") or surv.get("line", 0) <= 0:
+        return False
+    if _norm_file(surv["file"]) != entry["file"] or int(surv["line"]) != entry["line"]:
+        return False
+    if entry["index"] is None:
+        return True
+    return int(surv.get("index", -1)) == entry["index"]
+
+
 equivalent, accepted = load_allowlist(equiv_path)
-allowed = {**equivalent, **accepted}
-overlap = sorted(set(equivalent) & set(accepted), key=int)
-uniq = sorted(set(survived_ids), key=lambda x: int(x) if x.isdigit() else 0)
-unlisted = [i for i in uniq if i not in allowed]
-stale = [i for i in allowed if i not in set(uniq)]
-chunks.append(f"survivor_ids={','.join(uniq)}")
+allowed_entries = equivalent + accepted
+# Overlap: same source identity in both sections
+eq_keys = {identity_key(e["file"], e["line"], e["index"]) for e in equivalent}
+ac_keys = {identity_key(e["file"], e["line"], e["index"]) for e in accepted}
+overlap = sorted(eq_keys & ac_keys)
+
+unlisted: list[str] = []
+matched_entry_keys: set[str] = set()
+for s in survivors:
+    hit = next((e for e in allowed_entries if entry_matches(s, e)), None)
+    label = (
+        f"{s['id']}@{identity_key(s['file'], s['line'], s.get('index'))}"
+        if s.get("file")
+        else s["id"]
+    )
+    if hit is None:
+        # Without source identity we cannot authorize by numeric id alone.
+        unlisted.append(label)
+    else:
+        matched_entry_keys.add(identity_key(hit["file"], hit["line"], hit["index"]))
+
+stale = [
+    identity_key(e["file"], e["line"], e["index"])
+    for e in allowed_entries
+    if identity_key(e["file"], e["line"], e["index"]) not in matched_entry_keys
+]
+
+survivor_count = len(survivors)
+uniq_ids = [s["id"] for s in survivors]
+chunks.append(f"survivor_ids={','.join(uniq_ids)}")
+chunks.append(
+    "survivor_identities="
+    + ",".join(
+        identity_key(s["file"], s["line"], s.get("index")) if s.get("file") else s["id"]
+        for s in survivors
+    )
+)
 chunks.append(f"survivor_count={survivor_count}")
-chunks.append(f"listed_equivalent={','.join(sorted(equivalent, key=int))}")
-chunks.append(f"listed_accepted_untested={','.join(sorted(accepted, key=int))}")
+chunks.append(f"listed_equivalent={len(equivalent)}")
+chunks.append(f"listed_accepted_untested={len(accepted)}")
 chunks.append(f"unlisted_survivors={','.join(unlisted)}")
 chunks.append(f"stale_allowlist_entries={','.join(stale)}")
 chunks.append("results_collected=1")
@@ -242,23 +354,30 @@ print(
     f"equivalent={len(equivalent)} accepted_untested={len(accepted)} stale={len(stale)}"
 )
 if overlap:
-    print("ERROR: mutant ids listed in both [equivalent] and [accepted_untested]:")
+    print("ERROR: source identities listed in both [equivalent] and [accepted_untested]:")
     for i in overlap:
-        print(f"  - mutant {i}")
+        print(f"  - {i}")
+    raise SystemExit(2)
+if any(not s.get("file") for s in survivors) and survivors:
+    print(
+        "ERROR: survived mutants lack source identities from .mutmut-cache; "
+        "cannot authorize allowlist entries by numeric id alone",
+        file=sys.stderr,
+    )
     raise SystemExit(2)
 if unlisted:
     print(
         "ERROR: unlisted surviving mutants "
-        "(kill behaviourally, or list under [equivalent] / [accepted_untested]):"
+        "(kill behaviourally, or list under [equivalent] / [accepted_untested] "
+        "with 'file.py:LINE — reason'):"
     )
     for i in unlisted:
         print(f"  - mutant {i}")
     raise SystemExit(2)
 if stale:
-    print("WARNING: allowlist has stale ids (remove when convenient):")
+    print("WARNING: allowlist has stale identities (remove when convenient):")
     for i in stale:
-        bucket = "equivalent" if i in equivalent else "accepted_untested"
-        print(f"  - {i} [{bucket}]: {allowed.get(i)}")
+        print(f"  - {i}")
 PY
 
 COUNT=$(python3 -c "import re; t=open('$REPORT').read(); m=re.search(r'survivor_count=(\d+)', t); print(m.group(1) if m else 999)")

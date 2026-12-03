@@ -8,18 +8,11 @@ caller's real keyring/history. Exits non-zero on any traceback.
 
 from __future__ import annotations
 
-# ACTION_MARKERS for tests/ui_actions.yaml (do not remove):
-# preferences about open pause paste_recent clear panic quit show_everything
+# ACTION_MARKERS claimed only for controls this smoke actually activates.
+# Inventory: tests/ui_actions.yaml → menu.preferences / menu.about
 ACTION_MARKERS = (
     "preferences",
     "about",
-    "open",
-    "pause",
-    "paste_recent",
-    "clear",
-    "panic",
-    "quit",
-    "show_everything",
 )
 
 
@@ -141,13 +134,14 @@ def main() -> int:
             # Toggle lock views if available
             win._update_lock_visibility()
             win.refresh_history()
-            # Preferences
+            # Preferences (menu.preferences)
             prefs = PreferencesWindow(
                 win, config, storage.get_stats(), lock_mgr=lock_mgr, daemon=None
             )
             prefs.present()
-            # About
+            # About (menu.about)
             app.activate_action("about", None)
+            _ = ACTION_MARKERS
             # Hide (must not shut down app)
             win.set_visible(False)
             assert app.get_is_registered()

@@ -66,6 +66,17 @@ def main() -> int:
     finally:
         json_path.unlink(missing_ok=True)
 
+    meta = payload.get("meta") or {}
+    # Line-only reports leave branch counters at 0 and would falsely pass
+    # "100% line+branch". Require an explicit branch measurement flag.
+    if not meta.get("branch_coverage"):
+        print(
+            "ERROR: coverage report did not measure branches "
+            "(meta.branch_coverage is not true) — re-run with branch coverage enabled",
+            file=sys.stderr,
+        )
+        return 1
+
     files = payload.get("files", {})
     errors: list[str] = []
     for rel in SECURITY:

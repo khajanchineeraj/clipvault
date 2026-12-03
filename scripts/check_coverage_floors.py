@@ -43,8 +43,8 @@ def _parse_floors(text: str) -> tuple[int, dict[str, int]]:
     return overall, files
 
 
-def _line_table() -> dict[str, int]:
-    """Return relative path → line coverage percent (0–100)."""
+def _line_table() -> dict[str, float]:
+    """Return relative path → exact line coverage percent (0–100, unrounded)."""
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
         json_path = Path(tf.name)
     try:
@@ -68,11 +68,13 @@ def _line_table() -> dict[str, int]:
     finally:
         json_path.unlink(missing_ok=True)
 
-    table: dict[str, int] = {}
+    table: dict[str, float] = {}
     totals = payload.get("totals", {})
     n = int(totals.get("num_statements") or 0)
     c = int(totals.get("covered_lines") or 0)
-    table["TOTAL"] = 100 if n == 0 else int(round(100.0 * c / n))
+    # Keep exact percentages so a 100% floor fails when any statement is uncovered
+    # (int(round(249/250*100)) == 100 would falsely pass).
+    table["TOTAL"] = 100.0 if n == 0 else (100.0 * c / n)
 
     for key, info in payload.get("files", {}).items():
         rel = key.replace("\\", "/")
@@ -83,7 +85,7 @@ def _line_table() -> dict[str, int]:
         summary = info.get("summary", {})
         n_stmt = int(summary.get("num_statements") or 0)
         covered = int(summary.get("covered_lines") or 0)
-        pct = 100 if n_stmt == 0 else int(round(100.0 * covered / n_stmt))
+        pct = 100.0 if n_stmt == 0 else (100.0 * covered / n_stmt)
         table[rel] = pct
     return table
 
@@ -103,13 +105,13 @@ def main(argv: list[str] | None = None) -> int:
     if total is None:
         errors.append("could not parse TOTAL from coverage data")
     elif total < overall_floor:
-        errors.append(f"TOTAL {total}% < overall floor {overall_floor}%")
+        errors.append(f"TOTAL {total:g}% < overall floor {overall_floor}%")
     for path, floor in sorted(file_floors.items()):
         pct = table.get(path)
         if pct is None:
             errors.append(f"missing coverage row for {path} (floor {floor}%)")
         elif pct < floor:
-            errors.append(f"{path}: {pct}% < floor {floor}%")
+            errors.append(f"{path}: {pct:g}% < floor {floor}%")
     if errors:
         print("COVERAGE FLOORS FAILED:", file=sys.stderr)
         for e in errors:
@@ -117,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(
         f"COVERAGE FLOORS OK (overall>={overall_floor}%, "
-        f"{len(file_floors)} file floors; TOTAL={total}%)"
+        f"{len(file_floors)} file floors; TOTAL={total:g}%)"
     )
     return 0
 

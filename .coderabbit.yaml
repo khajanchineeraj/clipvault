@@ -34,4 +34,4 @@ reviews:
     drafts: false
     base_branches:
       - main
-      - "cursor/**"
+      - "^cursor/.*$"

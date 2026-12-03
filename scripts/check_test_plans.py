@@ -69,12 +69,15 @@ def main(argv: list[str] | None = None) -> int:
     for plan in plans:
         cur_case = None
         for line in plan.read_text(encoding="utf-8").splitlines():
-            m = CASE_RE.match(line.strip()) if line.strip().startswith("- case:") else None
             if line.strip().startswith("- case:"):
                 m = CASE_RE.match(line.strip())
                 if not m:
                     errors.append(f"{plan.name}: bad case line: {line}")
                     continue
+                # Report the previous case before replacing, or a mid-plan case
+                # without a mapping is silently dropped.
+                if cur_case:
+                    errors.append(f"{plan.name}:{cur_case}: case has no test:/smoke: mapping")
                 cur_case = m.group(1)
                 cases += 1
                 continue

@@ -201,18 +201,15 @@ def main(argv: list[str] | None = None) -> int:
                 f"nonempty reason on the same or next line"
             )
             continue
-        tests = _changed_tests(sha)
-        # Also include tests changed in the same push range after the fix
-        # (batched fix+test commits): look at sha..HEAD test files touching same area — keep simple: same commit only, else scan remaining
-        if not tests:
-            # allow following commit that only adds tests
-            idx = commits.index(sha)
-            for later in commits[idx + 1 :]:
-                if FIX_RE.match(_commit_subject(later)):
-                    break
-                tests.extend(_changed_tests(later))
-                if tests:
-                    break
+        tests = list(_changed_tests(sha))
+        # Always collect descendant test candidates until the next fix:
+        # commit. A fix that already touches a test can still land its real
+        # regression in a follow-up commit in the same push range.
+        idx = commits.index(sha)
+        for later in commits[idx + 1 :]:
+            if FIX_RE.match(_commit_subject(later)):
+                break
+            tests.extend(_changed_tests(later))
         tests = sorted(set(tests))
         if not tests:
             errors.append(f"{sha[:8]} {subj}: no test/smoke file changes for fix:")

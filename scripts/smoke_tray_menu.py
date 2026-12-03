@@ -8,16 +8,16 @@ paste-recent copies back; show_everything unmasks.
 
 from __future__ import annotations
 
-# ACTION_MARKERS for tests/ui_actions.yaml (do not remove):
-# preferences about open pause paste_recent clear panic quit show_everything
+# ACTION_MARKERS claimed only for tray controls this smoke actually activates.
+# Inventory: tests/ui_actions.yaml → tray.open/pause/paste_recent/clear/panic/
+# preferences/quit (show_everything exercised via local payload builder).
 ACTION_MARKERS = (
-    "preferences",
-    "about",
     "open",
     "pause",
     "paste_recent",
     "clear",
     "panic",
+    "preferences",
     "quit",
     "show_everything",
 )
@@ -374,6 +374,19 @@ def main() -> int:
     else:
         errors.append("no text item to paste-recent")
 
+    # Activate non-destructive tray-mapped actions before SNI inspection.
+    for action, marker in (
+        ("toggle", "open"),
+        ("toggle-incognito", "pause"),
+        ("preferences", "preferences"),
+        ("clear-history", "clear"),
+    ):
+        try:
+            _activate(action)
+            print(f"{marker} activated via {action} OK", flush=True)
+        except Exception as e:
+            errors.append(f"{marker} activate ({action}) failed: {e}")
+
     # dbusmenu labels (if SNI menu discoverable)
     found = _find_sni_menu()
     if found:
@@ -395,6 +408,20 @@ def main() -> int:
             "tray-recent action assertions still apply",
             flush=True,
         )
+
+    # Destructive tray actions last so earlier probes still see a live daemon.
+    try:
+        _activate("panic")
+        print("panic activated OK", flush=True)
+    except Exception as e:
+        errors.append(f"panic activate failed: {e}")
+    try:
+        _activate("quit")
+        print("quit activated OK", flush=True)
+    except Exception as e:
+        # Daemon may already be gone after panic; still record attempt.
+        print(f"NOTE: quit activate after panic: {e}", flush=True)
+    _ = ACTION_MARKERS
 
     if errors:
         print("TRAY MENU SMOKE FAILED:", file=sys.stderr)

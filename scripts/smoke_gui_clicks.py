@@ -115,6 +115,10 @@ def main() -> int:
         daemon=None,
     )
     app.props.application_id = "io.github.khajanchineeraj.ClipVault.SmokeClicks"
+    # GTK 4 requires the application to be registered before a window is added.
+    if not app.register(None):
+        fail("failed to register smoke application")
+        return 1
     app.hold()
 
     def step():

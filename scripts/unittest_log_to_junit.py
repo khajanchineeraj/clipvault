@@ -9,31 +9,61 @@ import re
 from pathlib import Path
 from xml.etree.ElementTree import Element, ElementTree, SubElement
 
-# test_foo (module.Class.test_foo) ... ok|FAIL|ERROR|skipped 'reason'
+# Undocumented / single-line verbose:
+#   test_foo (module.Class.test_foo) ... ok|FAIL|ERROR|skipped 'reason'
 LINE_RE = re.compile(
     r"^(?P<label>.+?) \((?P<id>[^)]+)\) \.\.\. (?P<status>ok|FAIL|ERROR|skipped(?: '.*')?)$"
 )
+# Documented tests (Python 3.10+): identity on one line, docstring + status next:
+#   test_foo (module.Class.test_foo)
+#   docstring here ... ok
+IDENTITY_RE = re.compile(r"^(?P<label>.+?) \((?P<id>[^)]+)\)$")
+DOC_STATUS_RE = re.compile(
+    r"^(?P<doc>.*) \.\.\. (?P<status>ok|FAIL|ERROR|skipped(?: '.*')?)$"
+)
+
+
+def _status_fields(status_raw: str) -> tuple[str, str]:
+    note = ""
+    if status_raw.startswith("skipped"):
+        status = "SKIP"
+        if "'" in status_raw:
+            note = status_raw.split("'", 1)[-1].rstrip("'")
+    elif status_raw in ("FAIL", "ERROR"):
+        status = "FAIL"
+    else:
+        status = "PASS"
+    return status, note
 
 
 def parse_log(text: str) -> list[tuple[str, str, str, str]]:
     rows: list[tuple[str, str, str, str]] = []
+    pending: tuple[str, str] | None = None
     for line in text.splitlines():
-        m = LINE_RE.match(line.strip())
-        if not m:
+        s = line.strip()
+        if not s:
             continue
-        label = m.group("label").strip()
-        tid = m.group("id").strip()
-        status_raw = m.group("status")
-        note = ""
-        if status_raw.startswith("skipped"):
-            status = "SKIP"
-            if "'" in status_raw:
-                note = status_raw.split("'", 1)[-1].rstrip("'")
-        elif status_raw in ("FAIL", "ERROR"):
-            status = "FAIL"
-        else:
-            status = "PASS"
-        rows.append((tid, label, status, note))
+        m = LINE_RE.match(s)
+        if m:
+            pending = None
+            status, note = _status_fields(m.group("status"))
+            rows.append((m.group("id").strip(), m.group("label").strip(), status, note))
+            continue
+        if pending is not None:
+            m_doc = DOC_STATUS_RE.match(s)
+            if m_doc:
+                label, tid = pending
+                pending = None
+                status, note = _status_fields(m_doc.group("status"))
+                doc = m_doc.group("doc").strip()
+                rows.append((tid, doc or label, status, note))
+                continue
+        m_id = IDENTITY_RE.match(s)
+        if m_id:
+            pending = (m_id.group("label").strip(), m_id.group("id").strip())
+            continue
+        # Unrecognized line — drop any stale pending identity.
+        pending = None
     return rows
 
 
