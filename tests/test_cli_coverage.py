@@ -357,7 +357,10 @@ class TestCliMainBranches(unittest.TestCase):
             "panic": mock.patch("clipvault.cli.panic_cmd", return_value=0),
         }
         for cmd, p in patches.items():
-            with p as m, mock.patch("sys.argv", ["clipvault", cmd] + (["--yes"] if cmd == "panic" else [])):
+            with (
+                p as m,
+                mock.patch("sys.argv", ["clipvault", cmd] + (["--yes"] if cmd == "panic" else [])),
+            ):
                 self.assertEqual(cli.main(), 0)
                 m.assert_called_once()
 

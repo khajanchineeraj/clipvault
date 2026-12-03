@@ -11,9 +11,8 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from clipvault import APP_ID
+from clipvault import APP_ID, compositor, desktop_cleanup, paths
 from clipvault import autostart as autostart_mod
-from clipvault import compositor, desktop_cleanup, paths
 from clipvault.config import Config
 from clipvault.image_preview import (
     MAX_DECODE_DIMENSION,
@@ -478,9 +477,7 @@ class TestDesktopCleanupCoverage(unittest.TestCase):
             apps = data_home / "applications"
             apps.mkdir(parents=True)
             legacy = apps / "clipvault.desktop"
-            legacy.write_text(
-                "[Desktop Entry]\nName=ClipVault\nExec=clipvault show\n"
-            )
+            legacy.write_text("[Desktop Entry]\nName=ClipVault\nExec=clipvault show\n")
             with (
                 mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data_home)}),
                 mock.patch("pathlib.Path.unlink", side_effect=OSError("busy")),

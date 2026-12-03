@@ -130,7 +130,6 @@ def main() -> int:
     app.props.application_id = "io.github.khajanchineeraj.ClipVault.SmokeWhatsNew"
     app.hold()
 
-
     def step():
         try:
             win = ClipboardHistoryWindow(

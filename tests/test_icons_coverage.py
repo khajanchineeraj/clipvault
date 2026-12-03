@@ -52,7 +52,7 @@ class TestIconHelpers(unittest.TestCase):
         bad.__truediv__ = Path.__truediv__
         with mock.patch.object(Path, "resolve", side_effect=OSError("x")):
             # Use a real non-system path with resolve failing via wrapper
-            p = Path("/tmp/clipvault-icons-test")
+            Path("/tmp/clipvault-icons-test")
             # Direct call with patched resolve on instance is awkward; just cover parents loop OSError
             self.assertFalse(icons._is_system_path(Path("/home/ubuntu")))
 
@@ -143,7 +143,7 @@ class TestIconHelpers(unittest.TestCase):
     def test_set_button_icon_with_set_icon_name(self):
         button = mock.Mock()
         button.set_icon_name = mock.Mock()
-        child = mock.Mock()
+        mock.Mock()
         # isinstance(child, Gtk.Image) — use real Gtk.Image if possible
         try:
             import gi
@@ -166,7 +166,9 @@ class TestIconHelpers(unittest.TestCase):
         with (
             mock.patch.object(icons, "install_icon_theme"),
             mock.patch.object(icons, "_theme_has", return_value=False),
-            mock.patch.object(icons, "fallback_svg_path", return_value=icons.fallback_svg_path("pin")),
+            mock.patch.object(
+                icons, "fallback_svg_path", return_value=icons.fallback_svg_path("pin")
+            ),
         ):
             try:
                 import gi
@@ -223,7 +225,9 @@ class TestIconHelpers(unittest.TestCase):
         with (
             mock.patch.object(icons, "install_icon_theme"),
             mock.patch.object(icons, "_theme_has", return_value=False),
-            mock.patch.object(icons, "fallback_svg_path", return_value=icons.fallback_svg_path("pin")),
+            mock.patch.object(
+                icons, "fallback_svg_path", return_value=icons.fallback_svg_path("pin")
+            ),
         ):
             icons.ensure_image_fallback(img, "pin", size=16)
             img.set_from_pixbuf.assert_called()

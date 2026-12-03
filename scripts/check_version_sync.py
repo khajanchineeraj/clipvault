@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         sm = re.search(r'(?m)^version:\s*"([^"]+)"', snap.read_text(encoding="utf-8"))
         if not sm or sm.group(1) != expected:
             errors.append(
-                f"snap/snapcraft.yaml: version must be \"{expected}\", "
+                f'snap/snapcraft.yaml: version must be "{expected}", '
                 f"got {sm.group(1) if sm else None}"
             )
 

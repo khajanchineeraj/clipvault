@@ -44,7 +44,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["B018"]
+"tests/*" = ["B018", "SIM117"]
 "scripts/*" = ["E402"]
 # PyGObject requires gi.require_version() before repository imports
 "clipvault/daemon.py" = ["E402"]

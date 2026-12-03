@@ -151,7 +151,9 @@ class TestMonitorCoverage(unittest.TestCase):
                 return_value=loader,
             ),
             mock.patch("clipvault.monitor.Gdk.Texture.new_for_pixbuf", return_value=texture),
-            mock.patch("clipvault.monitor.Gdk.ContentProvider.new_for_value", return_value=mock.Mock()),
+            mock.patch(
+                "clipvault.monitor.Gdk.ContentProvider.new_for_value", return_value=mock.Mock()
+            ),
         ):
             mon.set_clipboard_image(b"\x89PNG\r\n")
             mon.clipboard.set_content.assert_called()
@@ -244,7 +246,6 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
         mon = WaylandClipboardMonitor()
         mon._monitoring = True
         mon.paused = True
-        calls = {"n": 0}
 
         def lines():
             yield _WATCH_MARK
@@ -274,7 +275,9 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
 
         with (
             mock.patch.object(mon, "_spawn_watch", side_effect=boom),
-            mock.patch("clipvault.wayland_monitor.time.sleep", side_effect=lambda s: sleeps.append(s)),
+            mock.patch(
+                "clipvault.wayland_monitor.time.sleep", side_effect=lambda s: sleeps.append(s)
+            ),
         ):
             mon._monitor_text()
         self.assertEqual(calls["n"], 2)

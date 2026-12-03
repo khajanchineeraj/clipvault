@@ -22,15 +22,15 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from clipvault import KEYRING_SCHEMA
 from clipvault.crypto import CryptoManager, FallbackKeyringManager, GnomeKeyringManager
 from clipvault.lock import LockManager
-from clipvault.memory_store import MemoryEntry, MemorySensitiveStore, _HAS_MLOCK
+from clipvault.memory_store import _HAS_MLOCK, MemoryEntry, MemorySensitiveStore
 from clipvault.sandbox import SandboxInfo, detect_sandbox, probe_wl_paste, request_background_portal
 from clipvault.secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
     MASK_OVERRIDE_ALWAYS_SHOW,
     MASK_OVERRIDE_AUTO,
     PASSWORD_MANAGER_HINT_MIMES,
-    SecretDetector,
     VALID_MASK_OVERRIDES,
+    SecretDetector,
     _load_dictionary_words,
     _path_executables,
     clear_detector_caches,
@@ -362,12 +362,14 @@ class TestCryptoBehaviour(unittest.TestCase):
         gi = mock.MagicMock()
         gi.repository.Secret = secret
         require = mock.Mock()
-        with mock.patch.dict(
-            sys.modules,
-            {"gi": gi, "gi.repository": gi.repository, "gi.repository.Secret": secret},
+        with (
+            mock.patch.dict(
+                sys.modules,
+                {"gi": gi, "gi.repository": gi.repository, "gi.repository.Secret": secret},
+            ),
+            mock.patch("gi.require_version", require),
         ):
-            with mock.patch("gi.require_version", require):
-                gk = GnomeKeyringManager()
+            gk = GnomeKeyringManager()
         require.assert_called_with("Secret", "1")
         secret.Schema.new.assert_called()
         schema_args = secret.Schema.new.call_args
@@ -410,15 +412,17 @@ class TestCryptoBehaviour(unittest.TestCase):
 
         require = mock.Mock(side_effect=_require)
         env = {k: v for k, v in os.environ.items() if k != "CLIPVAULT_FORCE_FILE_KEYRING"}
-        with mock.patch.dict(os.environ, env, clear=True):
-            with mock.patch.dict(
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.dict(
                 sys.modules,
                 {"gi": gi, "gi.repository": gi.repository, "gi.repository.Secret": secret},
-            ):
-                with mock.patch("gi.require_version", require):
-                    from clipvault.crypto import get_keyring_manager
+            ),
+            mock.patch("gi.require_version", require),
+        ):
+            from clipvault.crypto import get_keyring_manager
 
-                    mgr = get_keyring_manager()
+            mgr = get_keyring_manager()
         require.assert_any_call("Secret", "1")
         self.assertIsInstance(mgr, GnomeKeyringManager)
 
@@ -552,7 +556,15 @@ class TestStorageBehaviour(unittest.TestCase):
         e = entries[0]
         self.assertEqual(e["mask_override"], MASK_OVERRIDE_AUTO)
         self.assertEqual(e["text"], "hello")
-        for key in ("id", "type", "timestamp", "pinned", "marked_sensitive", "mask_override", "text"):
+        for key in (
+            "id",
+            "type",
+            "timestamp",
+            "pinned",
+            "marked_sensitive",
+            "mask_override",
+            "text",
+        ):
             self.assertIn(key, e)
         st.add_text("second")
         self.assertEqual(len(st.get_history(limit=1)), 1)
@@ -693,7 +705,9 @@ class TestSandboxBehaviour(unittest.TestCase):
                 "clipvault.sandbox.detect_sandbox",
                 return_value=SandboxInfo(kind="flatpak", app_path="org.example.App"),
             ),
-            mock.patch.dict(sys.modules, {"gi": mock.MagicMock(), "gi.repository": mock.MagicMock()}),
+            mock.patch.dict(
+                sys.modules, {"gi": mock.MagicMock(), "gi.repository": mock.MagicMock()}
+            ),
         ):
             gi = sys.modules["gi"]
             gi.require_version = mock.Mock(side_effect=ValueError("no portal"))

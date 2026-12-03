@@ -82,9 +82,7 @@ class TestSecretsFull(unittest.TestCase):
         self.assertEqual(self.d._negative_signal("x" * 70), "too_long")
 
     def test_should_mask_enable_off_and_marked(self):
-        self.assertFalse(
-            self.d.should_mask_in_ui("x", enable_masking=False, mask_override="bogus")
-        )
+        self.assertFalse(self.d.should_mask_in_ui("x", enable_masking=False, mask_override="bogus"))
         self.assertTrue(self.d.should_mask_in_ui("x", is_marked_sensitive=True))
 
     def test_safe_notification_paths(self):
@@ -176,7 +174,6 @@ class TestSecretsFull(unittest.TestCase):
         self.assertEqual(charset_classes("  "), set())
 
 
-
 class TestMemoryFull(unittest.TestCase):
     def test_secure_zero_and_image_dict(self):
         buf = bytearray(b"abcd")
@@ -261,8 +258,7 @@ class TestStorageFull(unittest.TestCase):
         conn.close()
         ClipboardStorage(db_path=db, crypto_manager=self.crypto)
         cols = {
-            r[1]
-            for r in sqlite3.connect(str(db)).execute("PRAGMA table_info(clipboard_history)")
+            r[1] for r in sqlite3.connect(str(db)).execute("PRAGMA table_info(clipboard_history)")
         }
         self.assertIn("mask_override", cols)
 
@@ -282,7 +278,10 @@ class TestStorageFull(unittest.TestCase):
 
     def test_auto_expire_and_clear_all(self):
         st = ClipboardStorage(
-            db_path=self.root / "e.db", crypto_manager=self.crypto, auto_expire_days=1, max_history=2
+            db_path=self.root / "e.db",
+            crypto_manager=self.crypto,
+            auto_expire_days=1,
+            max_history=2,
         )
         st.add_text("a")
         st.add_text("b")

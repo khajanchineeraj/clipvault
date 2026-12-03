@@ -22,6 +22,8 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+import contextlib
+
 from gi.repository import Adw, GLib
 
 from clipvault.autoclear import AutoClearManager
@@ -135,7 +137,9 @@ def main() -> None:
                 state["step"] = 4
                 return True
             if s == 4:
-                prefs = PreferencesWindow(app.window, config, storage.get_stats(), lock_mgr=lock_mgr)
+                prefs = PreferencesWindow(
+                    app.window, config, storage.get_stats(), lock_mgr=lock_mgr
+                )
                 prefs.present()
                 app._prefs = prefs
                 state["step"] = 5
@@ -159,10 +163,8 @@ def main() -> None:
             return False
         except Exception as e:
             state["error"] = e
-            try:
+            with contextlib.suppress(Exception):
                 app.quit()
-            except Exception:
-                pass
             return False
 
     app.props.application_id = "io.github.khajanchineeraj.ClipVault.Screenshot"

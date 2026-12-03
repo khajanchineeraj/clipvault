@@ -207,13 +207,18 @@ def main() -> int:
                     nonlocal panic_btn
                     if panic_btn is not None:
                         return
-                    if isinstance(widget, Gtk.Button) and (widget.get_label() or "") == "Panic Wipe":
+                    if (
+                        isinstance(widget, Gtk.Button)
+                        and (widget.get_label() or "") == "Panic Wipe"
+                    ):
                         panic_btn = widget
                         return
                     child = widget.get_first_child() if hasattr(widget, "get_first_child") else None
                     while child is not None:
                         _find_panic(child)
-                        child = child.get_next_sibling() if hasattr(child, "get_next_sibling") else None
+                        child = (
+                            child.get_next_sibling() if hasattr(child, "get_next_sibling") else None
+                        )
 
                 _find_panic(prefs)
                 if panic_btn is None:

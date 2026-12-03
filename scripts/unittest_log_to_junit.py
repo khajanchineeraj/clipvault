@@ -18,9 +18,7 @@ LINE_RE = re.compile(
 #   test_foo (module.Class.test_foo)
 #   docstring here ... ok
 IDENTITY_RE = re.compile(r"^(?P<label>.+?) \((?P<id>[^)]+)\)$")
-DOC_STATUS_RE = re.compile(
-    r"^(?P<doc>.*) \.\.\. (?P<status>ok|FAIL|ERROR|skipped(?: '.*')?)$"
-)
+DOC_STATUS_RE = re.compile(r"^(?P<doc>.*) \.\.\. (?P<status>ok|FAIL|ERROR|skipped(?: '.*')?)$")
 
 
 def _status_fields(status_raw: str) -> tuple[str, str]:
