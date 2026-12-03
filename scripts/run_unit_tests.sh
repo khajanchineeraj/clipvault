@@ -96,7 +96,8 @@ run_tray_menu_smoke() {
   fi
 
   # Quick probe: existing session daemon answers Actions.Describe?
-  if python3 - <<'PROBE' 2>/dev/null; then
+  # Hard wall-clock timeout — Gio.bus_get_sync can hang forever on a broken bus.
+  if timeout 3s python3 - <<'PROBE' 2>/dev/null; then
 import sys
 try:
     import gi
