@@ -118,13 +118,22 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
         any_failed = False
         for rel in unit:
             mod = rel[:-3].replace("/", ".")
-            proc = subprocess.run(
-                [sys.executable, "-m", "unittest", mod, "-q"],
-                cwd=td_path,
-                env=env,
-                capture_output=True,
-                text=True,
-            )
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-m", "unittest", mod, "-q"],
+                    cwd=td_path,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+            except subprocess.TimeoutExpired:
+                print(
+                    f"  ERROR: {mod} timed out on parent {parent[:8]} "
+                    f"(not a valid regression proof)",
+                    file=sys.stderr,
+                )
+                return 2
             if proc.returncode != 0:
                 err_blob = f"{proc.stderr or ''}{proc.stdout or ''}"
                 if IMPORT_FAIL_RE.search(err_blob):
