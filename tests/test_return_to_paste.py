@@ -10,7 +10,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gdk  # noqa: E402
+from gi.repository import Gdk, Gtk  # noqa: E402
 
 from clipvault.gui import ClipboardHistoryWindow  # noqa: E402
 
@@ -38,6 +38,28 @@ class TestReturnToPaste(unittest.TestCase):
         win, row = _fake_window(focus=None)
         self.assertTrue(_press_return(win))
         win._on_row_activated.assert_called_once_with(win.history_list, row)
+
+
+class TestReturnToPasteButtons(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not Gtk.init_check():
+            raise unittest.SkipTest("EXPLICIT: DISPLAY required to construct GTK buttons")
+
+    def test_return_pastes_when_filter_toggle_has_focus(self):
+        """A focused filter ToggleButton must not block Return-to-paste."""
+        win, row = _fake_window(focus=Gtk.ToggleButton(label="Text"))
+        win._whats_new_open_btn = Gtk.Button(label="What's new")
+        self.assertTrue(_press_return(win))
+        win._on_row_activated.assert_called_once_with(win.history_list, row)
+
+    def test_return_left_to_focused_whats_new_button(self):
+        """Return on the focused What's new button activates it, not paste."""
+        btn = Gtk.Button(label="What's new")
+        win, _row = _fake_window(focus=btn)
+        win._whats_new_open_btn = btn
+        self.assertFalse(_press_return(win))
+        win._on_row_activated.assert_not_called()
 
 
 if __name__ == "__main__":

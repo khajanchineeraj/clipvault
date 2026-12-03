@@ -1041,10 +1041,11 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             if row and hasattr(row, "_on_delete_clicked"):
                 row._on_delete_clicked(None)
             return True
-        # Enter paste — do not steal Return from buttons (What's new, etc.).
+        # Enter paste — do not steal Return from the What's new button.
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             focus = self.get_focus()
-            if focus is not None and isinstance(focus, Gtk.Button):
+            wn = getattr(self, "_whats_new_open_btn", None)
+            if focus is not None and wn is not None and focus is wn:
                 return False
             hist = getattr(self, "history_list", None)
             row = self.history_list.get_selected_row() if hist is not None else None
