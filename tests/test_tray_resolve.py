@@ -54,7 +54,7 @@ class TestTrayIndicatorExtras(unittest.TestCase):
             tray = TrayIndicator()
             tray.start()
         self.assertFalse(tray.is_available())
-        self.assertTrue(tray._last_error or tray._last_exit_code is None)
+        self.assertTrue(tray._last_error)
 
 
 if __name__ == "__main__":

@@ -203,7 +203,15 @@ class TestPanicCoverage(unittest.TestCase):
                 memory_store=mem,
                 clear_clipboard=bad_clip,
             )
-            with mock.patch.object(panic, "_wipe_db_files", side_effect=RuntimeError("db")):
+            pid = Path(td) / "clipvault.pid"
+            legacy = Path(td) / "legacy.pid"
+            pid.write_text("1")
+            legacy.write_text("2")
+            with (
+                mock.patch.object(panic, "_wipe_db_files", side_effect=RuntimeError("db")),
+                mock.patch("clipvault.paths.pid_file_path", return_value=pid),
+                mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy),
+            ):
                 results = panic.wipe()
             self.assertFalse(results["memory"])
             self.assertFalse(results["clipboard"])
@@ -217,7 +225,15 @@ class TestPanicCoverage(unittest.TestCase):
             cfg = Path(td) / "missing-config"
             data.mkdir()
             panic = PanicWipe(data_dir=data, config_dir=cfg)
-            panic._wipe_caches()
+            pid = Path(td) / "clipvault.pid"
+            legacy = Path(td) / "legacy.pid"
+            pid.write_text("1")
+            legacy.write_text("2")
+            with (
+                mock.patch("clipvault.paths.pid_file_path", return_value=pid),
+                mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy),
+            ):
+                panic._wipe_caches()
             victim = data / "x.bin"
             victim.write_bytes(b"abc")
             with mock.patch("builtins.open", side_effect=OSError("nope")):
@@ -797,7 +813,8 @@ class TestTrayRecentCoverage(unittest.TestCase):
         b64, w, h = _thumb_b64_from_image(_png(40, 20))
         # Gdk may be unavailable in headless CI — both outcomes are defined
         if b64 is None:
-            self.assertEqual((w, h), (0, 0))
+            # Texture load fail → (0,0); serialize fail → fixture dims
+            self.assertIn((w, h), {(0, 0), (40, 20)})
         else:
             self.assertIsInstance(b64, str)
             self.assertGreater(len(b64), 0)

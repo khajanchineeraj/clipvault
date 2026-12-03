@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **333** tests.
+Total: **650** tests.
 
 | Test | Description |
 |------|-------------|
@@ -63,6 +63,40 @@ Total: **333** tests.
 | `tests.test_cli.TestCliMain.test_main_status` | test main status |
 | `tests.test_cli.TestCliMain.test_main_show` | test main show |
 | `tests.test_cli.TestCliMain.test_main_no_command_toggles` | test main no command toggles |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_systemd_stop_success` | test systemd stop success |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_dbus_name_has_owner_true` | test dbus name has owner true |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_dbus_name_has_owner_false_and_errors` | test dbus name has owner false and errors |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_systemd_start_ok_and_errors` | test systemd start ok and errors |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_wait_for_daemon_via_name` | test wait for daemon via name |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_wait_for_daemon_via_pid_then_activate` | test wait for daemon via pid then activate |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_wait_for_daemon_timeout` | test wait for daemon timeout |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_spawn_daemon_background_uses_which` | test spawn daemon background uses which |
+| `tests.test_cli_coverage.TestCliSystemdAndDbus.test_spawn_daemon_background_falls_back_to_module` | test spawn daemon background falls back to module |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_launch_already_running` | test launch already running |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_launch_spawn_and_show` | test launch spawn and show |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_launch_spawn_oserror_falls_back_systemd` | test launch spawn oserror falls back systemd |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_launch_wait_fails` | test launch wait fails |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_launch_running_but_show_fails` | test launch running but show fails |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_launch_with_existing_pid_waits` | test launch with existing pid waits |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_systemd` | test stop via systemd |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_systemd_fails` | test stop systemd fails |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_pid_kill` | test stop via pid kill |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_pid_kill_fails` | test stop pid kill fails |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_with_pid` | test status systemd with pid |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_without_pid` | test status systemd without pid |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_print_tray_status_running` | test print tray status running |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_print_tray_status_log_errors` | test print tray status log errors |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_print_tray_status_pgrep_missing` | test print tray status pgrep missing |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_autostart_failures_and_unknown` | test autostart failures and unknown |
+| `tests.test_cli_coverage.TestCliHistoryStatsPanicShortcut.test_clear_history_no_key` | test clear history no key |
+| `tests.test_cli_coverage.TestCliHistoryStatsPanicShortcut.test_clear_history_ok` | test clear history ok |
+| `tests.test_cli_coverage.TestCliHistoryStatsPanicShortcut.test_stats_no_key_and_ok` | test stats no key and ok |
+| `tests.test_cli_coverage.TestCliHistoryStatsPanicShortcut.test_panic_standalone_wipe` | test panic standalone wipe |
+| `tests.test_cli_coverage.TestCliHistoryStatsPanicShortcut.test_shortcut_install_remove_show_unknown` | test shortcut install remove show unknown |
+| `tests.test_cli_coverage.TestCliMainBranches.test_main_launch_stop_clear_stats_panic` | test main launch stop clear stats panic |
+| `tests.test_cli_coverage.TestCliMainBranches.test_main_autostart_and_shortcut` | test main autostart and shortcut |
+| `tests.test_cli_coverage.TestCliMainBranches.test_main_extension_install_and_status` | test main extension install and status |
+| `tests.test_cli_coverage.TestCliMainBranches.test_main_start_invokes_daemon` | test main start invokes daemon |
 | `tests.test_compositor.TestChooseMonitorBackend.test_gnome_wayland_uses_shell_extension` | test gnome wayland uses shell extension |
 | `tests.test_compositor.TestChooseMonitorBackend.test_x11_uses_gtk` | test x11 uses gtk |
 | `tests.test_compositor.TestChooseMonitorBackend.test_non_gnome_wayland_prefers_wl_clipboard` | test non gnome wayland prefers wl clipboard |
@@ -92,6 +126,42 @@ Total: **333** tests.
 | `tests.test_daemon_capture.TestDaemonCapture.test_skip_password_manager_hint` | test skip password manager hint |
 | `tests.test_daemon_capture.TestDaemonCapture.test_binary_looking_text_ignored` | test binary looking text ignored |
 | `tests.test_daemon_capture.TestDaemonCapture.test_image_capture_persists` | test image capture persists |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gtk_x11_backend` | test init gtk x11 backend |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gnome_shell_backend_auto_enables` | test init gnome shell backend auto enables |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gnome_shell_blocked_and_active_branches` | test init gnome shell blocked and active branches |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gnome_shell_extension_import_error` | Extension import failure is swallowed; gnome-shell monitor still starts. |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_keyring_total_failure` | test init keyring total failure |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_gnome_shell_banner_callback_with_window` | Cover win._update_extension_banner idle path (lines 118-121). |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_wl_clipboard_success_and_fallback` | test init wl clipboard success and fallback |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_sandboxed_wl_without_wl_paste_falls_to_gtk` | test init sandboxed wl without wl paste falls to gtk |
+| `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_clears_persisted_incognito_and_keyring_fallback` | test init clears persisted incognito and keyring fallback |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_text_capture_exception_path` | test text capture exception path |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_text_capture_success_branches` | test text capture success branches |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_image_capture_success_and_exception` | test image capture success and exception |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_notify_history_changed` | test notify history changed |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_schedule_auto_clear_nonsensitive` | test schedule auto clear nonsensitive |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_get_live_clipboard_hash_wayland` | test get live clipboard hash wayland |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_get_live_clipboard_hash_errors` | test get live clipboard hash errors |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_clear_live_clipboard_wayland_and_error` | test clear live clipboard wayland and error |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_on_clear_countdown` | test on clear countdown |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_tray_pause_toggle` | test tray pause toggle |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_enable_incognito_default_duration` | test enable incognito default duration |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_incognito_expired_and_tick` | test incognito expired and tick |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_incognito_status_and_extension_hint` | test incognito status and extension hint |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_sync_incognito_ui_enabled_label` | test sync incognito ui enabled label |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_session_signals_subscribe_and_handlers` | test session signals subscribe and handlers |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_wipe` | test panic wipe |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_ensure_login_autostart` | test ensure login autostart |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_handle_signal` | test handle signal |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_start_happy_path` | test start happy path |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_start_pid_already_claimed` | test start pid already claimed |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_exit_already_running` | test exit already running |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_tick_auto_lock` | test tick auto lock |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_stop_idempotent` | test stop idempotent |
+| `tests.test_daemon_full_coverage.TestDaemonMain.test_main_success_path` | test main success path |
+| `tests.test_daemon_full_coverage.TestDaemonMain.test_main_claim_fails` | test main claim fails |
+| `tests.test_daemon_full_coverage.TestDaemonMain.test_main_init_failure_removes_pid` | test main init failure removes pid |
+| `tests.test_daemon_full_coverage.TestDaemonMain.test_main_systemexit_passthrough` | test main systemexit passthrough |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_for_sensitive` | test schedule auto clear for sensitive |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_skips_when_disabled` | test schedule auto clear skips when disabled |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_enable_disable_incognito` | test enable disable incognito |
@@ -118,7 +188,31 @@ Total: **333** tests.
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
 | `tests.test_extension_enable.TestEnsureEnabled.test_idempotent_when_already_listed` | test idempotent when already listed |
+| `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_respects_xdg` | test user extensions dir respects xdg |
+| `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_home_fallback` | test user extensions dir home fallback |
+| `tests.test_extension_full.TestExtensionPaths.test_packaged_extension_dir_from_source_tree` | test packaged extension dir from source tree |
+| `tests.test_extension_full.TestExtensionPaths.test_packaged_extension_dir_none` | test packaged extension dir none |
+| `tests.test_extension_full.TestExtensionPaths.test_is_installed_user_copy` | test is installed user copy |
+| `tests.test_extension_full.TestExtensionPaths.test_install_user_copy` | test install user copy |
+| `tests.test_extension_full.TestExtensionPaths.test_install_user_copy_missing_src` | test install user copy missing src |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_shell_settings_none_when_schema_missing` | test shell settings none when schema missing |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_shell_settings_lookup_none` | test shell settings lookup none |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_dbus_name_has_owner` | test dbus name has owner |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_is_extension_active` | test is extension active |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_is_listed_enabled` | test is listed enabled |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_user_extensions_disabled` | test user extensions disabled |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_allow_user_copy_install_failure` | test allow user copy install failure |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_daemon_user_copy_last_resort` | test daemon user copy last resort |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_daemon_user_copy_failure_without_package` | test daemon user copy failure without package |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_blocked_when_user_extensions_disabled_after_install` | test blocked when user extensions disabled after install |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_gsettings_cli_fallback_when_no_gio` | test gsettings cli fallback when no gio |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_gio_settings_enable_exception` | test gio settings enable exception |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_gio_settings_sync_best_effort` | test gio settings sync best effort |
+| `tests.test_extension_full.TestEnsureEnabledBranches.test_enable_and_status` | test enable and status |
+| `tests.test_extension_full.TestEnableViaGsettingsCli.test_no_gsettings` | test no gsettings |
+| `tests.test_extension_full.TestEnableViaGsettingsCli.test_empty_list_and_errors` | test empty list and errors |
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_enable_via_gsettings_cli_appends_uuid` | test enable via gsettings cli appends uuid |
+| `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_without_settings_or_cli` | test user extensions disabled without settings or cli |
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_reads_schema` | test user extensions disabled reads schema |
 | `tests.test_fuzz_regressions.TestCryptoFuzzGuards.test_decrypt_text_non_utf8_raises_value_error` | test decrypt text non utf8 raises value error |
 | `tests.test_fuzz_regressions.TestCryptoFuzzGuards.test_corrupt_history_row_skipped` | test corrupt history row skipped |
@@ -135,10 +229,36 @@ Total: **333** tests.
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_image_b64` | test ingest image b64 |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_set_clipboard_text_calls_wl_copy` | test set clipboard text calls wl copy |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_stop` | test stop |
+| `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_on_text_without_pm_hint` | test on text without pm hint |
+| `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_image_format_default_and_xml_svg` | test image format default and xml svg |
+| `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_ingest_image_paused_and_empty` | test ingest image paused and empty |
+| `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_ingest_image_without_callback` | test ingest image without callback |
+| `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_text_failure` | test set clipboard text failure |
+| `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_image_success_and_fail` | test set clipboard image success and fail |
+| `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
+| `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
+| `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
+| `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
+| `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
 | `tests.test_icons.TestIconThemePaths.test_packaged_theme_is_prebuilt` | test packaged theme is prebuilt |
 | `tests.test_icons.TestIconThemePaths.test_install_icon_theme_never_writes_packaged_tree` | test install icon theme never writes packaged tree |
 | `tests.test_icons.TestIconThemePaths.test_materialize_refuses_system_cache_env` | test materialize refuses system cache env |
 | `tests.test_icons.TestIconThemePaths.test_build_script_roundtrip` | test build script roundtrip |
+| `tests.test_icons_coverage.TestIconHelpers.test_resolve_and_fallback_paths` | test resolve and fallback paths |
+| `tests.test_icons_coverage.TestIconHelpers.test_theme_looks_complete` | test theme looks complete |
+| `tests.test_icons_coverage.TestIconHelpers.test_is_system_path_and_resolve_error` | test is system path and resolve error |
+| `tests.test_icons_coverage.TestIconHelpers.test_materialize_oserror` | test materialize oserror |
+| `tests.test_icons_coverage.TestIconHelpers.test_register_search_path` | test register search path |
+| `tests.test_icons_coverage.TestIconHelpers.test_install_icon_theme_packaged` | test install icon theme packaged |
+| `tests.test_icons_coverage.TestIconHelpers.test_install_icon_theme_no_display` | test install icon theme no display |
+| `tests.test_icons_coverage.TestIconHelpers.test_install_icon_theme_cache_fallback` | test install icon theme cache fallback |
+| `tests.test_icons_coverage.TestIconHelpers.test_install_icon_theme_none_available` | test install icon theme none available |
+| `tests.test_icons_coverage.TestIconHelpers.test_install_icon_theme_exception` | test install icon theme exception |
+| `tests.test_icons_coverage.TestIconHelpers.test_theme_has` | test theme has |
+| `tests.test_icons_coverage.TestIconHelpers.test_set_button_icon_with_set_icon_name` | test set button icon with set icon name |
+| `tests.test_icons_coverage.TestIconHelpers.test_set_button_icon_exotic_widget` | test set button icon exotic widget |
+| `tests.test_icons_coverage.TestIconHelpers.test_set_button_icon_exception_swallowed` | test set button icon exception swallowed |
+| `tests.test_icons_coverage.TestIconHelpers.test_make_image_and_fallback` | test make image and fallback |
 | `tests.test_image_preview.TestImagePreview.test_scale_to_max_keeps_aspect` | test scale to max keeps aspect |
 | `tests.test_image_preview.TestImagePreview.test_load_scaled_texture_in_memory` | test load scaled texture in memory |
 | `tests.test_image_preview.TestImagePreview.test_load_rejects_empty` | test load rejects empty |
@@ -212,6 +332,74 @@ Total: **333** tests.
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_stale_texture_read_ignored_after_gen_bump` | In-flight reads from a previous clipboard owner must not fire on_image. |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_set_clipboard_text_bumps_generation` | test set clipboard text bumps generation |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_set_clipboard_text_noop_without_clipboard` | test set clipboard text noop without clipboard |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_start_stop_no_display` | test start stop no display |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_start_already_monitoring` | test start already monitoring |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_start_no_clipboard` | test start no clipboard |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_start_connects` | test start connects |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_start_exception` | test start exception |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_looks_like_binary_text` | test looks like binary text |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_has_image_offer_empty_and_error` | test has image offer empty and error |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_on_text_read_stale_gen` | test on text read stale gen |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_on_text_read_password_hint_kwarg` | test on text read password hint kwarg |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_on_texture_duplicate_and_empty` | test on texture duplicate and empty |
+| `tests.test_monitors_coverage.TestMonitorCoverage.test_set_clipboard_image_paths` | test set clipboard image paths |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_is_wayland_false` | test is wayland false |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_check_wl_paste_ok` | test check wl paste ok |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_start_stop_with_threads` | test start stop with threads |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_monitor_text_loop` | test monitor text loop |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_monitor_text_paused_skips` | test monitor text paused skips |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_monitor_text_exception_retries` | test monitor text exception retries |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_monitor_image_loop` | test monitor image loop |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_clipboard_has_pm_hint` | test clipboard has pm hint |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_fetch_text_pm_skip_and_hint` | test fetch text pm skip and hint |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_fetch_image_errors_and_dup` | test fetch image errors and dup |
+| `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_set_clipboard_image_and_text_errors` | test set clipboard image and text errors |
+| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_mask_override_wire_literals` | test mask override wire literals |
+| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_lock_rate_limit_constants` | test lock rate limit constants |
+| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_crypto_key_starts_none` | test crypto key starts none |
+| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_storage_default_max_history` | test storage default max history |
+| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_sandboxinfo_frozen` | test sandboxinfo frozen |
+| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_mlock_probe_is_bool` | test mlock probe is bool |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mask_and_mime_constants` | test mask and mime constants |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_exact_sensitivity_reasons` | test exact sensitivity reasons |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_final_nonsensitive_reason_empty` | test final nonsensitive reason empty |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_dictionary_and_path_negatives` | test dictionary and path negatives |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mixed_charset_boundaries` | test mixed charset boundaries |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_should_mask_defaults_and_matrix` | test should mask defaults and matrix |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_preview_and_notification_exact` | test preview and notification exact |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_cache_maxsize_runtime` | test cache maxsize runtime |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_heuristics_off` | test heuristics off |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_api_prefix_rejects_whitespace_and_tab` | test api prefix rejects whitespace and tab |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_path_exec_requires_file_and_executable` | test path exec requires file and executable |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_empty_path_component_skipped` | test empty path component skipped |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_detector_ellipsis_vs_inject` | test detector ellipsis vs inject |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_key_and_messages` | test key and messages |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_encrypt_decrypt_boundaries` | test encrypt decrypt boundaries |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_derive_and_clear` | test derive and clear |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_pbkdf2_known_answer_vector` | Fixed password+salt → fixed 32-byte key (kills iterations ±1). |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_utf8_error_message` | test utf8 error message |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_fallback_keyring_roundtrip_and_chmod` | test fallback keyring roundtrip and chmod |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_fallback_keyring_default_path_components` | test fallback keyring default path components |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_force_file_keyring_env_truthy` | test force file keyring env truthy |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_gnome_keyring_attrs_label_and_schema` | Mock libsecret: attrs/label/schema/base64 must match (kills XX-wraps). |
+| `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_get_keyring_manager_requires_secret_gi` | Without FORCE_FILE, get_keyring_manager must require Secret 1 then construct. |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_constants_defaults` | test constants defaults |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_failed_attempts_and_messages` | test failed attempts and messages |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_pin_validation_messages` | test pin validation messages |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_auto_lock_idle_boundary` | test auto lock idle boundary |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_config_defaults_when_keys_missing` | test config defaults when keys missing |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_lock_file_chmod` | test lock file chmod |
+| `tests.test_mutmut_kill_security.TestLockBehaviour.test_argon2_pin_hash_parameters_and_lengths` | Encoded PIN hash must embed Argon2id params (kills time/memory/parallelism/len ±1). |
+| `tests.test_mutmut_kill_security.TestStorageBehaviour.test_requires_crypto_defaults` | test requires crypto defaults |
+| `tests.test_mutmut_kill_security.TestStorageBehaviour.test_mask_override_and_history_keys` | test mask override and history keys |
+| `tests.test_mutmut_kill_security.TestStorageBehaviour.test_cycle_and_pin_toggle` | test cycle and pin toggle |
+| `tests.test_mutmut_kill_security.TestStorageBehaviour.test_clear_history_keeps_pinned_default` | test clear history keeps pinned default |
+| `tests.test_mutmut_kill_security.TestStorageBehaviour.test_db_file_chmod` | test db file chmod |
+| `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_entry_defaults_and_dict_keys` | test entry defaults and dict keys |
+| `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_store_ids_order_and_overrides` | test store ids order and overrides |
+| `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_mlock_flag_is_bool` | test mlock flag is bool |
+| `tests.test_mutmut_kill_security.TestSandboxBehaviour.test_network_and_clipboard_notes` | test network and clipboard notes |
+| `tests.test_mutmut_kill_security.TestSandboxBehaviour.test_detect_probe_and_portal` | test detect probe and portal |
 | `tests.test_no_network.TestNoNetwork.test_no_network_imports` | Test that no network-related modules are imported. |
 | `tests.test_no_network.TestNoNetwork.test_no_socket_usage` | Test that socket module is not used except for AF_UNIX. |
 | `tests.test_no_network.TestNoNetwork.test_no_url_in_code` | Test that no HTTP(S) URLs are in the code (except comments/docs). |
@@ -233,6 +421,46 @@ Total: **333** tests.
 | `tests.test_paths.TestPidFile.test_claim_rejects_live_pid` | test claim rejects live pid |
 | `tests.test_paths.TestPidFile.test_claim_replaces_stale_pid` | test claim replaces stale pid |
 | `tests.test_paths.TestPidFile.test_glib_has_no_getpid` | test glib has no getpid |
+| `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_data_config_runtime_dirs` | test data config runtime dirs |
+| `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_pid_is_alive_edges` | test pid is alive edges |
+| `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_remove_pid_file_and_legacy` | test remove pid file and legacy |
+| `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_claim_legacy_live_and_cleanup` | test claim legacy live and cleanup |
+| `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_python_module_env_and_argv` | test python module env and argv |
+| `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_read_pid_invalid` | test read pid invalid |
+| `tests.test_paths_panic_misc_coverage.TestPanicCoverage.test_default_dirs` | test default dirs |
+| `tests.test_paths_panic_misc_coverage.TestPanicCoverage.test_wipe_step_exceptions` | test wipe step exceptions |
+| `tests.test_paths_panic_misc_coverage.TestPanicCoverage.test_wipe_caches_missing_dir_and_overwrite_fallback` | test wipe caches missing dir and overwrite fallback |
+| `tests.test_paths_panic_misc_coverage.TestAutostartCoverage.test_systemd_unit_available` | test systemd unit available |
+| `tests.test_paths_panic_misc_coverage.TestAutostartCoverage.test_systemd_is_enabled` | test systemd is enabled |
+| `tests.test_paths_panic_misc_coverage.TestAutostartCoverage.test_is_enabled_systemd_path` | test is enabled systemd path |
+| `tests.test_paths_panic_misc_coverage.TestAutostartCoverage.test_clipvault_bin` | test clipvault bin |
+| `tests.test_paths_panic_misc_coverage.TestAutostartCoverage.test_systemd_set_enabled_failures` | test systemd set enabled failures |
+| `tests.test_paths_panic_misc_coverage.TestAutostartCoverage.test_legacy_unlink_oserror` | test legacy unlink oserror |
+| `tests.test_paths_panic_misc_coverage.TestCompositorCoverage.test_dbus_name_has_owner` | test dbus name has owner |
+| `tests.test_paths_panic_misc_coverage.TestCompositorCoverage.test_is_gnome_shell_variants` | test is gnome shell variants |
+| `tests.test_paths_panic_misc_coverage.TestCompositorCoverage.test_data_control_available` | test data control available |
+| `tests.test_paths_panic_misc_coverage.TestCompositorCoverage.test_choose_monitor_fallback_gtk` | test choose monitor fallback gtk |
+| `tests.test_paths_panic_misc_coverage.TestDesktopCleanupCoverage.test_looks_like_ours_not_file_and_oserror` | test looks like ours not file and oserror |
+| `tests.test_paths_panic_misc_coverage.TestDesktopCleanupCoverage.test_cleanup_autostart_visible_and_unlink_fail` | test cleanup autostart visible and unlink fail |
+| `tests.test_paths_panic_misc_coverage.TestConfigCoverage.test_default_path_and_non_object_root` | test default path and non object root |
+| `tests.test_paths_panic_misc_coverage.TestConfigCoverage.test_coerce_edges_and_properties` | test coerce edges and properties |
+| `tests.test_paths_panic_misc_coverage.TestConfigCoverage.test_save_failure` | test save failure |
+| `tests.test_paths_panic_misc_coverage.TestConfigCoverage.test_auto_expire_invalid_in_file` | test auto expire invalid in file |
+| `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_scale_zero_dims` | test scale zero dims |
+| `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_reject_too_large_input` | test reject too large input |
+| `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_reject_invalid_bytes` | test reject invalid bytes |
+| `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_make_picture` | test make picture |
+| `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_dims_ok_limits_via_loader` | test dims ok limits via loader |
+| `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_size_prepared_rejects_huge_and_zero` | Drive on_size_prepared reject / retry branches via a fake loader. |
+| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_helpers` | test helpers |
+| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_pixbuf_png_bytes_fallbacks` | test pixbuf png bytes fallbacks |
+| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_locked_and_memory_and_masked_image` | test locked and memory and masked image |
+| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_thumb_b64_from_image` | test thumb b64 from image |
+| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_image_unmasked_label_without_dims` | test image unmasked label without dims |
+| `tests.test_preferences_coverage.TestPreferencesCoverage.test_autostart_toggle_success_and_failure` | test autostart toggle success and failure |
+| `tests.test_preferences_coverage.TestPreferencesCoverage.test_show_everything_and_masking_refresh` | test show everything and masking refresh |
+| `tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_lock_panic_shortcuts` | test incognito auto clear lock panic shortcuts |
+| `tests.test_preferences_coverage.TestPreferencesCoverage.test_duration_and_expire_combos` | test duration and expire combos |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_success_newest_named_run` | test success newest named run |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_missing_named_run_fails` | test missing named run fails |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_pending_fails` | test pending fails |
@@ -251,6 +479,20 @@ Total: **333** tests.
 | `tests.test_sandbox.TestSandboxDetection.test_clipboard_notes_mention_ci_limits` | test clipboard notes mention ci limits |
 | `tests.test_sandbox.TestSandboxDetection.test_probe_wl_paste` | test probe wl paste |
 | `tests.test_sandbox.TestShortcutSandboxFallback.test_install_skipped_in_flatpak` | test install skipped in flatpak |
+| `tests.test_sandbox_full.TestSandboxInfo.test_host_properties` | test host properties |
+| `tests.test_sandbox_full.TestSandboxInfo.test_flatpak_properties` | test flatpak properties |
+| `tests.test_sandbox_full.TestSandboxInfo.test_snap_properties` | test snap properties |
+| `tests.test_sandbox_full.TestDetectSandbox.test_detect_flatpak_env` | test detect flatpak env |
+| `tests.test_sandbox_full.TestDetectSandbox.test_detect_snap` | test detect snap |
+| `tests.test_sandbox_full.TestDetectSandbox.test_detect_host` | test detect host |
+| `tests.test_sandbox_full.TestDetectSandbox.test_detect_flatpak_via_info_file` | test detect flatpak via info file |
+| `tests.test_sandbox_full.TestFlatpakIdFromInfo.test_reads_name` | test reads name |
+| `tests.test_sandbox_full.TestFlatpakIdFromInfo.test_oserror` | test oserror |
+| `tests.test_sandbox_full.TestFlatpakIdFromInfo.test_no_name_line` | test no name line |
+| `tests.test_sandbox_full.TestBackgroundPortal.test_skips_on_host` | test skips on host |
+| `tests.test_sandbox_full.TestBackgroundPortal.test_attempts_on_flatpak_success` | test attempts on flatpak success |
+| `tests.test_sandbox_full.TestBackgroundPortal.test_portal_exception_returns_false` | test portal exception returns false |
+| `tests.test_sandbox_full.TestProbeWlPaste.test_probe_true_false` | test probe true false |
 | `tests.test_secrets.TestSecretDetectorTable.test_password_manager_hint_always` | test password manager hint always |
 | `tests.test_secrets.TestSecretDetectorTable.test_api_prefixes` | test api prefixes |
 | `tests.test_secrets.TestSecretDetectorTable.test_jwt` | test jwt |
@@ -278,6 +520,46 @@ Total: **333** tests.
 | `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_should_mask_respects_overrides` | test should mask respects overrides |
 | `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_benign_sentence_not_sensitive` | test benign sentence not sensitive |
 | `tests.test_secrets_detection_extra.TestSecretsDetectionExtra.test_safe_notification_for_sensitive` | test safe notification for sensitive |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_mime_empty` | test mime empty |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_charset_classes` | test charset classes |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_enable_heuristics_off` | test enable heuristics off |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_non_string_and_empty` | test non string and empty |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_jwt_and_empty_absolute` | test jwt and empty absolute |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_negative_empty_and_paths` | test negative empty and paths |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_should_mask_enable_off_and_marked` | test should mask enable off and marked |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_safe_notification_paths` | test safe notification paths |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_dict_load_oserror_and_empty_path` | test dict load oserror and empty path |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_path_exec_oserror_on_iterdir` | test path exec oserror on iterdir |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_dictionary_empty_and_oserror_branches` | test dictionary empty and oserror branches |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_path_entry_oserror` | test path entry oserror |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_charset_whitespace_skip` | test charset whitespace skip |
+| `tests.test_security_critical_coverage.TestMemoryFull.test_secure_zero_and_image_dict` | test secure zero and image dict |
+| `tests.test_security_critical_coverage.TestMemoryFull.test_missing_ops` | test missing ops |
+| `tests.test_security_critical_coverage.TestMemoryFull.test_multi_entry_loop_continue_branches` | Lookup/mutate non-head entries so the for-loop continue path is hit. |
+| `tests.test_security_critical_coverage.TestStorageFull.test_requires_crypto` | test requires crypto |
+| `tests.test_security_critical_coverage.TestStorageFull.test_default_db_path` | test default db path |
+| `tests.test_security_critical_coverage.TestStorageFull.test_migrate_mask_override_column` | test migrate mask override column |
+| `tests.test_security_critical_coverage.TestStorageFull.test_image_encrypt_fail_and_duplicate` | test image encrypt fail and duplicate |
+| `tests.test_security_critical_coverage.TestStorageFull.test_add_text_bad_override_and_encrypt_fail` | test add text bad override and encrypt fail |
+| `tests.test_security_critical_coverage.TestStorageFull.test_auto_expire_and_clear_all` | test auto expire and clear all |
+| `tests.test_security_critical_coverage.TestStorageFull.test_auto_expire_retains_new_deletes_aged` | Kill expire cutoff sign flip: new rows survive; aged unpinned rows go. |
+| `tests.test_security_critical_coverage.TestStorageFull.test_get_entry_decrypt_fail_and_image` | test get entry decrypt fail and image |
+| `tests.test_security_critical_coverage.TestStorageFull.test_mask_cycle_and_toggle_missing` | test mask cycle and toggle missing |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_secure_clear_and_utf8_fail` | test secure clear and utf8 fail |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_get_keyring_gnome_success_path` | test get keyring gnome success path |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_fallback_delete_missing_file` | test fallback delete missing file |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_get_keyring_force_file` | test get keyring force file |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_get_keyring_import_fail` | test get keyring import fail |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_fallback_key_roundtrip_and_errors` | test fallback key roundtrip and errors |
+| `tests.test_security_critical_coverage.TestCryptoFull.test_gnome_keyring_mocked` | test gnome keyring mocked |
+| `tests.test_security_critical_coverage.TestLockFull.test_default_config_dir` | test default config dir |
+| `tests.test_security_critical_coverage.TestLockFull.test_corrupt_lock_file` | test corrupt lock file |
+| `tests.test_security_critical_coverage.TestLockFull.test_save_fail` | test save fail |
+| `tests.test_security_critical_coverage.TestLockFull.test_pam_enable_and_paths` | test pam enable and paths |
+| `tests.test_security_critical_coverage.TestLockFull.test_auto_lock` | test auto lock |
+| `tests.test_security_critical_coverage.TestLockFull.test_scrypt_fallback_paths` | test scrypt fallback paths |
+| `tests.test_security_critical_coverage.TestLockFull.test_argon2_rehash_and_errors` | test argon2 rehash and errors |
+| `tests.test_security_critical_coverage.TestLockFull.test_pam_available_and_verify` | test pam available and verify |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_empty` | test parse empty |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_single` | test parse single |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_multiple` | test parse multiple |
@@ -309,9 +591,43 @@ Total: **333** tests.
 | `tests.test_tray.TestTrayIndicator.test_degrades_when_gdbus_missing` | test degrades when gdbus missing |
 | `tests.test_tray.TestTrayIndicator.test_does_not_spawn_until_start` | test does not spawn until start |
 | `tests.test_tray.TestTrayIndicator.test_spawns_helper_when_available` | test spawns helper when available |
+| `tests.test_tray_full_coverage.TestTrayLogPath.test_falls_back_to_cache_on_mkdir_error` | test falls back to cache on mkdir error |
+| `tests.test_tray_full_coverage.TestIndicatorLibsProbe.test_probe_runs_subprocess` | test probe runs subprocess |
+| `tests.test_tray_full_coverage.TestIndicatorLibsProbe.test_probe_handles_exception` | test probe handles exception |
+| `tests.test_tray_full_coverage.TestDrainAndWatch.test_drain_stderr_writes_log` | test drain stderr writes log |
+| `tests.test_tray_full_coverage.TestDrainAndWatch.test_drain_stderr_swallows_errors` | test drain stderr swallows errors |
+| `tests.test_tray_full_coverage.TestDrainAndWatch.test_watch_exit_zero` | test watch exit zero |
+| `tests.test_tray_full_coverage.TestDrainAndWatch.test_watch_exit_nonzero_logs` | test watch exit nonzero logs |
+| `tests.test_tray_full_coverage.TestDrainAndWatch.test_watch_exit_wait_fails` | test watch exit wait fails |
+| `tests.test_tray_full_coverage.TestDrainAndWatch.test_watch_exit_log_write_fails` | test watch exit log write fails |
+| `tests.test_tray_full_coverage.TestStartHelperEdges.test_sandboxed_log_and_immediate_exit` | test sandboxed log and immediate exit |
+| `tests.test_tray_full_coverage.TestStartHelperEdges.test_popen_exception` | test popen exception |
+| `tests.test_tray_full_coverage.TestStartHelperEdges.test_start_idempotent` | test start idempotent |
+| `tests.test_tray_full_coverage.TestStartHelperEdges.test_status_dict_and_stop_kill` | test status dict and stop kill |
+| `tests.test_tray_full_coverage.TestStartHelperEdges.test_stop_when_already_dead` | test stop when already dead |
+| `tests.test_tray_full_coverage.TestResolveExtra.test_local_bin_candidate` | test local bin candidate |
+| `tests.test_tray_full_coverage.TestResolveExtra.test_which_dedupes_candidates` | test which dedupes candidates |
+| `tests.test_tray_full_coverage.TestStartWithoutGdbus.test_missing_gdbus_after_libs_ok` | test missing gdbus after libs ok |
+| `tests.test_tray_helper_coverage.TestStateDescribeHelpers.test_state_string_from_describe_shapes` | test state string from describe shapes |
+| `tests.test_tray_helper_coverage.TestStateDescribeHelpers.test_parse_tray_recent` | test parse tray recent |
+| `tests.test_tray_helper_coverage.TestActivateDescribeBus.test_activate_gio_success` | test activate gio success |
+| `tests.test_tray_helper_coverage.TestActivateDescribeBus.test_activate_falls_back_to_gdbus` | test activate falls back to gdbus |
+| `tests.test_tray_helper_coverage.TestActivateDescribeBus.test_describe_action_state_gio` | test describe action state gio |
+| `tests.test_tray_helper_coverage.TestActivateDescribeBus.test_describe_action_state_gdbus_fallback` | test describe action state gdbus fallback |
+| `tests.test_tray_helper_coverage.TestActivateDescribeBus.test_session_bus_real_or_mocked` | test session bus real or mocked |
+| `tests.test_tray_helper_coverage.TestIconPaths.test_icon_theme_and_absolute` | test icon theme and absolute |
+| `tests.test_tray_helper_coverage.TestIconPaths.test_icon_theme_path_fallback_candidates` | test icon theme path fallback candidates |
+| `tests.test_tray_helper_coverage.TestIconPaths.test_absolute_icon_missing` | test absolute icon missing |
+| `tests.test_tray_helper_coverage.TestMainWithoutGtk3.test_main_exits_when_no_indicator` | test main exits when no indicator |
+| `tests.test_tray_helper_coverage.TestMainWithoutGtk3.test_main_handles_build_exception` | test main handles build exception |
+| `tests.test_tray_helper_coverage.TestMainWithoutGtk3.test_main_runs_gtk_main_briefly` | test main runs gtk main briefly |
+| `tests.test_tray_helper_coverage.TestTrayHelperGtk3UnderXvfb.test_gtk3_indicator_paths_in_subprocess` | test gtk3 indicator paths in subprocess |
 | `tests.test_tray_recent.TestTrayRecent.test_recent_order_and_limit` | test recent order and limit |
 | `tests.test_tray_recent.TestTrayRecent.test_image_item_and_masking` | test image item and masking |
 | `tests.test_tray_recent.TestTrayRecent.test_always_mask_ignored_when_show_everything` | test always mask ignored when show everything |
+| `tests.test_tray_recent.TestTrayRecent.test_tray_export_never_unmasks_always_show_secrets` | Always-show must not publish readable secret previews on D-Bus/tray. |
+| `tests.test_tray_recent.TestTrayRecent.test_tray_export_masks_memory_image_on_always_show` | test tray export masks memory image on always show |
+| `tests.test_tray_recent.TestTrayRecent.test_remask_and_delete_refresh_export_state` | After remask/delete, a rebuilt payload must drop prior readable state. |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_prefers_clipvault_tray_binary` | test prefers clipvault tray binary |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_falls_back_to_python_module` | test falls back to python module |
 | `tests.test_tray_resolve.TestTrayIndicatorExtras.test_log_path_under_xdg_data_home` | test log path under xdg data home |
@@ -337,5 +653,6 @@ Total: **333** tests.
 | `tests.test_whats_new.TestWhatsNew.test_load_bundled_mentions_version` | test load bundled mentions version |
 | `tests.test_whats_new.TestWhatsNew.test_fresh_install_does_not_show_notice` | test fresh install does not show notice |
 | `tests.test_whats_new.TestWhatsNew.test_upgrade_shows_until_seen` | test upgrade shows until seen |
+| `tests.test_whats_new.TestWhatsNew.test_upgrade_without_config_json_still_shows_once` | Older ClipVault may never have written config.json — still an upgrade. |
 | `tests.test_whats_new.TestWhatsNew.test_recorded_version_change_shows_once` | test recorded version change shows once |
 | `tests.test_whats_new.TestWhatsNew.test_markdown_to_pango_escapes` | test markdown to pango escapes |

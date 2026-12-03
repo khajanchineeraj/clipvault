@@ -290,6 +290,39 @@ class TestStorageFull(unittest.TestCase):
         st.clear_history(keep_pinned=False)
         self.assertEqual(len(st.get_history()), 0)
 
+    def test_auto_expire_retains_new_deletes_aged(self):
+        """Kill expire cutoff sign flip: new rows survive; aged unpinned rows go."""
+        import sqlite3
+        from datetime import datetime, timedelta
+
+        st = ClipboardStorage(
+            db_path=self.root / "expire.db",
+            crypto_manager=self.crypto,
+            auto_expire_days=7,
+            max_history=50,
+        )
+        self.assertTrue(st.add_text("fresh-keep-me"))
+        # Inject an aged unpinned row directly (older than 7 days).
+        old_ts = (datetime.now() - timedelta(days=30)).isoformat()
+        blob = self.crypto.encrypt_text("aged")
+        conn = sqlite3.connect(str(st.db_path))
+        conn.execute(
+            "INSERT INTO clipboard_history "
+            "(timestamp, content_type, encrypted_content, content_hash, pinned, "
+            "marked_sensitive, mask_override) "
+            "VALUES (?, 'text', ?, 'agedhash', 0, 0, 'auto')",
+            (old_ts, blob),
+        )
+        conn.commit()
+        conn.close()
+        # Trigger expire cleanup (runs on write paths).
+        self.assertTrue(st.add_text("second-fresh"))
+        hist = st.get_history()
+        texts = [h.get("text") for h in hist if h.get("type") == "text"]
+        self.assertIn("fresh-keep-me", texts)
+        self.assertIn("second-fresh", texts)
+        self.assertNotIn("aged", texts)
+
     def test_get_entry_decrypt_fail_and_image(self):
         st = ClipboardStorage(db_path=self.root / "g.db", crypto_manager=self.crypto)
         st.add_image(b"\x89PNG" + b"\x00" * 10, "png")
@@ -326,12 +359,15 @@ class TestStorageFull(unittest.TestCase):
 class TestCryptoFull(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
-        os.environ["HOME"] = str(self.home)
-        os.environ["CLIPVAULT_FORCE_FILE_KEYRING"] = "1"
-
-    def tearDown(self):
-        self.tmp.cleanup()
+        env_patch = mock.patch.dict(
+            os.environ,
+            {"HOME": str(self.home), "CLIPVAULT_FORCE_FILE_KEYRING": "1"},
+            clear=False,
+        )
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
 
     def test_secure_clear_and_utf8_fail(self):
         c = CryptoManager()

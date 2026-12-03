@@ -62,11 +62,12 @@ def tearDownModule():
         except subprocess.TimeoutExpired:
             _xvfb_proc.kill()
         _xvfb_proc = None
+        os.environ.pop("DISPLAY", None)
 
 
 def _idle_run(fn, *a, **k):
     if callable(fn):
-        return fn()
+        return fn(*a)
     return 0
 
 
@@ -507,7 +508,7 @@ class TestDaemonHandlers(unittest.TestCase):
     def test_on_clear_countdown(self):
         with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):
             self.daemon._on_clear_countdown(5)
-        self.daemon.app.window.update_clear_countdown.assert_called()
+        self.daemon.app.window.update_clear_countdown.assert_called_with(5)
 
     def test_tray_pause_toggle(self):
         with mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run):

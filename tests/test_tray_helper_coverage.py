@@ -126,9 +126,11 @@ class TestActivateDescribeBus(unittest.TestCase):
 
         try:
             bus = th._session_bus()
-            self.assertIsNotNone(bus)
-        except Exception:
-            pass
+        except AssertionError:
+            raise
+        except Exception as e:
+            self.skipTest(f"EXPLICIT: no D-Bus session bus available: {e}")
+        self.assertIsNotNone(bus)
 
 
 class TestIconPaths(unittest.TestCase):
@@ -303,6 +305,8 @@ _GTK3_PROBE = textwrap.dedent(
         for child in list(menu.get_children()):
             try:
                 label = child.get_label() or ""
+            except AssertionError:
+                raise
             except Exception:
                 label = ""
             if label in (
@@ -315,14 +319,9 @@ _GTK3_PROBE = textwrap.dedent(
                 child.set_active(False)
 
         # Drain scheduled rebuild/refresh callbacks across all recent payloads
-        cb_errors = []
         for _ in range(len(recent_payloads) + 3):
             for cb in list(pending):
-                try:
-                    cb()
-                except Exception as e:
-                    cb_errors.append(str(e))
-        assert not cb_errors, f"rebuild/refresh callbacks failed: {cb_errors}"
+                cb()
         assert idx["i"] >= len(recent_payloads)
         # Cover refresh with empty incognito-info (pause deactivate)
         idx["i"] = 0
@@ -344,13 +343,8 @@ _GTK3_PROBE = textwrap.dedent(
             return ""
 
         with mock.patch.object(th, "describe_action_state", side_effect=fake_describe_off):
-            off_errors = []
             for cb in list(pending):
-                try:
-                    cb()
-                except Exception as e:
-                    off_errors.append(str(e))
-            assert not off_errors, f"incognito-off callbacks failed: {off_errors}"
+                cb()
 
         # Second indicator build for icon theme paths
         pending.clear()

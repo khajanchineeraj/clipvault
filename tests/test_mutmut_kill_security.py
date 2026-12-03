@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -610,6 +611,10 @@ class TestMemoryBehaviour(unittest.TestCase):
             "text",
         ):
             self.assertIn(key, d)
+        # Kill timestamp default_factory→None: to_dict must expose a parseable ISO stamp
+        self.assertIsInstance(d["timestamp"], str)
+        self.assertGreater(len(d["timestamp"]), 0)
+        datetime.fromisoformat(d["timestamp"])
         self.assertEqual(d["text"], "secret")
         self.assertIs(d["in_memory"], True)
         e.wipe()
@@ -676,7 +681,23 @@ class TestSandboxBehaviour(unittest.TestCase):
         self.assertIn(info.kind, ("host", "flatpak", "snap"))
         self.assertIsInstance(info.is_sandboxed, bool)
         self.assertIsInstance(probe_wl_paste(), bool)
-        self.assertIs(request_background_portal("org.example.App"), False)
+        # Host: portal must short-circuit False without a real portal request
+        with mock.patch(
+            "clipvault.sandbox.detect_sandbox",
+            return_value=SandboxInfo(kind="host"),
+        ):
+            self.assertIs(request_background_portal("org.example.App"), False)
+        # Flatpak: portal path mocked so CI never hits a live desktop portal
+        with (
+            mock.patch(
+                "clipvault.sandbox.detect_sandbox",
+                return_value=SandboxInfo(kind="flatpak", app_path="org.example.App"),
+            ),
+            mock.patch.dict(sys.modules, {"gi": mock.MagicMock(), "gi.repository": mock.MagicMock()}),
+        ):
+            gi = sys.modules["gi"]
+            gi.require_version = mock.Mock(side_effect=ValueError("no portal"))
+            self.assertIs(request_background_portal("org.example.App"), False)
 
 
 if __name__ == "__main__":
