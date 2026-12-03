@@ -317,6 +317,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             self.on_changed()
 
     def _on_reveal_clicked(self, gesture, n_press, x, y):
+        """Temporary UI-only reveal — never mutates the store or tray export."""
         self.revealed = not self.revealed
         text = self.entry.get("text", "")
         if self.revealed:
@@ -326,6 +327,13 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         else:
             self.text_label.set_label(self.secret_detector.get_masked_preview(text))
             self.text_label.set_tooltip_text("Click to reveal")
+        # Keep eye button icon/tooltip in sync with temporary visibility.
+        if getattr(self, "sens_btn", None) is not None:
+            override = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
+            currently_hidden = not self.revealed
+            role, tip = self._mask_button_presentation(override, currently_hidden)
+            set_button_icon(self.sens_btn, role)
+            self.sens_btn.set_tooltip_text(tip)
 
     def _on_mask_override_clicked(self, button):
         # Always mutate the store (disk or memory). Never write only to the
@@ -932,6 +940,11 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self._confirm_persist_sensitive(entry)
             return
         self.refresh_history()
+        # Remask / delete / pin must replace the tray D-Bus snapshot immediately
+        # so session readers never keep a stale unmasked preview.
+        app = self.get_application()
+        if app is not None and hasattr(app, "refresh_tray_recent"):
+            app.refresh_tray_recent()
 
     def _confirm_persist_sensitive(self, entry):
         # Resolve from the live store by id — never trust a stale to_dict() copy.
@@ -1028,9 +1041,22 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             if row and hasattr(row, "_on_delete_clicked"):
                 row._on_delete_clicked(None)
             return True
-        # Enter paste
+        # Enter paste — only when history/search has focus so What's new and
+        # other buttons can activate with Return.
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            row = self.history_list.get_selected_row()
+            focus = self.get_focus()
+            hist = getattr(self, "history_list", None)
+            search = getattr(self, "search_entry", None)
+            in_history = False
+            in_search = False
+            if focus is not None:
+                if search is not None and (focus is search or focus.is_ancestor(search)):
+                    in_search = True
+                if hist is not None and (focus is hist or focus.is_ancestor(hist)):
+                    in_history = True
+            if not in_history and not in_search:
+                return False
+            row = self.history_list.get_selected_row() if hist is not None else None
             if row:
                 self._on_row_activated(self.history_list, row)
             return True
