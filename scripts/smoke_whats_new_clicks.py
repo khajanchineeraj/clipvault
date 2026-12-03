@@ -27,7 +27,26 @@ def main() -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, GLib
+    from gi.repository import Adw, GLib, Gtk
+
+    def count_whats_new_pages() -> int:
+        pages = Gtk.Window.get_toplevels()
+        n = 0
+        for i in range(pages.get_n_items()):
+            title = pages.get_item(i).get_title() or ""
+            if "What's new" in title:
+                n += 1
+        return n
+
+    def visible_whats_new_pages() -> int:
+        pages = Gtk.Window.get_toplevels()
+        n = 0
+        for i in range(pages.get_n_items()):
+            w = pages.get_item(i)
+            title = w.get_title() or ""
+            if "What's new" in title and w.get_visible():
+                n += 1
+        return n
 
     from clipvault import whats_new
     from clipvault.config import Config
@@ -126,9 +145,7 @@ def main() -> int:
                 fail("dedicated What's new button not visible")
 
             # Dismiss must hide and must NOT open the page
-            before_windows = 0
-            child = app.get_windows()
-            before_windows = len(list(child)) if child else 0
+            before_pages = count_whats_new_pages()
             win._whats_new_banner.emit("button-clicked")  # dismiss
             if win._whats_new_banner.get_revealed():
                 fail("Dismiss did not hide banner")
@@ -136,15 +153,8 @@ def main() -> int:
                 fail("Dismiss left open button visible")
             if whats_new.should_show_notice(config, "0.3.8"):
                 fail("Dismiss did not mark notice seen")
-            # No new What's new window from dismiss
-            after = len(list(app.get_windows())) if app.get_windows() else 0
-            if after > before_windows + 0:
-                # ClipboardHistoryWindow already present; dismiss should not add WhatsNewWindow
-                pass
-            for w in list(app.get_windows() or []):
-                title = w.get_title() or ""
-                if "What's new" in title and w is not win:
-                    fail("Dismiss also opened What's new page")
+            if count_whats_new_pages() != before_pages:
+                fail("Dismiss also opened What's new page")
 
             # Stays hidden after "restart" (new should_show)
             if whats_new.should_show_notice(Config(config_path=cfg_path), "0.3.8"):
@@ -158,21 +168,31 @@ def main() -> int:
                 fail("banner not shown when re-armed")
 
             # Dedicated open button marks seen and opens
+            before_open = count_whats_new_pages()
             win._whats_new_open_btn.emit("clicked")  # open_banner
             if whats_new.should_show_notice(config, "0.3.8"):
                 fail("opening from banner button did not mark seen")
             if win._whats_new_banner.get_revealed():
                 fail("banner still revealed after open")
+            if count_whats_new_pages() <= before_open:
+                fail("banner open did not create What's new toplevel")
+            if visible_whats_new_pages() < 1:
+                fail("What's new page not visible after banner open")
 
             # Menu path
             config.set("whats_new_seen_version", "0.3.7")
             config.set("whats_new_last_running_version", "0.3.7")
             win._update_whats_new_banner()
+            before_menu = count_whats_new_pages()
             app._on_whats_new(None, None)  # open_menu
             if whats_new.should_show_notice(config, "0.3.8"):
                 fail("menu What's new did not mark seen")
             if win._whats_new_banner.get_revealed():
                 fail("banner still revealed after menu open")
+            if count_whats_new_pages() <= before_menu:
+                fail("menu open did not create What's new toplevel")
+            if visible_whats_new_pages() < 1:
+                fail("What's new page not visible after menu open")
 
             _ = ACTION_MARKERS
             if not errors:

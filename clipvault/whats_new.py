@@ -7,10 +7,73 @@ from pathlib import Path
 from . import __version__
 
 DATA = Path(__file__).resolve().parent / "data" / "whats_new.md"
+# Written only by ClipVault ≥0.3.8 What's new — older releases never created this.
+INSTALL_MARKER_NAME = "whats_new_install_marker"
 
 
 def bundled_path() -> Path:
     return DATA
+
+
+def _marker_path(config) -> Path:
+    if config is not None and getattr(config, "config_path", None) is not None:
+        return Path(config.config_path).parent / INSTALL_MARKER_NAME
+    from .paths import config_dir
+
+    return config_dir() / INSTALL_MARKER_NAME
+
+
+def _prior_clipvault_artifacts(config) -> bool:
+    """True when this machine already had ClipVault state (upgrade / returning user).
+
+    When ``config.config_path`` is set (including tests), only that directory is
+    inspected so a custom temp config cannot be polluted by the host XDG tree.
+    """
+    cfg_path = Path(config.config_path) if config is not None else None
+    if cfg_path is not None and cfg_path.is_file():
+        return True
+    roots: list[Path] = []
+    if cfg_path is not None:
+        roots.append(cfg_path.parent)
+    else:
+        try:
+            from .paths import config_dir, data_dir
+
+            roots.extend([config_dir(), data_dir()])
+        except Exception:
+            pass
+    seen: set[Path] = set()
+    for root in roots:
+        try:
+            root = root.resolve()
+        except OSError:
+            continue
+        if root in seen or not root.is_dir():
+            continue
+        seen.add(root)
+        try:
+            for child in root.iterdir():
+                name = child.name
+                if name in (INSTALL_MARKER_NAME,):
+                    continue
+                # Ignore empty dirs; any file or non-empty tree counts.
+                if child.is_file():
+                    return True
+                if child.is_dir() and any(child.iterdir()):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def _ensure_marker(config) -> None:
+    path = _marker_path(config)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.is_file():
+            path.write_text("1\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def load_whats_new_markdown(version: str | None = None) -> str:
@@ -62,27 +125,34 @@ def markdown_to_pango_markup(md: str) -> str:
 def should_show_notice(config, version: str | None = None) -> bool:
     """Show the upgrade banner only after a real version change — never on fresh install.
 
-    First run (no prior config file): record the installed version and stay quiet.
-    Existing config without our keys (upgrade from an older ClipVault): show once.
-    After dismiss/open: ``whats_new_seen_version`` matches current → hidden.
+    Fresh install is detected with ``whats_new_install_marker`` (absent on older
+    ClipVault releases), not merely by whether ``config.json`` exists — upgrades
+    that never wrote settings still see the notice once.
     """
     ver = version or __version__
     if config is None:
         return False
     prev = str(config.get("whats_new_last_running_version", "") or "")
     seen = str(config.get("whats_new_seen_version", "") or "")
+    marker = _marker_path(config)
     if not prev:
-        existed = bool(getattr(config, "config_existed_on_load", False))
-        if not existed:
-            # Fresh install: baseline both keys to current; never flash the banner.
+        if marker.is_file():
+            # Marker present but keys empty (odd): treat as already baselined.
             config.set("whats_new_last_running_version", ver)
             config.set("whats_new_seen_version", ver)
             return False
-        # Returning user / upgrade into this feature: record running version, show until seen.
+        if _prior_clipvault_artifacts(config):
+            # Upgrade / returning user into this feature: show until seen.
+            _ensure_marker(config)
+            config.set("whats_new_last_running_version", ver)
+            return seen != ver
+        # True fresh install: baseline both keys; never flash the banner.
+        _ensure_marker(config)
         config.set("whats_new_last_running_version", ver)
-        return seen != ver
+        config.set("whats_new_seen_version", ver)
+        return False
+    _ensure_marker(config)
     if prev != ver:
-        # Version bumped since last run
         config.set("whats_new_last_running_version", ver)
         return seen != ver
     return seen != ver
@@ -92,5 +162,6 @@ def mark_notice_seen(config, version: str | None = None) -> None:
     if config is None:
         return
     ver = version or __version__
+    _ensure_marker(config)
     config.set("whats_new_seen_version", ver)
     config.set("whats_new_last_running_version", ver)

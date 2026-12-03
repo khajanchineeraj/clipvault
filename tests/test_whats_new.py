@@ -44,6 +44,22 @@ class TestWhatsNew(unittest.TestCase):
             # Next version shows again
             self.assertTrue(whats_new.should_show_notice(cfg, "0.3.9"))
 
+    def test_upgrade_without_config_json_still_shows_once(self):
+        """Older ClipVault may never have written config.json — still an upgrade."""
+        with tempfile.TemporaryDirectory() as td:
+            cfg_dir = Path(td)
+            # Prior release left lock state but no config.json
+            (cfg_dir / "lock.json").write_text("{}")
+            path = cfg_dir / "config.json"
+            self.assertFalse(path.exists())
+            cfg = Config(config_path=path)
+            self.assertFalse(cfg.config_existed_on_load)
+            self.assertTrue(whats_new.should_show_notice(cfg, "0.3.8"))
+            marker = cfg_dir / whats_new.INSTALL_MARKER_NAME
+            self.assertTrue(marker.is_file())
+            whats_new.mark_notice_seen(cfg, "0.3.8")
+            self.assertFalse(whats_new.should_show_notice(cfg, "0.3.8"))
+
     def test_recorded_version_change_shows_once(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "config.json"

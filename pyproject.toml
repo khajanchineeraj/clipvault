@@ -29,7 +29,7 @@ include = ["clipvault*"]
 
 # Ship SVG fallbacks + prebuilt hicolor overlay (built by scripts/build_icon_theme.py).
 [tool.setuptools.package-data]
-clipvault = ["data/icons/*.svg", "data/icon-theme/**/*", "data/README"]
+clipvault = ["data/icons/*.svg", "data/icon-theme/**/*", "data/README", "data/whats_new.md"]
 
 [tool.ruff]
 line-length = 100

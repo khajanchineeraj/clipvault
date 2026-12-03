@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -140,11 +141,22 @@ class Config:
 
     def save(self):
         try:
-            with open(self.config_path, "w") as f:
+            self.config_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.config_path.with_suffix(self.config_path.suffix + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.config_path)
             logger.info("Configuration saved")
         except Exception as e:
             logger.error(f"Failed to save config: {e}")
+            try:
+                tmp = self.config_path.with_suffix(self.config_path.suffix + ".tmp")
+                if tmp.is_file():
+                    tmp.unlink()
+            except OSError:
+                pass
 
     def get(self, key: str, default=None):
         return self.config.get(key, default)
