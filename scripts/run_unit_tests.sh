@@ -72,7 +72,10 @@ fi
 # Append Xvfb GUI smokes onto the existing .coverage (use -a, never parallel+combine).
 run_gui_cov() {
   local script="$1"
-  [[ -f "$script" ]] || return 0
+  if [[ ! -f "$script" ]]; then
+    echo "ERROR: $script missing; GUI smoke cannot run" >&2
+    return 1
+  fi
   echo "=== coverage append: $script ==="
   if command -v xvfb-run >/dev/null 2>&1; then
     xvfb-run -a -s '-screen 0 1280x800x24' python3 -m coverage run -a "$script"
@@ -282,9 +285,8 @@ INNER
 }
 run_tray_menu_smoke
 
-if [[ -f scripts/smoke_icon_contrast.py ]]; then
-  run_gui_cov scripts/smoke_icon_contrast.py || true
-fi
+# Icon contrast is a required smoke: its failure fails the unit suite.
+run_gui_cov scripts/smoke_icon_contrast.py
 
 python3 -m coverage report -m | tee dist/coverage.txt
 python3 -m coverage xml -o dist/coverage.xml >/dev/null
