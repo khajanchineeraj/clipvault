@@ -11,7 +11,9 @@
 - Memory-only eye/mask button persists `mask_override` on the live store (not a throwaway `to_dict()` copy); Auto-hidden icon/tooltip tracks temporary reveal
 - Release asset refresh uploads files before notes that embed checksums; CI reports record the tested tree; optional junit/coverage/mutmut artifacts are staged across `dist/` wipe
 - `release_local` forces full CI (clears quick mode) and rejects reused reports unless mutmut is PASS
-- Fix-regression gate: full history fetch, empty-range OK, import/harness failures are not regression proof, opt-out requires a reason
+- Fix-regression gate: full history fetch, empty-range OK, import/harness failures are not regression proof, opt-out requires a reason; each test module judged on its own and parent `scripts/` exported
+- Installed-`.deb` matrix runs destructive tray/Preferences actions (panic, quit) last so later checks keep a live daemon
+- Debian changelog weekday, line length and maintainer (lintian on sid)
 - What's new: dismiss does not open the page; upgrade-only notice; Return-to-paste no longer steals focus from notice buttons
 - Config saves are atomic (temp + replace) so interrupted writes cannot reset privacy defaults
 - Setuptools / Flatpak package-data includes bundled `whats_new.md`
@@ -22,6 +24,8 @@
 - Clarified Show everything vs Auto-mask / Always-mask in Preferences
 - In-app **What's new** page (menu) plus one-time dismissible notice after a version change; notes bundled offline from CHANGELOG
 - Behavioural mutmut kills for KDF/keyring/mask paths and MemoryEntry ISO timestamps; equivalent vs accepted_untested survivor lists
+- Upgrade smoke on Ubuntu 24.04 / 25.10 / 26.04: previous release → this one with the real GNOME Keyring (history, masking, What's new checked after upgrade)
+- Docker CI runner (`scripts/ci_docker.sh`): full local CI with only Docker on the host
 
 ### Changed
 
