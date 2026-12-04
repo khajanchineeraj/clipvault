@@ -97,9 +97,7 @@ class TestPreferencesCoverage(unittest.TestCase):
             from gi.repository import Gtk
 
             if not Gtk.init_check():
-                raise unittest.SkipTest(
-                    "EXPLICIT: DISPLAY required for preferences coverage"
-                )
+                raise unittest.SkipTest("EXPLICIT: DISPLAY required for preferences coverage")
         except unittest.SkipTest:
             raise
         except Exception as e:

@@ -177,15 +177,11 @@ class TestGuiCoverage(unittest.TestCase):
             from gi.repository import Gtk
 
             if not Gtk.init_check():
-                raise unittest.SkipTest(
-                    "EXPLICIT: DISPLAY required for GTK gui coverage"
-                )
+                raise unittest.SkipTest("EXPLICIT: DISPLAY required for GTK gui coverage")
         except unittest.SkipTest:
             raise
         except Exception as e:
-            raise unittest.SkipTest(
-                f"EXPLICIT: DISPLAY required for GTK gui coverage ({e})"
-            ) from e
+            raise unittest.SkipTest(f"EXPLICIT: DISPLAY required for GTK gui coverage ({e})") from e
         Adw.init()
 
     def setUp(self):
