@@ -18,6 +18,27 @@ step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
 `CLIPVAULT_CI_QUICK=1` skips mutmut for day-to-day / PR-style checks; mutation
 testing is release/full-ci + weekly only (see below).
 
+### Run everything in Docker (no host packages)
+
+```bash
+./scripts/ci_docker.sh                         # full suite (includes mutmut)
+CLIPVAULT_CI_QUICK=1 ./scripts/ci_docker.sh    # PR-style: skips mutmut
+```
+
+Builds `docker/ci/Dockerfile` (Ubuntu 24.04 pinned by digest, same apt set as
+the GitHub test suite plus GNOME Shell, sway and Debian build tools) and runs
+`ci_local.sh` in it as an unprivileged `ci` user with your uid. The host needs
+only Docker: no apt installs, no sudo, no pip. Steps that use `sudo` (GNOME
+Wayland smoke installs the `.deb`) do so inside the throwaway container.
+
+The container is `--privileged` and mounts the host Docker socket (nested
+installed-`.deb`, debian-sid and network-isolation steps run sibling
+containers), so it is host-root equivalent — dev machines only. The repo,
+its git common dir and `/tmp` are mounted at their host paths so nested
+`docker run -v` paths resolve. `CLIPVAULT_CI_QUICK`,
+`CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS`, `CLIPVAULT_FUZZ_SECONDS`, `CLIPVAULT_UPGRADE_FROM` and
+`CLIPVAULT_REPO_ACCESS_TOKEN` are forwarded by name only.
+
 After a green run, release-oriented artifacts under `dist/` include:
 
 | Artifact | Role |
