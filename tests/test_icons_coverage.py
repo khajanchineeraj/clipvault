@@ -11,6 +11,26 @@ from unittest import mock
 from clipvault import icons
 
 
+def _require_gtk_display(test: unittest.TestCase) -> None:
+    """Skip unless GTK 4 has a usable display.
+
+    Gtk.init_check() returns True without a display on GTK >= 4.14 (Ubuntu
+    24.04+, Debian sid); building widgets then segfaults under headless
+    autopkgtest, so also require a default Gdk display.
+    """
+    try:
+        import gi
+
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("Gdk", "4.0")
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import Gdk, Gtk
+    except Exception as e:
+        test.skipTest(f"EXPLICIT: GTK unavailable ({e})")
+    if not Gtk.init_check() or Gdk.Display.get_default() is None:
+        test.skipTest("EXPLICIT: GTK init_check failed (no display)")
+
+
 class TestIconHelpers(unittest.TestCase):
     def setUp(self):
         icons._theme_installed = False
@@ -144,16 +164,14 @@ class TestIconHelpers(unittest.TestCase):
         button = mock.Mock()
         button.set_icon_name = mock.Mock()
         mock.Mock()
-        # isinstance(child, Gtk.Image) — use real Gtk.Image if possible
+        # isinstance(child, Gtk.Image) — use real Gtk.Image when a display exists
+        # (constructing one headless segfaults on GTK >= 4.14).
         try:
-            import gi
-
-            gi.require_version("Gtk", "4.0")
+            _require_gtk_display(self)
             from gi.repository import Gtk
 
-            img = Gtk.Image()
-            button.get_child.return_value = img
-        except Exception:
+            button.get_child.return_value = Gtk.Image()
+        except unittest.SkipTest:
             button.get_child.return_value = None
 
         with mock.patch.object(icons, "install_icon_theme"):
@@ -170,13 +188,7 @@ class TestIconHelpers(unittest.TestCase):
                 icons, "fallback_svg_path", return_value=icons.fallback_svg_path("pin")
             ),
         ):
-            try:
-                import gi
-
-                gi.require_version("Gtk", "4.0")
-                gi.require_version("GdkPixbuf", "2.0")
-            except Exception as e:
-                self.skipTest(str(e))
+            _require_gtk_display(self)
             icons.set_button_icon(button, "pin", size=16)
             button.set_child.assert_called_once()
 
@@ -188,17 +200,7 @@ class TestIconHelpers(unittest.TestCase):
         button.set_child.assert_not_called()
 
     def test_make_image_and_fallback(self):
-        try:
-            import gi
-
-            gi.require_version("Gtk", "4.0")
-            gi.require_version("Gdk", "4.0")
-            from gi.repository import Gtk
-
-            if not Gtk.init_check():
-                self.skipTest("EXPLICIT: GTK init_check failed (no display)")
-        except Exception as e:
-            self.skipTest(f"EXPLICIT: GTK unavailable ({e})")
+        _require_gtk_display(self)
 
         with mock.patch.object(icons, "install_icon_theme"):
             img = icons.make_image("search", size=20)

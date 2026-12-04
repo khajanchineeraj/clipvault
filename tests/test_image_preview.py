@@ -49,7 +49,8 @@ class TestImagePreview(unittest.TestCase):
 
         init = Gtk.init_check()
         ok = init[0] if isinstance(init, tuple) else bool(init)
-        if not ok and Gdk.Display.get_default() is None:
+        # init_check() is True without a display on GTK >= 4.14; require both.
+        if not ok or Gdk.Display.get_default() is None:
             self.skipTest("EXPLICIT: no Gdk display for Texture")
 
         png = _png(320, 160)

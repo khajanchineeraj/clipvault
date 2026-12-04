@@ -43,7 +43,7 @@ class TestReturnToPaste(unittest.TestCase):
 class TestReturnToPasteButtons(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not Gtk.init_check():
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
             raise unittest.SkipTest("EXPLICIT: DISPLAY required to construct GTK buttons")
 
     def test_return_pastes_when_filter_toggle_has_focus(self):

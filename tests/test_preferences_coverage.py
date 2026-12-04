@@ -90,13 +90,16 @@ class TestPreferencesCoverage(unittest.TestCase):
     def setUpClass(cls):
         # Prefer Gtk.init_check over DISPLAY|/tmp/.X11-unix: a stale socket dir
         # does not prove a usable display, and Adw.init() can abort the process.
+        # Gtk.init_check() alone returns True without a display on GTK >= 4.14
+        # (Ubuntu 24.04+, Debian sid), so also require a default Gdk display.
         try:
             import gi
 
             gi.require_version("Gtk", "4.0")
-            from gi.repository import Gtk
+            gi.require_version("Gdk", "4.0")
+            from gi.repository import Gdk, Gtk
 
-            if not Gtk.init_check():
+            if not Gtk.init_check() or Gdk.Display.get_default() is None:
                 raise unittest.SkipTest("EXPLICIT: DISPLAY required for preferences coverage")
         except unittest.SkipTest:
             raise

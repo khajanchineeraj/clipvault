@@ -587,10 +587,14 @@ class TestImagePreviewCoverage(unittest.TestCase):
             ok = Gtk.init_check()
             if isinstance(ok, tuple):
                 ok = ok[0]
-            if not ok and Gdk.Display.get_default() is None:
-                self.skipTest("no display")
+            # init_check() is True without a display on GTK >= 4.14; Texture /
+            # Picture construction then segfaults headless, so require both.
+            if not ok or Gdk.Display.get_default() is None:
+                self.skipTest("EXPLICIT: no Gdk display for Texture")
+        except unittest.SkipTest:
+            raise
         except Exception as e:
-            self.skipTest(str(e))
+            self.skipTest(f"EXPLICIT: GTK/Gdk unavailable: {e}")
 
         loaded = load_scaled_texture(_png(80, 40), max_edge=40)
         if loaded is None:
