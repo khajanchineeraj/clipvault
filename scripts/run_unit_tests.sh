@@ -142,18 +142,23 @@ PROBE
   smoke_run="$(mktemp -d /tmp/clipvault-tray-smoke-run.XXXXXX)"
   chmod 700 "$smoke_run"
   inner="$(mktemp /tmp/clipvault-tray-smoke-inner.XXXXXX)"
+  # Capture user-site before HOME rewrite — pip --user installs (coverage)
+  # live under the real home; isolated HOME would hide them from python3 -m.
+  local user_site
+  user_site="$(python3 -c 'import site; print(site.getusersitepackages())' 2>/dev/null || true)"
   cat >"$inner" <<'INNER'
 set -euo pipefail
 ROOT="$1"
 SMOKE_HOME="$2"
 SMOKE_RUN="$3"
 SCRIPT="$4"
+USER_SITE="${5:-}"
 export HOME="$SMOKE_HOME"
 export XDG_RUNTIME_DIR="$SMOKE_RUN"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_DATA_HOME="$HOME/.local/share"
 export XDG_CACHE_HOME="$HOME/.cache"
-export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT${USER_SITE:+:$USER_SITE}${PYTHONPATH:+:$PYTHONPATH}"
 export GDK_BACKEND=x11
 export NO_AT_BRIDGE=1
 export CLIPVAULT_FORCE_FILE_KEYRING=1
@@ -208,9 +213,9 @@ INNER
   set +e
   if command -v xvfb-run >/dev/null 2>&1; then
     dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
-      bash "$inner" "$ROOT" "$smoke_home" "$smoke_run" "$ROOT/$script"
+      bash "$inner" "$ROOT" "$smoke_home" "$smoke_run" "$ROOT/$script" "$user_site"
   else
-    dbus-run-session -- bash "$inner" "$ROOT" "$smoke_home" "$smoke_run" "$ROOT/$script"
+    dbus-run-session -- bash "$inner" "$ROOT" "$smoke_home" "$smoke_run" "$ROOT/$script" "$user_site"
   fi
   local trc=$?
   set -e
