@@ -7,6 +7,7 @@ boundary. GTK init needs a display — tests start Xvfb when DISPLAY is unset.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -33,6 +34,9 @@ def setUpModule():
     global _xvfb_proc
     if os.environ.get("DISPLAY"):
         return
+    if shutil.which("Xvfb") is None:
+        # autopkgtest (debian/tests) runs headless without xvfb installed.
+        raise unittest.SkipTest("EXPLICIT: Xvfb required for daemon full coverage")
     display = ":91"
     _xvfb_proc = subprocess.Popen(
         ["Xvfb", display, "-screen", "0", "1280x800x24", "-nolisten", "tcp"],

@@ -151,6 +151,12 @@ class TestStartHelperEdges(unittest.TestCase):
             tray = TrayIndicator()
             tray._log_path = Path(td) / "t.log"
             tray.start()
+            # start() pumps stderr / watches exit on daemon threads that append
+            # to the log; let them finish before the temp dir is removed.
+            for t in (tray._stderr_thread, tray._watch_thread):
+                if t is not None:
+                    t.join(timeout=5)
+                    self.assertFalse(t.is_alive(), "tray log thread did not finish")
         self.assertFalse(tray.is_available())
         err = tray._last_error or ""
         self.assertTrue(
