@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **650** tests.
+Total: **658** tests.
 
 | Test | Description |
 |------|-------------|
@@ -26,6 +26,11 @@ Total: **650** tests.
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_extracts_section` | test extracts section |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_missing_version_fallback` | test missing version fallback |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_real_changelog` | test real changelog |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_import_error_in_one_module_does_not_hide_real_failure` | A later-feature test that cannot import must not void a real failure. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_import_errors_only_is_harness_error` | Import failures alone are never regression proof. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_all_pass_on_parent_proves_nothing` | test all pass on parent proves nothing |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_timeout_is_harness_error` | A hang is a harness error even if another module would fail. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_parent_export_includes_scripts` | Tests of CI scripts must load the parent's script, not a missing file. |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_missing_token_fails` | test missing token fails |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_scrub_token_env_removes_credentials` | test scrub token env removes credentials |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_extra_privileged_collaborator_fails` | test extra privileged collaborator fails |
@@ -472,6 +477,9 @@ Total: **650** tests.
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_annotate_markdown_and_junit` | test annotate markdown and junit |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_main_success_env_format` | test main success env format |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_main_failure_exit_code` | test main failure exit code |
+| `tests.test_return_to_paste.TestReturnToPaste.test_return_pastes_selected_row_when_focus_unset` | Return with no focused widget pastes the selected history row. |
+| `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_pastes_when_filter_toggle_has_focus` | A focused filter ToggleButton must not block Return-to-paste. |
+| `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_whats_new_button` | Return on the focused What's new button activates it, not paste. |
 | `tests.test_sandbox.TestSandboxDetection.test_host_by_default` | test host by default |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_env` | test flatpak via env |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_info_file` | test flatpak via info file |
