@@ -195,9 +195,10 @@ class TestIconHelpers(unittest.TestCase):
             gi.require_version("Gdk", "4.0")
             from gi.repository import Gtk
 
-            Gtk.init_check()
+            if not Gtk.init_check():
+                self.skipTest("EXPLICIT: GTK init_check failed (no display)")
         except Exception as e:
-            self.skipTest(str(e))
+            self.skipTest(f"EXPLICIT: GTK unavailable ({e})")
 
         with mock.patch.object(icons, "install_icon_theme"):
             img = icons.make_image("search", size=20)

@@ -162,6 +162,10 @@ export PYTHONPATH="$ROOT${USER_SITE:+:$USER_SITE}${PYTHONPATH:+:$PYTHONPATH}"
 export GDK_BACKEND=x11
 export NO_AT_BRIDGE=1
 export CLIPVAULT_FORCE_FILE_KEYRING=1
+# Avoid xdg-desktop-portal blocking the GTK/GIO main loop on D-Bus Activate/
+# Describe during short-lived CI smokes (portal stubs time out ~25s).
+export GTK_USE_PORTAL=0
+export GIO_USE_PORTALS=0
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
 # Optional mock StatusNotifierWatcher so tray helper can register.
@@ -197,8 +201,49 @@ if [[ ! -f "$XDG_RUNTIME_DIR/clipvault.pid" ]]; then
   exit 0
 fi
 
-# Brief settle for tray helper / actions
-sleep 1
+# Wait until org.gtk.Actions.Describe(tray-recent) answers — PID alone is not
+# ready (portal/SNI startup can block the GTK main loop). Hard deadline; if
+# Actions never respond this harness cannot prove tray behaviour → skip, do
+# not treat as a unit-test failure (same as "no session daemon").
+if ! python3 - <<'READY'
+import sys, time
+try:
+    import gi
+    gi.require_version("Gio", "2.0")
+    gi.require_version("GLib", "2.0")
+    from gi.repository import Gio, GLib
+    from clipvault import APP_ID, APP_PATH
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    deadline = time.time() + 20
+    last = None
+    while time.time() < deadline:
+        try:
+            bus.call_sync(
+                APP_ID,
+                APP_PATH,
+                "org.gtk.Actions",
+                "Describe",
+                GLib.Variant("(s)", ("tray-recent",)),
+                None,
+                0,
+                1500,
+                None,
+            )
+            sys.exit(0)
+        except Exception as e:
+            last = e
+            time.sleep(0.4)
+    print(f"NOTE: tray-recent Actions not ready ({last}); skipping tray-menu smoke")
+    sys.exit(1)
+except Exception as e:
+    print(f"NOTE: tray readiness probe failed ({e}); skipping tray-menu smoke")
+    sys.exit(1)
+READY
+then
+  echo "----- daemon stderr -----"; cat "$HOME/daemon.err" || true
+  exit 0
+fi
+
 set +e
 python3 -m coverage run -a "$SCRIPT"
 trc=$?

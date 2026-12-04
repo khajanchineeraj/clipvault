@@ -88,8 +88,24 @@ def _temp_env():
 class TestPreferencesCoverage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not os.environ.get("DISPLAY") and not Path("/tmp/.X11-unix").exists():
-            raise unittest.SkipTest("EXPLICIT: DISPLAY required for preferences coverage")
+        # Prefer Gtk.init_check over DISPLAY|/tmp/.X11-unix: a stale socket dir
+        # does not prove a usable display, and Adw.init() can abort the process.
+        try:
+            import gi
+
+            gi.require_version("Gtk", "4.0")
+            from gi.repository import Gtk
+
+            if not Gtk.init_check():
+                raise unittest.SkipTest(
+                    "EXPLICIT: DISPLAY required for preferences coverage"
+                )
+        except unittest.SkipTest:
+            raise
+        except Exception as e:
+            raise unittest.SkipTest(
+                f"EXPLICIT: DISPLAY required for preferences coverage ({e})"
+            ) from e
         Adw.init()
 
     def setUp(self):
