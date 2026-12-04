@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 import subprocess
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -420,12 +422,17 @@ class TestCliMainBranches(unittest.TestCase):
             self.assertEqual(cli.main(), 1)
 
     def test_main_start_invokes_daemon(self):
+        # Do NOT mock.patch("clipvault.daemon.main"): resolving that target imports
+        # clipvault.daemon → gui → Gtk, and Gtk.init_check() can block forever
+        # without a display (fix-regression parent overlays have no Xvfb).
+        fake = types.ModuleType("clipvault.daemon")
+        fake.main = mock.Mock(return_value=0)
         with (
-            mock.patch("clipvault.daemon.main", return_value=0) as dm,
+            mock.patch.dict(sys.modules, {"clipvault.daemon": fake}),
             mock.patch("sys.argv", ["clipvault", "start"]),
         ):
             self.assertEqual(cli.main(), 0)
-            dm.assert_called_once()
+            fake.main.assert_called_once()
 
 
 if __name__ == "__main__":

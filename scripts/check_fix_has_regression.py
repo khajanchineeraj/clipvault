@@ -114,13 +114,28 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
             init.write_text("", encoding="utf-8")
         env = os.environ.copy()
         env["PYTHONPATH"] = str(td_path)
+        # Match run_unit_tests.sh: GUI imports need a display; without one,
+        # Gtk.init_check() can block forever (0% CPU) on session/D-Bus waits.
+        env.setdefault("GDK_BACKEND", "x11")
+        env.setdefault("NO_AT_BRIDGE", "1")
+        xvfb = shutil.which("xvfb-run")
         # Run each test module; success if ANY fails with a real test failure
         any_failed = False
         for rel in unit:
             mod = rel[:-3].replace("/", ".")
+            cmd = [sys.executable, "-m", "unittest", mod, "-q"]
+            if xvfb:
+                cmd = [
+                    xvfb,
+                    "-a",
+                    "-s",
+                    "-screen 0 1280x800x24",
+                    "--",
+                    *cmd,
+                ]
             try:
                 proc = subprocess.run(
-                    [sys.executable, "-m", "unittest", mod, "-q"],
+                    cmd,
                     cwd=td_path,
                     env=env,
                     capture_output=True,
@@ -129,8 +144,8 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
                 )
             except subprocess.TimeoutExpired:
                 print(
-                    f"  ERROR: {mod} timed out on parent {parent[:8]} "
-                    f"(not a valid regression proof)",
+                    f"  HARNESS ERROR: {mod} timed out on parent {parent[:8]} "
+                    f"(not a pass; not regression evidence)",
                     file=sys.stderr,
                 )
                 return 2
@@ -138,8 +153,9 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
                 err_blob = f"{proc.stderr or ''}{proc.stdout or ''}"
                 if IMPORT_FAIL_RE.search(err_blob):
                     print(
-                        f"  ERROR: {mod} failed due to ImportError/ModuleNotFoundError "
-                        f"on parent {parent[:8]} — not a valid regression proof",
+                        f"  HARNESS ERROR: {mod} failed due to "
+                        f"ImportError/ModuleNotFoundError on parent {parent[:8]} "
+                        f"— not a valid regression proof",
                         file=sys.stderr,
                     )
                     tail = err_blob[-2000:] if err_blob else "(no stderr)"
