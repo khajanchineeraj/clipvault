@@ -83,12 +83,18 @@ run_gui_cov() {
 run_gui_cov scripts/smoke_gui_clicks.py
 run_gui_cov scripts/smoke_ui.py
 
-# Tray-menu smoke needs a live daemon (+ usually SNI). Prefer an isolated
-# short-lived daemon under dbus/Xvfb (smoke_daemon pieces); otherwise skip so
-# clean CI without a session daemon does not fail after green units.
+# Tray-menu smoke needs a live daemon (+ usually SNI). If a daemon on the
+# caller's session bus already answers Actions.Describe, use it; otherwise run
+# the smoke against an isolated short-lived daemon under dbus-run-session +
+# Xvfb. Hard rule: the tray smoke either PASSES or FAILS the unit suite. No
+# path below may skip it and exit 0 (a missing daemon, a daemon that dies, or
+# Actions that never answer are failures).
 run_tray_menu_smoke() {
   local script=scripts/smoke_tray_menu.py
-  [[ -f "$script" ]] || return 0
+  if [[ ! -f "$script" ]]; then
+    echo "ERROR: $script missing; tray-menu smoke cannot run" >&2
+    return 1
+  fi
 
   if [[ "${CLIPVAULT_RUN_TRAY_SMOKE:-0}" == "1" ]]; then
     run_gui_cov "$script"
@@ -126,14 +132,14 @@ PROBE
     return
   fi
 
-  # Start an isolated daemon briefly when smoke_daemon harness pieces exist.
-  if [[ ! -f scripts/smoke_daemon.sh ]]; then
-    echo "NOTE: skipping scripts/smoke_tray_menu.py (no smoke_daemon.sh; set CLIPVAULT_RUN_TRAY_SMOKE=1 to force)"
-    return 0
-  fi
+  # No session daemon answered: start an isolated short-lived daemon (private bus + Xvfb).
   if ! command -v dbus-run-session >/dev/null 2>&1; then
-    echo "NOTE: skipping scripts/smoke_tray_menu.py (no dbus-run-session; set CLIPVAULT_RUN_TRAY_SMOKE=1 to force)"
-    return 0
+    echo "ERROR: dbus-run-session not found; cannot start the isolated daemon for the tray-menu smoke (install dbus-daemon / dbus-x11)" >&2
+    return 1
+  fi
+  if [[ -z "${DISPLAY:-}" ]] && ! command -v xvfb-run >/dev/null 2>&1; then
+    echo "ERROR: no DISPLAY and xvfb-run not found; cannot give the isolated tray-menu daemon a display (install xvfb)" >&2
+    return 1
   fi
 
   echo "=== tray-menu smoke (isolated daemon) ==="
@@ -189,22 +195,25 @@ for _ in $(seq 1 50); do
     break
   fi
   if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
-    echo "NOTE: isolated daemon exited early; skipping tray-menu smoke"
-    echo "----- stderr -----"; cat "$HOME/daemon.err" || true
-    exit 0
+    echo "ERROR: isolated daemon exited early; tray-menu smoke FAILED" >&2
+    echo "----- daemon stdout -----"; cat "$HOME/daemon.out" || true
+    echo "----- daemon stderr -----"; cat "$HOME/daemon.err" || true
+    exit 1
   fi
   sleep 0.2
 done
 if [[ ! -f "$XDG_RUNTIME_DIR/clipvault.pid" ]]; then
-  echo "NOTE: isolated daemon did not create PID file; skipping tray-menu smoke"
-  cat "$HOME/daemon.err" || true
-  exit 0
+  echo "ERROR: isolated daemon did not create PID file; tray-menu smoke FAILED" >&2
+  echo "----- daemon stdout -----"; cat "$HOME/daemon.out" || true
+  echo "----- daemon stderr -----"; cat "$HOME/daemon.err" || true
+  exit 1
 fi
 
-# Wait until org.gtk.Actions.Describe(tray-recent) answers — PID alone is not
-# ready (portal/SNI startup can block the GTK main loop). Hard deadline; if
-# Actions never respond this harness cannot prove tray behaviour → skip, do
-# not treat as a unit-test failure (same as "no session daemon").
+# Wait until org.gtk.Actions.Describe(tray-recent) answers. The PID file is
+# claimed at the very start of daemon main(), before the GtkApplication
+# registers on the session bus, so PID alone is not ready. This is a startup
+# wait with a hard deadline, not a retry of the smoke: if Actions never
+# respond, the tray-menu smoke FAILED (print daemon output, exit non-zero).
 if ! python3 - <<'READY'
 import sys, time
 try:
@@ -233,15 +242,16 @@ try:
         except Exception as e:
             last = e
             time.sleep(0.4)
-    print(f"NOTE: tray-recent Actions not ready ({last}); skipping tray-menu smoke")
+    print(f"ERROR: tray-recent Actions not ready ({last}); tray-menu smoke FAILED")
     sys.exit(1)
 except Exception as e:
-    print(f"NOTE: tray readiness probe failed ({e}); skipping tray-menu smoke")
+    print(f"ERROR: tray readiness probe failed ({e}); tray-menu smoke FAILED")
     sys.exit(1)
 READY
 then
+  echo "----- daemon stdout -----"; cat "$HOME/daemon.out" || true
   echo "----- daemon stderr -----"; cat "$HOME/daemon.err" || true
-  exit 0
+  exit 1
 fi
 
 set +e
