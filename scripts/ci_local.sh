@@ -155,18 +155,26 @@ if [[ "${#DOCKER[@]}" -eq 0 ]]; then
   record "installed-deb:24.04" "FAIL" "docker unavailable"
   record "installed-deb:25.10" "FAIL" "docker unavailable"
   record "installed-deb:26.04" "FAIL" "docker unavailable"
+  record "upgrade-deb:24.04" "FAIL" "docker unavailable"
+  record "upgrade-deb:25.10" "FAIL" "docker unavailable"
+  record "upgrade-deb:26.04" "FAIL" "docker unavailable"
   record "debian-sid" "FAIL" "docker unavailable"
 else
   # Installed-.deb matrix (non-root): all three must pass; do not silently skip.
+  # upgrade-deb: previous release tag -> HEAD with the real GNOME Keyring.
   run_required "installed-deb:24.04" ./scripts/smoke_installed_deb.sh ubuntu:24.04
+  run_required "upgrade-deb:24.04" ./scripts/smoke_upgrade_deb.sh ubuntu:24.04
   run_required "installed-deb:25.10" ./scripts/smoke_installed_deb.sh ubuntu:25.10
+  run_required "upgrade-deb:25.10" ./scripts/smoke_upgrade_deb.sh ubuntu:25.10
 
   if ! "${DOCKER[@]}" pull ubuntu:26.04 >/tmp/clipvault-pull-2604.log 2>&1; then
     echo "ERROR: ubuntu:26.04 image unavailable (required for installed-.deb matrix)" >&2
     cat /tmp/clipvault-pull-2604.log >&2 || true
     record "installed-deb:26.04" "FAIL" "ubuntu:26.04 image unavailable"
+    record "upgrade-deb:26.04" "FAIL" "ubuntu:26.04 image unavailable"
   else
     run_required "installed-deb:26.04" ./scripts/smoke_installed_deb.sh ubuntu:26.04
+    run_required "upgrade-deb:26.04" ./scripts/smoke_upgrade_deb.sh ubuntu:26.04
   fi
 
   debian_sid_job() {

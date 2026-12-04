@@ -86,6 +86,24 @@ shared test suite **and** a required `mutmut` job
 (`.github/workflows/mutmut.yml`). The same mutmut workflow also runs on a
 weekly schedule (`workflow_dispatch` available for ad-hoc runs).
 
+## Manual desktop check (before tagging)
+
+CI covers headless sessions (Xvfb, sway, headless GNOME Shell) and the
+`upgrade-deb` matrix (previous tag → HEAD with a real GNOME Keyring in a
+container). It never runs on a real logged-in desktop. On an Ubuntu GNOME
+desktop with the previous release installed (~10 minutes):
+
+- [ ] Copy a plain text and a password-like string (e.g. `Xq9!vT4#mZ2$wL7&pR`)
+- [ ] `sudo apt install ./dist/clipvault_<version>_all.deb` (upgrade in place)
+- [ ] Log out and back in; open ClipVault from the shortcut
+- [ ] Old history is readable (key came from the login keyring, no
+      `~/.local/share/clipvault/.keyfile`)
+- [ ] The password-like entry is masked (`••••••••  Hidden secret`)
+- [ ] The What's new notice appears once; after dismiss it does not return
+- [ ] Eye button reveals the entry in the window only; the tray "recent"
+      menu still shows it masked
+- [ ] Dark mode: text and icons stay readable
+
 ## Verification after publish
 
 Follow README **Verify your download**:

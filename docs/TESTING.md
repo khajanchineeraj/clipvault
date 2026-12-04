@@ -99,7 +99,22 @@ stale.
 - **Command:** `./scripts/smoke_installed_deb.sh ubuntu:24.04` (also `25.10`, `26.04`)
 - **Proves:** The built package installs and smokes as a **non-root** user under
   Xvfb + `dbus-run-session` in clean Ubuntu containers. All three images are
-  required; none may be skipped when Docker is available.
+  required; none may be skipped when Docker is available. Destructive tray /
+  Preferences actions (panic, quit) run last, and tray quit must stop the daemon.
+
+### Upgrade matrix (previous release → HEAD, real GNOME Keyring)
+
+- **Command:** `./scripts/smoke_upgrade_deb.sh ubuntu:24.04` (also `25.10`, `26.04`;
+  optional second arg = previous tag, default: latest `v*` tag that is not the
+  current version)
+- **Proves:** The previous release `.deb` (built from its own tag) installs and
+  captures clips as a non-root user with an unlocked GNOME Keyring and **no**
+  `CLIPVAULT_FORCE_FILE_KEYRING`; `apt install` of the HEAD `.deb` upgrades in
+  place; afterwards the key still comes from the keyring (no `.keyfile`),
+  pre-upgrade history decrypts, the password-like clip is still detected for
+  masking, and the What's new notice is pending once and gone after dismiss.
+- **Not covered:** a real logged-in desktop — see the manual check in
+  [RELEASING.md](RELEASING.md).
 
 ### Debian sid (lintian + autopkgtest)
 
