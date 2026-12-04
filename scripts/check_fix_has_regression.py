@@ -79,12 +79,16 @@ def _changed_tests(sha: str) -> list[str]:
 
 
 def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
-    """Checkout parent clipvault/ into a temp tree overlay and run listed unit tests.
+    """Checkout parent clipvault/ + scripts/ into a temp tree and run listed unit tests.
+
+    Each module is judged on its own: a module that cannot import on the parent
+    (e.g. it tests a feature added later in the window) is not evidence either
+    way, and must not hide a real failure in another module.
 
     Returns:
-      0 — at least one test failed with a real assertion/error (proves regression)
-      1 — all tests passed on parent (no regression proved)
-      2 — harness/import failure (cannot treat as regression proof)
+      0 — at least one module failed with a real assertion/error (proves regression)
+      1 — every importable module passed on parent (no regression proved)
+      2 — no module failed for real and at least one hit a harness/import error
     """
     unit = [t for t in test_paths if t.startswith("tests/") and t.endswith(".py")]
     if not unit:
@@ -92,11 +96,12 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
         return 1  # force fail so author adds a unit regression
     with tempfile.TemporaryDirectory(prefix="clipvault-reg-") as td:
         td_path = Path(td)
-        # Export parent clipvault package
+        # Export parent clipvault package and scripts (tests of CI scripts must
+        # load the parent's script, not fail on a missing file).
         archive = td_path / "cv.tar"
         with archive.open("wb") as fh:
             subprocess.check_call(
-                ["git", "archive", parent, "clipvault"],
+                ["git", "archive", parent, "clipvault", "scripts"],
                 cwd=ROOT,
                 stdout=fh,
             )
@@ -121,6 +126,7 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
         xvfb = shutil.which("xvfb-run")
         # Run each test module; success if ANY fails with a real test failure
         any_failed = False
+        any_harness = False
         for rel in unit:
             mod = rel[:-3].replace("/", ".")
             cmd = [sys.executable, "-m", "unittest", mod, "-q"]
@@ -160,10 +166,13 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
                     )
                     tail = err_blob[-2000:] if err_blob else "(no stderr)"
                     print(tail, file=sys.stderr)
-                    return 2
+                    any_harness = True
+                    continue
                 any_failed = True
                 print(f"  OK: {mod} fails on parent {parent[:8]} (rc={proc.returncode})")
-        return 0 if any_failed else 1
+        if any_failed:
+            return 0
+        return 2 if any_harness else 1
 
 
 def main(argv: list[str] | None = None) -> int:

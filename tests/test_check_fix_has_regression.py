@@ -1,0 +1,86 @@
+"""Unit tests for scripts/check_fix_has_regression.py (mocked subprocess runs)."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "check_fix_has_regression.py"
+
+IMPORT_ERR = "ImportError: cannot import name 'whats_new' from 'clipvault'"
+ASSERT_ERR = "AssertionError: False is not true"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("check_fix_has_regression", SCRIPT)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["check_fix_has_regression"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _proc(rc: int, stderr: str = "") -> subprocess.CompletedProcess:
+    return subprocess.CompletedProcess(args=[], returncode=rc, stdout="", stderr=stderr)
+
+
+class TestRunTestsAgainstParent(unittest.TestCase):
+    def setUp(self):
+        self.mod = _load()
+        # Silence the gate's own HARNESS ERROR prints: the gate classifies a
+        # parent-tree run by scanning its output for import-error text.
+        patches = [
+            mock.patch.object(self.mod.subprocess, "check_call"),
+            mock.patch.object(self.mod.shutil, "copy2"),
+            mock.patch.object(self.mod.shutil, "which", return_value=None),
+            mock.patch.object(self.mod.sys, "stderr", io.StringIO()),
+            mock.patch.object(self.mod.sys, "stdout", io.StringIO()),
+        ]
+        self.mocks = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+        self.check_call = self.mocks[0]
+
+    def _run(self, results):
+        with mock.patch.object(self.mod.subprocess, "run", side_effect=results):
+            return self.mod._run_tests_against_parent(
+                "a" * 40, ["tests/test_a.py", "tests/test_b.py"]
+            )
+
+    def test_import_error_in_one_module_does_not_hide_real_failure(self):
+        """A later-feature test that cannot import must not void a real failure."""
+        rc = self._run([_proc(1, IMPORT_ERR), _proc(1, ASSERT_ERR)])
+        self.assertEqual(rc, 0)
+
+    def test_import_errors_only_is_harness_error(self):
+        """Import failures alone are never regression proof."""
+        rc = self._run([_proc(1, IMPORT_ERR), _proc(0)])
+        self.assertEqual(rc, 2)
+
+    def test_all_pass_on_parent_proves_nothing(self):
+        rc = self._run([_proc(0), _proc(0)])
+        self.assertEqual(rc, 1)
+
+    def test_timeout_is_harness_error(self):
+        """A hang is a harness error even if another module would fail."""
+        timeout = subprocess.TimeoutExpired(cmd="unittest", timeout=120)
+        rc = self._run([timeout, _proc(1, ASSERT_ERR)])
+        self.assertEqual(rc, 2)
+
+    def test_parent_export_includes_scripts(self):
+        """Tests of CI scripts must load the parent's script, not a missing file."""
+        self._run([_proc(0), _proc(0)])
+        archive_cmd = self.check_call.call_args_list[0].args[0]
+        self.assertEqual(archive_cmd[:3], ["git", "archive", "a" * 40])
+        self.assertIn("clipvault", archive_cmd[3:])
+        self.assertIn("scripts", archive_cmd[3:])
+
+
+if __name__ == "__main__":
+    unittest.main()
