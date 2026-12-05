@@ -93,27 +93,21 @@ class TestShellSettingsAndDbus(unittest.TestCase):
             self.assertIsNone(ext._shell_settings())
 
     def test_shell_settings_lookup_none(self):
+        """A schema source without org.gnome.shell yields None, never Settings."""
+        import gi
+
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+
         source = mock.Mock()
         source.lookup.return_value = None
         with (
-            mock.patch("gi.require_version"),
-            mock.patch("gi.repository.Gio.SettingsSchemaSource.get_default", return_value=source),
-            mock.patch("gi.repository.Gio.Settings.list_schemas", return_value=[]),
+            mock.patch.object(Gio.SettingsSchemaSource, "get_default", return_value=source),
+            mock.patch.object(Gio.Settings, "new") as new_settings,
         ):
-            # Import path inside function — patch Gio after require
-            import gi
-
-            gi.require_version("Gio", "2.0")
-            from gi.repository import Gio
-
-            with (
-                mock.patch.object(Gio.SettingsSchemaSource, "get_default", return_value=source),
-                mock.patch.object(Gio.Settings, "list_schemas", return_value=[]),
-            ):
-                result = ext._shell_settings()
-            # On hosts with real schema, list_schemas may still find it before our
-            # patched path — accept None or Settings.
-            self.assertTrue(result is None or result is not None)
+            self.assertIsNone(ext._shell_settings())
+        source.lookup.assert_called_once_with("org.gnome.shell", True)
+        new_settings.assert_not_called()
 
     def test_dbus_name_has_owner(self):
         with mock.patch("clipvault.extension.shutil.which", return_value=None):

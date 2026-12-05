@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 
 def main() -> int:
@@ -173,7 +174,7 @@ def main() -> int:
                 prefs.config.set("show_everything", False)
                 prefs._show_everything_row.set_active(False)
                 _pump(10)
-                prefs._show_everything_row.set_active(True)
+                prefs._show_everything_row.set_active(True)  # show_everything
                 _pump(30)
                 confirmed = False
                 for w in list(Gtk.Window.list_toplevels()):
@@ -183,15 +184,7 @@ def main() -> int:
                         break
                 _pump(20)
                 if not confirmed:
-                    # Some Adw builds delay/omit MessageDialog in toplevels under
-                    # Xvfb; still complete the enable path the dialog would take.
-                    prefs.config.set("show_everything", True)
-                    prefs._after_masking_mode_change()
-                    print(
-                        "NOTE: show_everything confirm dialog not seen; "
-                        "applied enable path directly",
-                        flush=True,
-                    )
+                    errors.append("show_everything confirm dialog did not appear")
                 if not prefs.config.show_everything:
                     errors.append("show_everything remained off after enable")
                 else:
@@ -224,10 +217,21 @@ def main() -> int:
                 if panic_btn is None:
                     errors.append("Preferences missing Panic Wipe button")
                 else:
-                    panic_btn.emit("clicked")
+                    # Record the app action the button requests instead of
+                    # wiping anything: the handler forwards to daemon.app.
+                    requested = []
+                    prefs.daemon = SimpleNamespace(
+                        app=SimpleNamespace(
+                            activate_action=lambda name, param: requested.append((name, param))
+                        )
+                    )
+                    panic_btn.emit("clicked")  # panic
                     _pump(10)
-                    print("panic clicked OK", flush=True)
-                _ = ACTION_MARKERS
+                    prefs.daemon = None
+                    if requested != [("panic", None)]:
+                        errors.append(f"Panic Wipe requested {requested!r}, want panic action")
+                    else:
+                        print("panic clicked OK (panic action requested)", flush=True)
 
             about = Adw.AboutWindow(
                 application_name="ClipVault",

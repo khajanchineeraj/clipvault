@@ -223,21 +223,25 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
 
         mon = WaylandClipboardMonitor()
         mon._monitoring = True
-        proc = mock.Mock()
-        proc.stdout = [_WATCH_MARK, b"noise\n", _WATCH_MARK]
-        fetches = []
 
-        def stop_after(*_a, **_k):
-            fetches.append(1)
+        # The watcher fixture ends the loop itself, so the test terminates even
+        # if _fetch_text is never called.
+        def lines():
+            yield _WATCH_MARK
+            yield b"noise\n"
+            yield _WATCH_MARK
             mon._monitoring = False
 
+        proc = mock.Mock()
+        proc.stdout = lines()
         with (
             mock.patch.object(mon, "_spawn_watch", return_value=proc),
-            mock.patch.object(mon, "_fetch_text", side_effect=stop_after),
+            mock.patch.object(mon, "_fetch_text") as fetch,
         ):
             mon.paused = False
             mon._monitor_text()
-        self.assertEqual(fetches, [1])
+        # One fetch per change mark; non-mark lines are ignored.
+        self.assertEqual(fetch.call_count, 2)
         self.assertIs(mon._text_process, proc)
 
     def test_monitor_text_paused_skips(self):
@@ -288,20 +292,19 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
 
         mon = WaylandClipboardMonitor()
         mon._monitoring = True
-        proc = mock.Mock()
-        proc.stdout = [_WATCH_MARK]
-        fetches = []
 
-        def stop(*_a, **_k):
-            fetches.append(1)
+        def lines():
+            yield _WATCH_MARK
             mon._monitoring = False
 
+        proc = mock.Mock()
+        proc.stdout = lines()
         with (
             mock.patch.object(mon, "_spawn_watch", return_value=proc),
-            mock.patch.object(mon, "_fetch_image", side_effect=stop),
+            mock.patch.object(mon, "_fetch_image") as fetch,
         ):
             mon._monitor_image()
-        self.assertEqual(fetches, [1])
+        fetch.assert_called_once_with()
         self.assertIs(mon._image_process, proc)
 
     def test_clipboard_has_pm_hint(self):
@@ -329,8 +332,13 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
         skip_seen = []
         mon = WaylandClipboardMonitor(on_text=lambda *a, **k: skip_seen.append(a))
         mon.skip_password_managers = True
-        with mock.patch.object(mon, "_clipboard_has_pm_hint", return_value=True):
+        with (
+            mock.patch.object(mon, "_clipboard_has_pm_hint", return_value=True),
+            mock.patch("clipvault.wayland_monitor.subprocess.run") as run,
+        ):
             mon._fetch_text()
+        # Skipping must not read the clipboard contents at all.
+        run.assert_not_called()
         self.assertEqual(skip_seen, [])
         self.assertIsNone(mon.last_text)
 

@@ -52,7 +52,7 @@ def main() -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, GLib
+    from gi.repository import Adw, GLib, Gtk
 
     from clipvault.autoclear import AutoClearManager
     from clipvault.config import Config
@@ -74,8 +74,10 @@ def main() -> int:
         def set_clipboard_image(self, data: bytes):
             pass
 
+        paused = False
+
         def set_paused(self, paused: bool):
-            pass
+            self.paused = paused
 
         def start(self):
             pass
@@ -158,7 +160,7 @@ def main() -> int:
             tip0 = mem_row.sens_btn.get_tooltip_text() or ""
             if "Auto-hidden" not in tip0 and "Auto" not in tip0:
                 fail(f"expected Auto tooltip for masked secret, got {tip0!r}")
-            mem_row.sens_btn.emit("clicked")
+            mem_row.sens_btn.emit("clicked")  # mask_override
             # Handler calls on_changed → refresh; re-find row
             win.refresh_history()
             child = win.history_list.get_first_child()
@@ -195,7 +197,7 @@ def main() -> int:
                 fail(f"disk mask not persisted: {hist[disk_id]['mask_override']}")
 
             # Search filter
-            win.search_entry.set_text("plain-disk")
+            win.search_entry.set_text("plain-disk")  # search
             win.refresh_history()
             visible = 0
             child = win.history_list.get_first_child()
@@ -218,7 +220,7 @@ def main() -> int:
                     break
                 child = child.get_next_sibling()
             assert mem_row is not None
-            mem_row.del_btn.emit("clicked")
+            mem_row.del_btn.emit("clicked")  # delete
             if mem.get(mem_entry.id) is not None:
                 fail("memory delete via button did not remove store entry")
 
@@ -231,7 +233,7 @@ def main() -> int:
                     break
                 child = child.get_next_sibling()
             assert disk_row is not None
-            disk_row.pin_btn.emit("clicked")
+            disk_row.pin_btn.emit("clicked")  # pin
             hist = {e["id"]: e for e in storage.get_history()}
             if not hist[disk_id].get("pinned"):
                 fail("disk pin click did not persist")
@@ -265,7 +267,29 @@ def main() -> int:
 
             # Incognito toggle
             win.incognito_switch.set_active(True)  # incognito
-            win.incognito_switch.set_active(False)
+            # Enabling opens the duration popover; pick "5 minutes".
+            five = None
+            stack = [win.incognito_switch]
+            while stack and five is None:
+                w = stack.pop()
+                if isinstance(w, Gtk.Button) and w.get_label() == "5 minutes":
+                    five = w
+                    break
+                c = w.get_first_child()
+                while c is not None:
+                    stack.append(c)
+                    c = c.get_next_sibling()
+            if five is None:
+                fail("incognito duration popover has no '5 minutes' button")
+            else:
+                five.emit("clicked")
+                if not (win.config.incognito_mode and monitor.paused):
+                    fail("incognito on: config/monitor not paused")
+                if not win.incognito_switch.get_active():
+                    fail("incognito switch turned off after choosing a duration")
+                win.incognito_switch.set_active(False)
+                if win.config.incognito_mode or monitor.paused:
+                    fail("incognito off: recording not resumed")
 
             # Clear history button opens dialog — just emit click (dialog present)
             win.clear_button.emit("clicked")  # clear_history
@@ -318,6 +342,8 @@ def main() -> int:
                 win._update_lock_visibility()
                 win.unlock_entry.set_text("1234")
                 win._on_unlock_activate()  # unlock
+                if lock.is_locked:
+                    fail("unlock with the correct PIN left the app locked")
             except Exception as e:
                 fail(f"unlock path: {e}")
 

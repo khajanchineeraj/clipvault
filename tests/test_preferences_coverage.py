@@ -7,6 +7,7 @@ Real Adw.PreferencesWindow under X11. Mocks only boundary helpers
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import unittest
 import uuid
@@ -111,6 +112,8 @@ class TestPreferencesCoverage(unittest.TestCase):
 
     def setUp(self):
         self._home, env = _temp_env()
+        self.addCleanup(shutil.rmtree, self._home, True)
+        self.addCleanup(shutil.rmtree, env["XDG_RUNTIME_DIR"], True)
         self._env_patch = mock.patch.dict(os.environ, env, clear=False)
         self._env_patch.start()
         Path(env["XDG_CONFIG_HOME"]).mkdir(parents=True, exist_ok=True)
@@ -386,7 +389,7 @@ class TestPreferencesCoverage(unittest.TestCase):
             return_value={"binding": "<Control><Alt>v", "path": "/x", "notes": []},
         ) as inst:
             prefs._on_install_shortcut(None)
-            inst.assert_called()
+            inst.assert_called_once_with(binding="<Control><Alt>v")
             self.assertEqual(self.config.keyboard_shortcut, "<Control><Alt>v")
 
         with mock.patch(
@@ -394,6 +397,8 @@ class TestPreferencesCoverage(unittest.TestCase):
             return_value={"binding": "<Super>v", "path": "/x", "notes": []},
         ) as inst:
             prefs._on_change_shortcut(None)
+            # Next binding after <Control><Alt>v in the cycle is <Super>v.
+            inst.assert_called_once_with(binding="<Super>v", move_super_v=True)
             self.assertEqual(self.config.keyboard_shortcut, "<Super>v")
 
         # Unknown current → DEFAULT_BINDING
@@ -401,8 +406,11 @@ class TestPreferencesCoverage(unittest.TestCase):
         with mock.patch(
             "clipvault.preferences.ShortcutManager.install",
             return_value={"binding": DEFAULT_BINDING, "path": "/x", "notes": []},
-        ):
+        ) as inst:
             prefs._on_change_shortcut(None)
+            inst.assert_called_once_with(
+                binding=DEFAULT_BINDING, move_super_v=(DEFAULT_BINDING == "<Super>v")
+            )
             self.assertEqual(self.config.keyboard_shortcut, DEFAULT_BINDING)
 
     def test_duration_and_expire_combos(self):

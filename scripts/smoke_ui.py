@@ -134,14 +134,19 @@ def main() -> int:
             # Toggle lock views if available
             win._update_lock_visibility()
             win.refresh_history()
-            # Preferences (menu.preferences)
-            prefs = PreferencesWindow(
-                win, config, storage.get_stats(), lock_mgr=lock_mgr, daemon=None
-            )
-            prefs.present()
+            # Preferences (menu.preferences): the app action opens the window.
+            app.activate_action("preferences", None)  # preferences
+            prefs = getattr(app, "prefs_window", None)
+            assert isinstance(prefs, PreferencesWindow), "preferences action opened no window"
             # About (menu.about)
-            app.activate_action("about", None)
-            _ = ACTION_MARKERS
+            before = set(Gtk.Window.list_toplevels())
+            app.activate_action("about", None)  # about
+            opened = [
+                w
+                for w in Gtk.Window.list_toplevels()
+                if w not in before and isinstance(w, Adw.AboutWindow)
+            ]
+            assert opened, "about action opened no About window"
             # Hide (must not shut down app)
             win.set_visible(False)
             assert app.get_is_registered()

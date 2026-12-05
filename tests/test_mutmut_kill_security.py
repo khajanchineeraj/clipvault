@@ -484,13 +484,17 @@ class TestLockBehaviour(unittest.TestCase):
         lm.enable_lock(use_system_auth=False, pin="9999")
         lm.unlock("9999")
         lm.auto_lock_minutes = 5
-        lm.last_unlock_time = __import__("time").time() - 5 * 60
-        lm.check_auto_lock()
-        self.assertTrue(lm.is_locked)
+        now = 1_700_000_000.0
+        # Fixed clock: exactly 5 min idle locks, one second less does not.
+        with mock.patch("clipvault.lock.time.time", return_value=now):
+            lm.last_unlock_time = now - 5 * 60
+            lm.check_auto_lock()
+            self.assertTrue(lm.is_locked)
         lm.unlock("9999")
-        lm.last_unlock_time = __import__("time").time() - (5 * 60 - 2)
-        lm.check_auto_lock()
-        self.assertFalse(lm.is_locked)
+        with mock.patch("clipvault.lock.time.time", return_value=now):
+            lm.last_unlock_time = now - (5 * 60 - 1)
+            lm.check_auto_lock()
+            self.assertFalse(lm.is_locked)
 
     def test_config_defaults_when_keys_missing(self):
         cfg = self.root / "lock.json"

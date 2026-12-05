@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **658** tests.
+Total: **660** tests.
 
 | Test | Description |
 |------|-------------|
@@ -30,6 +30,9 @@ Total: **658** tests.
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_import_errors_only_is_harness_error` | Import failures alone are never regression proof. |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_all_pass_on_parent_proves_nothing` | test all pass on parent proves nothing |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_timeout_is_harness_error` | A hang is a harness error even if another module would fail. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_fixture_setup_error_is_harness_error` | setUpClass errors run no test, so they are not regression proof. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_crash_without_test_result_is_harness_error` | test crash without test result is harness error |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_smoke_only_returns_distinct_code` | test smoke only returns distinct code |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_parent_export_includes_scripts` | Tests of CI scripts must load the parent's script, not a missing file. |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_missing_token_fails` | test missing token fails |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_scrub_token_env_removes_credentials` | test scrub token env removes credentials |
@@ -51,6 +54,11 @@ Total: **658** tests.
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_ruleset_ok_with_explicit_empty_bypass` | test ruleset ok with explicit empty bypass |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_exclude_hits_helper_glob` | test exclude hits helper glob |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_run_checks_wires_ruleset_zero_bypass_into_app_check` | test run checks wires ruleset zero bypass into app check |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_marker_only_in_action_markers_is_rejected` | test marker only in action markers is rejected |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_activation_line_is_accepted` | test tagged activation line is accepted |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_must_match_whole_marker` | test tag must match whole marker |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_is_accepted` | test dotted unittest id is accepted |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_missing_method_is_rejected` | test dotted unittest id missing method is rejected |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_success` | test dbus activate success |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_failure` | test dbus activate failure |
 | `tests.test_cli.TestCliHelpers.test_systemd_is_active` | test systemd is active |
@@ -201,7 +209,7 @@ Total: **658** tests.
 | `tests.test_extension_full.TestExtensionPaths.test_install_user_copy` | test install user copy |
 | `tests.test_extension_full.TestExtensionPaths.test_install_user_copy_missing_src` | test install user copy missing src |
 | `tests.test_extension_full.TestShellSettingsAndDbus.test_shell_settings_none_when_schema_missing` | test shell settings none when schema missing |
-| `tests.test_extension_full.TestShellSettingsAndDbus.test_shell_settings_lookup_none` | test shell settings lookup none |
+| `tests.test_extension_full.TestShellSettingsAndDbus.test_shell_settings_lookup_none` | A schema source without org.gnome.shell yields None, never Settings. |
 | `tests.test_extension_full.TestShellSettingsAndDbus.test_dbus_name_has_owner` | test dbus name has owner |
 | `tests.test_extension_full.TestShellSettingsAndDbus.test_is_extension_active` | test is extension active |
 | `tests.test_extension_full.TestShellSettingsAndDbus.test_is_listed_enabled` | test is listed enabled |
@@ -359,12 +367,6 @@ Total: **658** tests.
 | `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_fetch_text_pm_skip_and_hint` | test fetch text pm skip and hint |
 | `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_fetch_image_errors_and_dup` | test fetch image errors and dup |
 | `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_set_clipboard_image_and_text_errors` | test set clipboard image and text errors |
-| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_mask_override_wire_literals` | test mask override wire literals |
-| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_lock_rate_limit_constants` | test lock rate limit constants |
-| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_crypto_key_starts_none` | test crypto key starts none |
-| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_storage_default_max_history` | test storage default max history |
-| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_sandboxinfo_frozen` | test sandboxinfo frozen |
-| `tests.test_mutmut_constant_contracts.TestMutmutConstantContracts.test_mlock_probe_is_bool` | test mlock probe is bool |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mask_and_mime_constants` | test mask and mime constants |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_exact_sensitivity_reasons` | test exact sensitivity reasons |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_final_nonsensitive_reason_empty` | test final nonsensitive reason empty |

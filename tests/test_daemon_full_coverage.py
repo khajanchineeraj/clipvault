@@ -218,13 +218,16 @@ class TestDaemonInitBackends(unittest.TestCase):
         }
         banner = mock.Mock()
 
+        captured = []
+
         def idle_add(fn, *a, **k):
-            # Run after app exists: inject window then execute
+            # Hold the production extension callback until a window exists;
+            # run every other idle callback immediately.
             if callable(fn) and getattr(fn, "__name__", "") == "_auto_enable_extension":
-                # app is set on daemon by the time idle runs during __init__
-                return fn()
+                captured.append(fn)
+                return 1
             if callable(fn):
-                return fn()
+                return fn(*a)
             return 0
 
         with (
@@ -236,19 +239,11 @@ class TestDaemonInitBackends(unittest.TestCase):
             mock.patch("clipvault.extension.ensure_enabled", return_value=status),
         ):
             daemon = ClipVaultDaemon()
-            # Drive banner branch with a window present (mirrors idle callback)
+            self.assertEqual(len(captured), 1, "daemon did not schedule extension auto-enable")
             daemon.app.window = mock.Mock()
             daemon.app.window._update_extension_banner = banner
-
-            def _auto_enable_extension():
-                st = status
-                daemon._extension_status = st
-                win = getattr(daemon.app, "window", None) if daemon.app else None
-                if win is not None and hasattr(win, "_update_extension_banner"):
-                    win._update_extension_banner()
-                return False
-
-            self.assertFalse(_auto_enable_extension())
+            # Run the daemon's own idle callback, not a copy of it.
+            self.assertFalse(captured[0]())
             banner.assert_called_once()
             self.assertEqual(daemon._extension_status, status)
         daemon.stop()

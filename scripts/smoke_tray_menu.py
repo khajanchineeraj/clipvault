@@ -368,7 +368,7 @@ def main() -> int:
     payload = _describe_tray_recent()
     text_item = next((i for i in payload.get("items") or [] if i.get("kind") == "text"), None)
     if text_item and text_item.get("id"):
-        _activate("paste-recent", text_item["id"])
+        _activate("paste-recent", text_item["id"])  # paste_recent
         time.sleep(0.5)
         print("paste-recent activated for", text_item["id"], flush=True)
     else:
@@ -376,10 +376,10 @@ def main() -> int:
 
     # Activate non-destructive tray-mapped actions before SNI inspection.
     for action, marker in (
-        ("toggle", "open"),
-        ("toggle-incognito", "pause"),
-        ("preferences", "preferences"),
-        ("clear-history", "clear"),
+        ("toggle", "open"),  # open
+        ("toggle-incognito", "pause"),  # pause
+        ("preferences", "preferences"),  # preferences
+        ("clear-history", "clear"),  # clear
     ):
         try:
             _activate(action)
@@ -411,12 +411,12 @@ def main() -> int:
 
     # Destructive tray actions last so earlier probes still see a live daemon.
     try:
-        _activate("panic")
+        _activate("panic")  # panic
         print("panic activated OK", flush=True)
     except Exception as e:
         errors.append(f"panic activate failed: {e}")
     try:
-        _activate("quit")
+        _activate("quit")  # quit
         print("quit activated OK", flush=True)
     except Exception as e:
         # Daemon may already be gone after panic; still record attempt.

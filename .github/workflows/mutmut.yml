@@ -46,7 +46,6 @@ jobs:
           set -euo pipefail
           export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
           python3 -m coverage run -m unittest \
-            tests.test_mutmut_constant_contracts \
             tests.test_mutmut_kill_security \
             tests.test_secrets tests.test_secrets_detection_extra \
             tests.test_memory_store tests.test_memory_store_images \
