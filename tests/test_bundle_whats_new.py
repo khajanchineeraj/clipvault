@@ -27,7 +27,14 @@ class TestCurrentVersion(unittest.TestCase):
         """Python 3.10 has no tomllib; the bundler must still read the version."""
         mod = _load()
         with mock.patch.dict(sys.modules, {"tomllib": None}):
-            version = mod.current_version()
+            try:
+                version = mod.current_version()
+            except ImportError:
+                # Plain assertion (no chained traceback): this is a behaviour
+                # failure, not a broken test environment.
+                raise self.failureException(
+                    "current_version() needs a TOML parser missing on Python 3.10"
+                ) from None
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn(f'version = "{version}"', text)
         self.assertRegex(version, re.compile(r"^\d+\.\d+\.\d+"))
