@@ -23,10 +23,19 @@ if ! docker info >/dev/null 2>&1; then
   fi
 fi
 
+CUR="$(sed -n 's/^version = "\([^"]*\)"/\1/p' pyproject.toml | head -1)"
 if [[ -z "$PREV_TAG" ]]; then
-  # Latest release tag that is not the current version.
-  CUR="v$(python3 -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
-  PREV_TAG="$(git tag --list 'v*' --sort=-v:refname | grep -vx "$CUR" | head -1)"
+  # Highest release tag strictly older than the current version (a newer tag,
+  # e.g. on a maintenance branch, is not an upgrade source).
+  PREV_TAG="$(git tag --list 'v*' | CUR="$CUR" python3 -c '
+import os, re, sys
+def key(v):
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", v.strip())
+    return tuple(map(int, m.groups())) if m else None
+cur = key(os.environ["CUR"])
+older = [(key(t), t.strip()) for t in sys.stdin if key(t) and key(t) < cur]
+print(max(older)[1] if older else "")
+')"
 fi
 if [[ -z "$PREV_TAG" ]] || ! git rev-parse -q --verify "refs/tags/$PREV_TAG" >/dev/null; then
   echo "ERROR: previous release tag not found (${PREV_TAG:-none}); fetch tags first"
@@ -42,11 +51,16 @@ git archive "$PREV_TAG" | tar -x -C "$OLD_DIR/src"
 OLD_DEB="$(ls -1 "$OLD_DIR"/deb/clipvault_*_all.deb | head -1)"
 test -f "$OLD_DEB"
 
-./scripts/build_deb.sh
-NEW_DEB="$(ls -1t "$ROOT"/dist/clipvault_*_all.deb | head -1)"
+# Build HEAD into its own fresh directory and mount exactly that package.
+NEW_DIR="$ROOT/dist/upgrade-to"
+rm -rf "$NEW_DIR"
+OUT_DIR="$NEW_DIR" ./scripts/build_deb.sh
+NEW_DEB="$(ls -1 "$NEW_DIR"/clipvault_*_all.deb | head -1)"
 test -f "$NEW_DEB"
-if [[ "$(basename "$OLD_DEB")" == "$(basename "$NEW_DEB")" ]]; then
-  echo "ERROR: $PREV_TAG built the same package version as HEAD ($(basename "$NEW_DEB"))"
+OLD_VER="$(dpkg-deb -f "$OLD_DEB" Version)"
+NEW_VER="$(dpkg-deb -f "$NEW_DEB" Version)"
+if ! dpkg --compare-versions "$OLD_VER" lt "$NEW_VER"; then
+  echo "ERROR: $PREV_TAG ($OLD_VER) -> HEAD ($NEW_VER) is not an upgrade"
   exit 1
 fi
 
