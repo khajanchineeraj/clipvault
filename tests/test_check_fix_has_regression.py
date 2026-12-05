@@ -24,6 +24,18 @@ SETUP_ERR = (
     "Ran 0 tests in 0.0s\n\nFAILED (errors=1)\n"
 )
 CRASH = "Fatal Python error: Segmentation fault\n"
+PER_TEST_SETUP_ERR = (
+    "ERROR: test_paste (tests.test_a.T.test_paste)\n"
+    "-------\nTraceback (most recent call last):\n"
+    '  File "/t/tests/test_a.py", line 9, in setUp\n    self.win = make()\n'
+    "RuntimeError: no display\n\nRan 1 test in 0.0s\n\nFAILED (errors=1)\n"
+)
+BODY_ERR = (
+    "ERROR: test_paste (tests.test_a.T.test_paste)\n"
+    "-------\nTraceback (most recent call last):\n"
+    '  File "/t/tests/test_a.py", line 14, in test_paste\n    win.paste()\n'
+    "AttributeError: no paste\n\nRan 1 test in 0.0s\n\nFAILED (errors=1)\n"
+)
 
 
 def _load():
@@ -99,9 +111,17 @@ class TestRunTestsAgainstParent(unittest.TestCase):
         """Tests of CI scripts must load the parent's script, not a missing file."""
         self._run([_proc(0), _proc(0)])
         archive_cmd = self.check_call.call_args_list[0].args[0]
-        self.assertEqual(archive_cmd[:3], ["git", "archive", "a" * 40])
-        self.assertIn("clipvault", archive_cmd[3:])
-        self.assertIn("scripts", archive_cmd[3:])
+        # Whole parent tree: no pathspec that could leave manifests or data out.
+        self.assertEqual(archive_cmd, ["git", "archive", "a" * 40])
+
+    def test_per_test_setup_error_is_harness_error(self):
+        """An ERROR raised in setUp is a fixture problem, not regression proof."""
+        rc = self._run([_proc(1, PER_TEST_SETUP_ERR), _proc(0)])
+        self.assertEqual(rc, 2)
+
+    def test_error_in_test_body_is_proof(self):
+        rc = self._run([_proc(1, BODY_ERR), _proc(0)])
+        self.assertEqual(rc, 0)
 
 
 class TestMainSkipsDeletedTests(unittest.TestCase):

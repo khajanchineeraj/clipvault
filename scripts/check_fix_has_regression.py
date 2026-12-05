@@ -35,14 +35,28 @@ IMPORT_FAIL_RE = re.compile(
 # A parent-tree run proves a regression only when a test method itself failed:
 # unittest prints "FAIL: test_x (mod.Class.test_x)" or "ERROR: test_x (...)".
 # Errors in setUpModule/setUpClass, collection errors and crashes without a
-# test-level result are harness errors, not evidence.
-TEST_RESULT_RE = re.compile(r"^(?:FAIL|ERROR): test\w* \(", re.M)
+# test-level result are harness errors, not evidence. So is an ERROR whose
+# traceback starts in per-test fixture code (setUp/tearDown): unittest hides
+# its own frames, so the first frame is the fixture or the test method.
+RESULT_HEADER_RE = re.compile(r"^(?P<kind>FAIL|ERROR): test\w* \(", re.M)
+FIRST_FRAME_RE = re.compile(r'^\s*File "[^"]*", line \d+, in (?P<func>\w+)', re.M)
+FIXTURE_FUNCS = frozenset({"setUp", "tearDown", "asyncSetUp", "asyncTearDown"})
 RAN_RE = re.compile(r"^Ran (\d+) tests? in ", re.M)
 
 
 def _parent_run_is_proof(output: str) -> bool:
     ran = RAN_RE.search(output)
-    return bool(ran and int(ran.group(1)) > 0 and TEST_RESULT_RE.search(output))
+    if not (ran and int(ran.group(1)) > 0):
+        return False
+    headers = list(RESULT_HEADER_RE.finditer(output))
+    for i, h in enumerate(headers):
+        if h.group("kind") == "FAIL":
+            return True
+        end = headers[i + 1].start() if i + 1 < len(headers) else len(output)
+        frame = FIRST_FRAME_RE.search(output, h.end(), end)
+        if frame is None or frame.group("func") not in FIXTURE_FUNCS:
+            return True
+    return False
 
 
 def _git(*args: str) -> str:
@@ -122,12 +136,13 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
         return 3
     with tempfile.TemporaryDirectory(prefix="clipvault-reg-") as td:
         td_path = Path(td)
-        # Export parent clipvault package and scripts (tests of CI scripts must
-        # load the parent's script, not fail on a missing file).
+        # Export the full parent tree (package, scripts, manifests, data) so the
+        # regression tests run against the parent's real inputs; the selected
+        # tests are overlaid below.
         archive = td_path / "cv.tar"
         with archive.open("wb") as fh:
             subprocess.check_call(
-                ["git", "archive", parent, "clipvault", "scripts"],
+                ["git", "archive", parent],
                 cwd=ROOT,
                 stdout=fh,
             )
