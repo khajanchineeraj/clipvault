@@ -718,5 +718,31 @@ class TestSandboxBehaviour(unittest.TestCase):
             self.assertIs(request_background_portal("org.example.App"), False)
 
 
+
+class TestFixtureGapKills(unittest.TestCase):
+    """Behaviour the allowlist used to call equivalent because fixtures hid it."""
+
+    def test_default_db_path_is_under_local_share(self):
+        from clipvault.crypto import CryptoManager
+        from clipvault.storage import ClipboardStorage
+
+        with tempfile.TemporaryDirectory() as td:
+            crypto = CryptoManager()
+            crypto.set_key(crypto.generate_key())
+            with mock.patch("clipvault.storage.Path.home", return_value=Path(td)):
+                st = ClipboardStorage(crypto_manager=crypto)
+            expected = Path(td) / ".local" / "share" / "clipvault" / "history.db"
+            self.assertEqual(Path(st.db_path), expected)
+            self.assertTrue(expected.is_file())
+
+    def test_memory_images_are_newest_first(self):
+        from clipvault.memory_store import MemorySensitiveStore
+
+        s = MemorySensitiveStore()
+        older = s.add_image(b"IMG-A", "ha")
+        newer = s.add_image(b"IMG-B", "hb")
+        self.assertEqual([e["id"] for e in s.get_all()], [newer.id, older.id])
+
+
 if __name__ == "__main__":
     unittest.main()
