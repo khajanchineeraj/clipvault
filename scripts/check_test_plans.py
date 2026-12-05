@@ -49,8 +49,7 @@ def _smoke_exists(spec: str) -> bool:
     rel, _, marker = spec.partition("::")
     path = ROOT / rel
     if not path.is_file():
-        # allow forward-declared whats-new smoke
-        return "whats_new" in rel
+        return False
     return marker in path.read_text(encoding="utf-8", errors="replace")
 
 

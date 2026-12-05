@@ -6,7 +6,8 @@
 # surface: where the control lives
 # description: one line
 # click_test: unittest id or smoke script symbol that exercises a real click/activate
-# source: code location hint (for humans; checker also greps sources)
+# source: path::handler the control is bound to; the checker matches the
+#   exact handler name against every self._on_* binding in clipvault/gui.py
 
 version: 1
 actions:
@@ -117,13 +118,13 @@ actions:
     surface: tray-menu
     description: Tray Open ClipVault
     click_test: scripts/smoke_tray_menu.py::open
-    source: clipvault/tray_helper.py
+    source: clipvault/gui.py::_on_toggle
 
   - id: tray.pause
     surface: tray-menu
     description: Tray Pause / Incognito toggle
     click_test: scripts/smoke_tray_menu.py::pause
-    source: clipvault/tray_helper.py
+    source: clipvault/gui.py::_on_toggle_incognito
 
   - id: tray.paste_recent
     surface: tray-menu
@@ -135,25 +136,25 @@ actions:
     surface: tray-menu
     description: Tray Clear history
     click_test: scripts/smoke_tray_menu.py::clear
-    source: clipvault/tray_helper.py
+    source: clipvault/gui.py::_on_clear_history
 
   - id: tray.panic
     surface: tray-menu
     description: Tray Panic wipe
     click_test: scripts/smoke_tray_menu.py::panic
-    source: clipvault/tray_helper.py
+    source: clipvault/gui.py::_on_panic
 
   - id: tray.preferences
     surface: tray-menu
     description: Tray Preferences
     click_test: scripts/smoke_tray_menu.py::preferences
-    source: clipvault/tray_helper.py
+    source: clipvault/gui.py::_on_preferences
 
   - id: tray.quit
     surface: tray-menu
     description: Tray Quit
     click_test: scripts/smoke_tray_menu.py::quit
-    source: clipvault/tray_helper.py
+    source: clipvault/gui.py::_on_quit
 
   - id: prefs.show_everything
     surface: preferences
@@ -166,3 +167,27 @@ actions:
     description: Panic button in Preferences
     click_test: scripts/smoke_tagline_ui.py::panic
     source: clipvault/preferences.py::_on_panic_clicked
+
+  - id: row.image_reveal
+    surface: history-row
+    description: Click a masked image thumbnail to reveal it in the window
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths
+    source: clipvault/gui.py::_on_image_reveal_clicked
+
+  - id: banner.extension_dismiss
+    surface: history-window
+    description: Dismiss the GNOME extension re-login / disabled banner
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover
+    source: clipvault/gui.py::_on_ext_banner_dismiss
+
+  - id: shortcut.escape
+    surface: keyboard
+    description: Escape hides the popup (app keeps running)
+    click_test: scripts/smoke_ui.py::escape
+    source: clipvault/gui.py::_on_escape_action
+
+  - id: app.show
+    surface: cli-shortcut
+    description: clipvault show / shortcut presents the history window
+    click_test: scripts/smoke_ui.py::show
+    source: clipvault/gui.py::_on_show

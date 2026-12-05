@@ -404,17 +404,17 @@ def main() -> int:
         errors.append("no text item to paste-recent")
 
     # Activate non-destructive tray-mapped actions before SNI inspection.
-    for action, marker in (
-        ("toggle", "open"),  # open
-        ("toggle-incognito", "pause"),  # pause
-        ("preferences", "preferences"),  # preferences
-        ("clear-history", "clear"),  # clear
-    ):
+    def _try_activate(action: str, marker: str) -> None:
         try:
             _activate(action)
             print(f"{marker} activated via {action} OK", flush=True)
         except Exception as e:
             errors.append(f"{marker} activate ({action}) failed: {e}")
+
+    _try_activate("toggle", "open")  # open
+    _try_activate("toggle-incognito", "pause")  # pause
+    _try_activate("preferences", "preferences")  # preferences
+    _try_activate("clear-history", "clear")  # clear
 
     # dbusmenu labels (if SNI menu discoverable)
     found = _find_sni_menu()

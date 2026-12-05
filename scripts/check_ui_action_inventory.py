@@ -3,15 +3,18 @@
 
 Checks:
 1. tests/ui_actions.yaml is valid and every action has id/surface/click_test.
-2. Every click_test target exists: ``script.py::marker`` with a code line tagged
-   ``# marker`` that performs the activation, or a dotted unittest id whose
-   module, class and test method exist.
-3. Known GUI handler names in clipvault/gui.py appear in inventory ``source``.
+2. Every click_test target exists: ``script.py::marker`` whose ``# marker`` tag
+   sits on a statement that performs an activation, or a dotted unittest id
+   whose method is defined inside the named class.
+3. Every handler bound in clipvault/gui.py (``self._on_*`` passed to connect(),
+   action tables, controllers) is named exactly by some inventory ``source``,
+   unless listed in NOT_USER_ACTIONS with a reason.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import sys
 from pathlib import Path
@@ -19,22 +22,51 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INV = ROOT / "tests" / "ui_actions.yaml"
 
-# Handlers that must be inventoried when present in gui.py
-REQUIRED_GUI_HANDLERS = {
-    "_on_mask_override_clicked",
-    "_on_pin_clicked",
-    "_on_delete_clicked",
-    "_on_reveal_clicked",
-    "_on_row_activated",
-    "_on_clear_clicked",
-    "_on_filter_toggled",
-    "_on_incognito_toggled",
-    "_on_unlock_activate",
-    "_on_preferences",
-    "_on_about",
-    "_on_key_pressed",
-    "_on_paste_recent",
+# Bound handlers that are not user-facing actions, with the reason.
+NOT_USER_ACTIONS = {
+    "_on_capture_text": "D-Bus capture action called by the GNOME Shell extension",
+    "_on_capture_text_secret": "D-Bus capture action called by the GNOME Shell extension",
+    "_on_capture_image": "D-Bus capture action called by the GNOME Shell extension",
+    "_on_map": "window map signal; no user control",
+    "_on_row_changed": "list selection bookkeeping; no user control",
+    "_on_row_state_flags": "row hover/focus styling; no user control",
+    "_on_thumb_hover_enter": "thumbnail hover styling; no user control",
+    "_on_thumb_hover_leave": "thumbnail hover styling; no user control",
 }
+
+# A tagged statement must contain one of these activation operations.
+ACTIVATION_RE = re.compile(
+    r"\.emit\(|\.activate\(|activate_action\(|\b_activate\(|\b_try_activate\("
+    r"|\._on_\w+\(|\.set_active\(|\.set_text\("
+)
+
+
+def bound_gui_handlers(source: str) -> set[str]:
+    """``self._on_*`` referenced as a value (bound), not called, in gui.py."""
+    tree = ast.parse(source)
+    called = {
+        id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+    }
+    return {
+        n.attr
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute)
+        and isinstance(n.value, ast.Name)
+        and n.value.id == "self"
+        and n.attr.startswith("_on_")
+        and isinstance(n.ctx, ast.Load)
+        and id(n) not in called
+    }
+
+
+def source_symbols(actions: list[dict]) -> set[str]:
+    """Exact handler symbols from ``source: path::symbol`` entries."""
+    out: set[str] = set()
+    for a in actions:
+        src = str(a.get("source") or "")
+        if "::" in src:
+            out.add(src.partition("::")[2].strip())
+    return out
 
 
 def _load_yaml(path: Path) -> dict:
@@ -74,12 +106,33 @@ def _unittest_id_ok(test_id: str) -> str | None:
     module = ROOT.joinpath(*parts[:-2]).with_suffix(".py")
     if not module.is_file():
         return f"missing test module for {test_id}: {module.relative_to(ROOT)}"
-    body = module.read_text(encoding="utf-8", errors="replace")
-    if not re.search(rf"^class {re.escape(parts[-2])}\b", body, re.M):
+    tree = ast.parse(module.read_text(encoding="utf-8", errors="replace"))
+    cls = next(
+        (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == parts[-2]), None
+    )
+    if cls is None:
         return f"{test_id}: class {parts[-2]} not found"
-    if not re.search(rf"^\s+def {re.escape(parts[-1])}\(", body, re.M):
-        return f"{test_id}: test method {parts[-1]} not found"
+    if not any(
+        isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == parts[-1]
+        for n in cls.body
+    ):
+        return f"{test_id}: test method {parts[-1]} not found in class {parts[-2]}"
     return None
+
+
+def _tagged_statements(body: str, marker: str) -> list[str]:
+    """Source of each innermost simple statement whose line range holds the tag."""
+    tag = re.compile(rf"#\s*{re.escape(marker)}\s*$")
+    lines = body.splitlines()
+    tagged = {i + 1 for i, ln in enumerate(lines) if tag.search(ln) and ln.strip()[:1] != "#"}
+    if not tagged:
+        return []
+    out = []
+    for node in ast.walk(ast.parse(body)):
+        if isinstance(node, ast.stmt) and not hasattr(node, "body"):
+            if any(node.lineno <= t <= (node.end_lineno or node.lineno) for t in tagged):
+                out.append(ast.get_source_segment(body, node) or "")
+    return out
 
 
 def _click_test_ok(click_test: str) -> str | None:
@@ -90,14 +143,15 @@ def _click_test_ok(click_test: str) -> str | None:
     if not path.is_file():
         return f"missing click_test file: {rel}"
     body = path.read_text(encoding="utf-8", errors="replace")
-    # The marker must tag a line of code that performs the activation
+    # The marker must tag a statement that performs the activation
     # (``widget.emit("clicked")  # marker``). A mention in ACTION_MARKERS, a
-    # docstring or a comment-only line is not click coverage.
-    tag = re.compile(rf"^\s*[^#\s].*#\s*{re.escape(marker)}\s*$", re.M)
-    if not tag.search(body):
+    # docstring, a comment-only line or a non-activating statement such as
+    # ``print("ready")  # marker`` is not click coverage.
+    statements = _tagged_statements(body, marker)
+    if not any(ACTIVATION_RE.search(stmt) for stmt in statements):
         return (
-            f"{rel} has no activation line tagged '# {marker}' "
-            f"(tag the code line that clicks/activates the control)"
+            f"{rel} has no activation statement tagged '# {marker}' "
+            f"(tag the statement that clicks/activates the control)"
         )
     return None
 
@@ -115,7 +169,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     errors: list[str] = []
     ids: set[str] = set()
-    sources = " ".join(str(a.get("source") or "") for a in actions)
     for a in actions:
         aid = a.get("id")
         if not aid:
@@ -133,21 +186,11 @@ def main(argv: list[str] | None = None) -> int:
             errors.append(f"{aid}: {err}")
 
     gui = (ROOT / "clipvault" / "gui.py").read_text(encoding="utf-8")
-    for handler in sorted(REQUIRED_GUI_HANDLERS):
-        if f"def {handler}" in gui and handler not in sources:
-            # what's_new handlers optional until present
-            if "whats_new" in handler:
-                continue
-            errors.append(f"gui handler {handler} not referenced in any inventory source")
-
-    # If what's new handlers exist, require inventory
-    for handler in (
-        "_on_whats_new",
-        "_on_whats_new_banner_dismiss",
-        "_on_whats_new_banner_open",
-    ):
-        if f"def {handler}" in gui and handler not in sources:
-            errors.append(f"gui handler {handler} present but not in inventory source")
+    symbols = source_symbols(actions)
+    for handler in sorted(bound_gui_handlers(gui)):
+        if handler in NOT_USER_ACTIONS or handler in symbols:
+            continue
+        errors.append(f"gui handler {handler} is bound but not named by any inventory source")
 
     if errors:
         print("UI ACTION INVENTORY FAILED:", file=sys.stderr)

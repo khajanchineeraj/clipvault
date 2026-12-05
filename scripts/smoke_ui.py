@@ -169,6 +169,12 @@ def main() -> int:
                 app.window.set_visible(True)
                 app.activate_action("toggle", None)
                 assert app.window.get_visible() is False
+                # show action (CLI `clipvault show` / shortcut) presents the window
+                app.activate_action("show", None)  # show
+                assert app.window.get_visible() is True, "show action did not present"
+                # Escape shortcut action hides the popup
+                app.window._on_escape_action(None, None)  # escape
+                assert app.window.get_visible() is False, "escape action did not hide"
                 # Synthetic Escape (CAPTURE controller / ShortcutController)
                 app.window.set_visible(True)
                 app.window.present()
