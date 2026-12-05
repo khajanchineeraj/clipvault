@@ -60,12 +60,15 @@ export GNOME_KEYRING_CONTROL
 start_daemon() {
   clipvault-daemon >"$HOME/daemon-$PHASE.log" 2>&1 &
   DAEMON_PID=$!
-  for _ in $(seq 1 50); do
-    [[ -f "${XDG_RUNTIME_DIR}/clipvault.pid" ]] && return 0
+  # The pid file is written before the clipboard monitor starts; a fixture
+  # copied before that is never reported. Both 0.3.7 and this release log
+  # "ClipVault daemon started" right after monitor.start().
+  for _ in $(seq 1 100); do
+    grep -q "ClipVault daemon started" "$HOME/daemon-$PHASE.log" && return 0
     kill -0 "$DAEMON_PID" 2>/dev/null || break
     sleep 0.2
   done
-  echo "ERROR: daemon did not start ($PHASE)"
+  echo "ERROR: daemon did not report its monitor running ($PHASE)"
   cat "$HOME/daemon-$PHASE.log"
   exit 1
 }
