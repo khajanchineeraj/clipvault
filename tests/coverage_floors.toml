@@ -37,3 +37,4 @@ overall = 95
 "clipvault/tray_recent.py" = 95
 "clipvault/wayland_monitor.py" = 94
 "clipvault/whats_new.py" = 100
+"clipvault/whats_new_window.py" = 100

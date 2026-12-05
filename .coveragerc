@@ -2,6 +2,7 @@
 source = clipvault
 branch = True
 # gui/preferences/tray_helper/whats_new_window measured via unit tests + Xvfb smokes
+# (whats_new_window via smoke_whats_new_clicks.py)
 # in run_unit_tests.sh — do not omit.
 
 [report]

@@ -91,6 +91,8 @@ run_gui_cov() {
 }
 run_gui_cov scripts/smoke_gui_clicks.py
 run_gui_cov scripts/smoke_ui.py
+# Opens the What's new page (whats_new_window.py) from the banner and the menu.
+run_gui_cov scripts/smoke_whats_new_clicks.py
 
 # Tray-menu smoke needs a live daemon (+ usually SNI). It always runs against
 # an isolated short-lived daemon from this checkout under dbus-run-session +
