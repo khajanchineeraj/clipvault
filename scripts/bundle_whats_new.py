@@ -17,10 +17,13 @@ OUT = ROOT / "clipvault" / "data" / "whats_new.md"
 
 
 def current_version() -> str:
-    import tomllib
-
-    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    return str(data["project"]["version"])
+    # No TOML parser: tomllib is Python 3.11+, and requires-python is >=3.10.
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    project = re.search(r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    m = re.search(r'^version\s*=\s*"([^"]+)"', project.group(1) if project else "", re.M)
+    if not m:
+        raise SystemExit("ERROR: no [project] version in pyproject.toml")
+    return m.group(1)
 
 
 def extract_section(text: str, version: str) -> str:
