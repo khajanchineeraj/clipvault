@@ -97,6 +97,20 @@ class TestLockManager(unittest.TestCase):
         success, msg = self.lock_mgr.unlock("correct")
         self.assertTrue(success)
 
+    def test_lockout_expiry_restores_full_attempt_budget(self):
+        """After a lockout expires the user gets exactly MAX_ATTEMPTS new tries."""
+        self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
+        for _i in range(LockManager.MAX_ATTEMPTS):
+            self.lock_mgr.unlock("wrong")
+        self.lock_mgr.lockout_until = time.time() - 1
+
+        for _i in range(LockManager.MAX_ATTEMPTS - 1):
+            self.lock_mgr.unlock("wrong")
+        self.assertFalse(self.lock_mgr._is_locked_out())
+
+        self.lock_mgr.unlock("wrong")
+        self.assertTrue(self.lock_mgr._is_locked_out())
+
     def test_lock_and_unlock(self):
         """Test manual locking and unlocking."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")

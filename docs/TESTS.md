@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **698** tests.
+Total: **699** tests.
 
 | Test | Description |
 |------|-------------|
@@ -314,6 +314,7 @@ Total: **698** tests.
 | `tests.test_lock.TestLockManager.test_incorrect_pin` | Test incorrect PIN. |
 | `tests.test_lock.TestLockManager.test_rate_limiting` | Test rate limiting after failed attempts. |
 | `tests.test_lock.TestLockManager.test_lockout_expiry` | Test that lockout expires after timeout. |
+| `tests.test_lock.TestLockManager.test_lockout_expiry_restores_full_attempt_budget` | After a lockout expires the user gets exactly MAX_ATTEMPTS new tries. |
 | `tests.test_lock.TestLockManager.test_lock_and_unlock` | Test manual locking and unlocking. |
 | `tests.test_lock.TestLockManager.test_disable_lock` | Test disabling lock. |
 | `tests.test_lock.TestLockManager.test_auto_lock_timeout` | Test auto-lock after idle timeout. |
