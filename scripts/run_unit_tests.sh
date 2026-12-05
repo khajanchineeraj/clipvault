@@ -46,30 +46,32 @@ else
 fi
 rc=$?
 set -e
+# Write this run's per-test JUnit now, before coverage combine and the GUI
+# smokes, so it exists for upload whichever later gate fails.
+junit_rc=0
+write_junit_from_out || junit_rc=$?
 python3 -m coverage combine
 cat "$OUT"
 
 if [[ "$rc" -ne 0 ]]; then
   echo "ERROR: unit tests failed (exit $rc)"
-  # Still emit JUnit for CI artifact upload, then exit nonzero.
-  write_junit_from_out
   exit "$rc"
+fi
+if [[ "$junit_rc" -ne 0 ]]; then
+  exit 1
 fi
 
 if ! grep -Eq 'Ran [1-9][0-9]* tests?' "$OUT"; then
   echo "ERROR: zero tests collected (or could not parse unittest summary)"
-  write_junit_from_out
   exit 1
 fi
 
 if grep -E '\.\.\. skipped' "$OUT" | grep -v 'EXPLICIT:'; then
   echo "ERROR: unexpected test skips — every skip must use reason 'EXPLICIT: <documented reason>'"
-  write_junit_from_out
   exit 1
 fi
 if grep -Eq '^FAILED \(.*skip' "$OUT"; then
   echo "ERROR: unittest reported skips in the summary"
-  write_junit_from_out
   exit 1
 fi
 
@@ -90,12 +92,13 @@ run_gui_cov() {
 run_gui_cov scripts/smoke_gui_clicks.py
 run_gui_cov scripts/smoke_ui.py
 
-# Tray-menu smoke needs a live daemon (+ usually SNI). If a daemon on the
-# caller's session bus already answers Actions.Describe, use it; otherwise run
-# the smoke against an isolated short-lived daemon under dbus-run-session +
-# Xvfb. Hard rule: the tray smoke either PASSES or FAILS the unit suite. No
-# path below may skip it and exit 0 (a missing daemon, a daemon that dies, or
-# Actions that never answer are failures).
+# Tray-menu smoke needs a live daemon (+ usually SNI). It always runs against
+# an isolated short-lived daemon from this checkout under dbus-run-session +
+# Xvfb (CLIPVAULT_RUN_TRAY_SMOKE=1 is only for the installed-.deb container
+# smoke, where the installed daemon is the one under test). Hard rule: the
+# tray smoke either PASSES or FAILS the unit suite. No path below may skip it
+# and exit 0 (a missing daemon, a daemon that dies, or Actions that never
+# answer are failures).
 run_tray_menu_smoke() {
   local script=scripts/smoke_tray_menu.py
   if [[ ! -f "$script" ]]; then
@@ -108,38 +111,9 @@ run_tray_menu_smoke() {
     return
   fi
 
-  # Quick probe: existing session daemon answers Actions.Describe?
-  # Hard wall-clock timeout — Gio.bus_get_sync can hang forever on a broken bus.
-  if timeout 3s python3 - <<'PROBE' 2>/dev/null; then
-import sys
-try:
-    import gi
-    gi.require_version("Gio", "2.0")
-    gi.require_version("GLib", "2.0")
-    from gi.repository import Gio, GLib
-    from clipvault import APP_ID, APP_PATH
-    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-    bus.call_sync(
-        APP_ID,
-        APP_PATH,
-        "org.gtk.Actions",
-        "Describe",
-        GLib.Variant("(s)", ("tray-recent",)),
-        None,
-        0,
-        800,
-        None,
-    )
-except Exception:
-    sys.exit(1)
-sys.exit(0)
-PROBE
-    echo "=== tray-menu smoke (existing session daemon) ==="
-    run_gui_cov "$script"
-    return
-  fi
-
-  # No session daemon answered: start an isolated short-lived daemon (private bus + Xvfb).
+  # Always an isolated daemon from this checkout on a private bus: the smoke
+  # sends clear-history, panic and quit, which must never reach (or certify)
+  # a developer's live session daemon or an installed ClipVault.
   if ! command -v dbus-run-session >/dev/null 2>&1; then
     echo "ERROR: dbus-run-session not found; cannot start the isolated daemon for the tray-menu smoke (install dbus-daemon / dbus-x11)" >&2
     return 1
@@ -190,8 +164,17 @@ fi
 python3 -m clipvault.daemon >"$HOME/daemon.out" 2>"$HOME/daemon.err" &
 DAEMON_PID=$!
 cleanup() {
+  # Bounded: ask the daemon to stop, give it 5s, then SIGKILL and reap.
   if kill -0 "$DAEMON_PID" 2>/dev/null; then
-    python3 -m clipvault.cli stop >/dev/null 2>&1 || kill "$DAEMON_PID" 2>/dev/null || true
+    timeout 5s python3 -m clipvault.cli stop >/dev/null 2>&1 || true
+    for _ in $(seq 1 25); do
+      kill -0 "$DAEMON_PID" 2>/dev/null || break
+      sleep 0.2
+    done
+    if kill -0 "$DAEMON_PID" 2>/dev/null; then
+      echo "WARN: isolated daemon ignored stop; sending SIGKILL" >&2
+      kill -KILL "$DAEMON_PID" 2>/dev/null || true
+    fi
     wait "$DAEMON_PID" 2>/dev/null || true
   fi
 }
@@ -294,7 +277,5 @@ run_gui_cov scripts/smoke_icon_contrast.py
 
 python3 -m coverage report -m | tee dist/coverage.txt
 python3 -m coverage xml -o dist/coverage.xml >/dev/null
-
-write_junit_from_out
 
 echo "UNIT TESTS + COVERAGE OK"
