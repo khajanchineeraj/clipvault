@@ -3,7 +3,9 @@
 
 Floors are **line** coverage percent (branch is gated separately for
 security-critical modules). Fails if any listed file drops below its floor,
-or TOTAL below overall. Use scripts/ratchet_coverage_floors.py to raise floors.
+TOTAL drops below overall, a listed floor is below the tier minimum, or a
+clipvault/ module without an entry is below the tier minimum. Use
+scripts/ratchet_coverage_floors.py to raise floors.
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FLOORS = ROOT / "tests" / "coverage_floors.toml"
+# Non-security modules must reach at least this line coverage (docs/TESTING.md).
+TIER_MIN = 85
 
 
 def _parse_floors(text: str) -> tuple[int, dict[str, int]]:
@@ -112,6 +116,13 @@ def main(argv: list[str] | None = None) -> int:
             errors.append(f"missing coverage row for {path} (floor {floor}%)")
         elif pct < floor:
             errors.append(f"{path}: {pct:g}% < floor {floor}%")
+        if floor < TIER_MIN:
+            errors.append(f"{path}: floor {floor}% is below the {TIER_MIN}% tier minimum")
+    for path, pct in sorted(table.items()):
+        if path == "TOTAL" or path in file_floors:
+            continue
+        if pct < TIER_MIN:
+            errors.append(f"{path}: {pct:g}% < {TIER_MIN}% tier minimum (no floor entry)")
     if errors:
         print("COVERAGE FLOORS FAILED:", file=sys.stderr)
         for e in errors:

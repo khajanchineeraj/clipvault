@@ -40,7 +40,8 @@ def _line_table() -> tuple[int, dict[str, int]]:
     totals = payload.get("totals", {})
     n = int(totals.get("num_statements") or 0)
     c = int(totals.get("covered_lines") or 0)
-    total = 100 if n == 0 else int(round(100.0 * c / n))
+    # Truncate, never round: a floor must not exceed what was measured.
+    total = 100 if n == 0 else int(100.0 * c / n)
     files: dict[str, int] = {}
     for key, info in payload.get("files", {}).items():
         rel = key.replace("\\", "/")
@@ -51,7 +52,7 @@ def _line_table() -> tuple[int, dict[str, int]]:
         summary = info.get("summary", {})
         n_stmt = int(summary.get("num_statements") or 0)
         covered = int(summary.get("covered_lines") or 0)
-        files[rel] = 100 if n_stmt == 0 else int(round(100.0 * covered / n_stmt))
+        files[rel] = 100 if n_stmt == 0 else int(100.0 * covered / n_stmt)
     return total, files
 
 
