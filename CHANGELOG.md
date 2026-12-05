@@ -20,7 +20,7 @@ All notable changes to ClipVault are documented in this file.
 - Fix-regression gate: full history fetch, empty-range OK, import/harness failures are not regression proof, opt-out requires a reason; each test module judged on its own and parent `scripts/` exported
 - Installed-`.deb` matrix runs destructive tray/Preferences actions (panic, quit) last so later checks keep a live daemon
 - Debian changelog weekday, line length and maintainer (lintian on sid)
-- What's new: dismiss does not open the page; upgrade-only notice; Return-to-paste no longer steals focus from notice buttons
+- What's new: dismiss does not open the page; upgrade-only notice; Return-to-paste no longer steals Return from the What's new button, its Dismiss button or the extension banner
 - Config saves are atomic (temp + replace) so interrupted writes cannot reset privacy defaults
 - Setuptools / Flatpak package-data includes bundled `whats_new.md`
 - CI gates no longer pass without evidence: mutmut refuses uncommitted edits in mutated files, removes stray files mutants write, and requires a completed run with matching survivor IDs; fix-regression counts only a failing test method as proof (setup errors and crashes are harness errors); the UI-action inventory requires a code line tagged `# marker` that performs the click

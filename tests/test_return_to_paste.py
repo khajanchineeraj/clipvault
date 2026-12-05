@@ -61,6 +61,27 @@ class TestReturnToPasteButtons(unittest.TestCase):
         self.assertFalse(_press_return(win))
         win._on_row_activated.assert_not_called()
 
+    def test_return_left_to_focused_notice_dismiss_button(self):
+        """Return on the notice's Dismiss button dismisses; it must not paste."""
+        box = Gtk.Box()
+        dismiss = Gtk.Button(label="Dismiss")
+        box.append(dismiss)
+        win, _row = _fake_window(focus=dismiss)
+        win._whats_new_open_btn = Gtk.Button(label="What's new")
+        win._whats_new_box = box
+        self.assertFalse(_press_return(win))
+        win._on_row_activated.assert_not_called()
+
+    def test_return_left_to_focused_extension_banner(self):
+        """Return inside the extension banner is not a paste either."""
+        banner = Gtk.Box()
+        btn = Gtk.Button(label="Dismiss")
+        banner.append(btn)
+        win, _row = _fake_window(focus=btn)
+        win._ext_banner = banner
+        self.assertFalse(_press_return(win))
+        win._on_row_activated.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1042,12 +1042,17 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             if row and hasattr(row, "_on_delete_clicked"):
                 row._on_delete_clicked(None)
             return True
-        # Enter paste — do not steal Return from the What's new button.
+        # Enter paste — do not steal Return from notice buttons (What's new,
+        # its Dismiss, the extension banner); they handle Return themselves.
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             focus = self.get_focus()
-            wn = getattr(self, "_whats_new_open_btn", None)
-            if focus is not None and wn is not None and focus is wn:
-                return False
+            if focus is not None:
+                wn = getattr(self, "_whats_new_open_btn", None)
+                areas = [getattr(self, n, None) for n in ("_whats_new_box", "_ext_banner")]
+                if focus is wn or any(
+                    a is not None and (focus is a or focus.is_ancestor(a)) for a in areas
+                ):
+                    return False
             hist = getattr(self, "history_list", None)
             row = self.history_list.get_selected_row() if hist is not None else None
             if row:
