@@ -659,7 +659,7 @@ class TestMemoryBehaviour(unittest.TestCase):
         self.assertEqual(
             s.set_mask_override(b.id, MASK_OVERRIDE_ALWAYS_SHOW), MASK_OVERRIDE_ALWAYS_SHOW
         )
-        self.assertIs(s.get(b.id)["marked_sensitive"], False)
+        self.assertIs(s.get(b.id)["marked_sensitive"], True)
         self.assertEqual(s.set_mask_override(b.id, MASK_OVERRIDE_AUTO), MASK_OVERRIDE_AUTO)
         self.assertIs(s.get(b.id)["marked_sensitive"], True)
         self.assertEqual(s.cycle_mask_override(b.id), MASK_OVERRIDE_ALWAYS_MASK)

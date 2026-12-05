@@ -345,14 +345,15 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             nxt = self.memory_store.cycle_mask_override(str(eid))
             # Keep local dict in sync for any pre-refresh readers
             self.entry["mask_override"] = nxt
-            self.entry["marked_sensitive"] = nxt == MASK_OVERRIDE_ALWAYS_MASK
+            self.entry["marked_sensitive"] = True
             if self.on_changed:
                 self.on_changed()
             return
         if isinstance(eid, int):
             nxt = self.storage.cycle_mask_override(eid)
             self.entry["mask_override"] = nxt
-            self.entry["marked_sensitive"] = nxt == MASK_OVERRIDE_ALWAYS_MASK
+            if nxt == MASK_OVERRIDE_ALWAYS_MASK:
+                self.entry["marked_sensitive"] = True
         if self.on_changed:
             self.on_changed()
 

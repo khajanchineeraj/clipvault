@@ -149,7 +149,8 @@ class TestMemorySensitiveStore(unittest.TestCase):
             self.mem.set_mask_override(entry.id, MASK_OVERRIDE_ALWAYS_SHOW),
             MASK_OVERRIDE_ALWAYS_SHOW,
         )
-        self.assertFalse(self.mem.get(entry.id)["marked_sensitive"])
+        # Always-show is display-only; the memory entry stays classified sensitive.
+        self.assertTrue(self.mem.get(entry.id)["marked_sensitive"])
         self.assertTrue(self.mem.set_pinned(entry.id, True))
         self.assertTrue(self.mem.get(entry.id)["pinned"])
 

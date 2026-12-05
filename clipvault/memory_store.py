@@ -153,13 +153,10 @@ class MemorySensitiveStore:
         if entry is None:
             return MASK_OVERRIDE_AUTO
         entry.mask_override = override
-        # Keep marked_sensitive aligned with always_mask for legacy callers
-        if override == MASK_OVERRIDE_ALWAYS_MASK:
-            entry.marked_sensitive = True
-        elif override == MASK_OVERRIDE_ALWAYS_SHOW:
-            entry.marked_sensitive = False
-        else:
-            entry.marked_sensitive = True
+        # Memory-only entries are sensitive by classification; Always-show is a
+        # display override only and must not clear that marker (the tray and
+        # D-Bus export rely on it).
+        entry.marked_sensitive = True
         return override
 
     def cycle_mask_override(self, entry_id: str) -> str:

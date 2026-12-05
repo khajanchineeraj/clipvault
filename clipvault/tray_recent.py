@@ -142,21 +142,20 @@ def build_tray_recent_payload(
         if etype == "text":
             text = entry.get("text") or ""
             # Tray/D-Bus export never honors Always-show: session readers must
-            # not receive unmasked secret previews. History-window reveal stays
-            # UI-only; only show_everything may export readable labels.
-            tray_override = (
-                MASK_OVERRIDE_AUTO
-                if override not in (MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_AUTO)
-                else override
-            )
-            masked = secret_detector.should_mask_in_ui(
-                text,
-                marked,
-                enable_masking,
-                mask_override=tray_override,
-                password_manager_hint=bool(entry.get("password_manager_hint")),
-                show_everything=show_everything,
-            )
+            # not receive unmasked secret previews, whatever auto-mask says.
+            # History-window reveal stays UI-only; only show_everything may
+            # export readable labels (same rule as the image branch below).
+            if show_everything:
+                masked = False
+            elif override != MASK_OVERRIDE_AUTO:
+                masked = True
+            else:
+                masked = secret_detector.should_mask_in_ui(
+                    text,
+                    marked,
+                    enable_masking,
+                    password_manager_hint=bool(entry.get("password_manager_hint")),
+                )
             label = secret_detector.get_masked_preview(text) if masked else _truncate_one_line(text)
             items.append(
                 {
