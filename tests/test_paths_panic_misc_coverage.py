@@ -576,7 +576,8 @@ class TestImagePreviewCoverage(unittest.TestCase):
     def test_reject_invalid_bytes(self):
         self.assertIsNone(load_scaled_texture(b"not-an-image"))
 
-    def test_make_picture(self):
+    def _require_gdk_display(self):
+        """Skip only when the optional GTK/Gdk display is missing."""
         try:
             import gi
 
@@ -596,19 +597,21 @@ class TestImagePreviewCoverage(unittest.TestCase):
         except Exception as e:
             self.skipTest(f"EXPLICIT: GTK/Gdk unavailable: {e}")
 
+    def test_make_picture(self):
+        self._require_gdk_display()
         loaded = load_scaled_texture(_png(80, 40), max_edge=40)
-        if loaded is None:
-            self.skipTest("decode failed")
+        # A valid PNG must decode once the display is there; never skip here.
+        self.assertIsNotNone(loaded)
         pic = make_picture(loaded.texture, width=40, height=20, css_class="thumb")
         self.assertIsNotNone(pic)
         pic2 = make_picture(loaded.texture, width=40, height=20)
         self.assertIsNotNone(pic2)
 
     def test_dims_ok_limits_via_loader(self):
+        self._require_gdk_display()
         png = _png(64, 32)
         loaded = load_scaled_texture(png, max_edge=16)
-        if loaded is None:
-            self.skipTest("gdk unavailable")
+        self.assertIsNotNone(loaded)
         self.assertLessEqual(max(loaded.width, loaded.height), 16)
         self.assertEqual(loaded.full_width, 64)
 

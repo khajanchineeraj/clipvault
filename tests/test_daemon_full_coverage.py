@@ -6,8 +6,10 @@ boundary. GTK init needs a display — tests start Xvfb when DISPLAY is unset.
 
 from __future__ import annotations
 
+import atexit
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -30,8 +32,12 @@ os.environ.setdefault("GDK_BACKEND", "x11")
 _xvfb_proc: subprocess.Popen | None = None
 
 
+_saved_signals: dict = {}
+
+
 def setUpModule():
     global _xvfb_proc
+    _saved_signals.update({sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)})
     if os.environ.get("DISPLAY"):
         return
     if shutil.which("Xvfb") is None:
@@ -44,6 +50,7 @@ def setUpModule():
         stderr=subprocess.DEVNULL,
     )
     os.environ["DISPLAY"] = display
+    atexit.register(_stop_xvfb)
     deadline = time.time() + 5
     while time.time() < deadline:
         if _xvfb_proc.poll() is not None:
@@ -58,6 +65,14 @@ def setUpModule():
 
 
 def tearDownModule():
+    # Leave Xvfb and DISPLAY in place: GTK keeps its default display open, so
+    # later GTK test modules in this process still need the server. It is
+    # stopped at interpreter exit instead (atexit hook in setUpModule).
+    signal.signal(signal.SIGINT, _saved_signals[signal.SIGINT])
+    signal.signal(signal.SIGTERM, _saved_signals[signal.SIGTERM])
+
+
+def _stop_xvfb():
     global _xvfb_proc
     if _xvfb_proc is not None:
         _xvfb_proc.terminate()
@@ -66,7 +81,16 @@ def tearDownModule():
         except subprocess.TimeoutExpired:
             _xvfb_proc.kill()
         _xvfb_proc = None
-        os.environ.pop("DISPLAY", None)
+
+
+class _RestoreSignalsMixin:
+    """ClipVaultDaemon() installs SIGINT/SIGTERM handlers; restore after each test."""
+
+    def setUp(self):
+        saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+        for sig, handler in saved.items():
+            self.addCleanup(signal.signal, sig, handler)
+        super().setUp()
 
 
 def _idle_run(fn, *a, **k):
@@ -91,7 +115,33 @@ def _common_init_patches(**extra):
     return patches
 
 
-class TestDaemonInitBackends(unittest.TestCase):
+class TestSignalHandlersRestored(unittest.TestCase):
+    def test_constructor_handlers_do_not_leak(self):
+        """A daemon built inside a test must not leave its SIGTERM handler behind."""
+        from clipvault.daemon import ClipVaultDaemon
+
+        before = signal.getsignal(signal.SIGTERM)
+
+        class Probe(_RestoreSignalsMixin, unittest.TestCase):
+            def runTest(self):
+                with (
+                    mock.patch("clipvault.daemon.choose_monitor_backend", return_value="gtk"),
+                    mock.patch("clipvault.daemon.is_wayland", return_value=False),
+                    mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
+                    mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
+                    mock.patch("clipvault.daemon.TrayIndicator"),
+                ):
+                    daemon = ClipVaultDaemon()
+                assert signal.getsignal(signal.SIGTERM) == daemon._handle_signal
+                daemon.stop()
+
+        result = unittest.TestResult()
+        Probe().run(result)
+        self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
+        self.assertEqual(signal.getsignal(signal.SIGTERM), before)
+
+
+class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
     def test_init_gtk_x11_backend(self):
         from clipvault.daemon import ClipVaultDaemon
 
@@ -359,8 +409,9 @@ class TestDaemonInitBackends(unittest.TestCase):
         daemon.stop()
 
 
-class TestDaemonHandlers(unittest.TestCase):
+class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
     def setUp(self):
+        super().setUp()
         from clipvault.config import Config
         from clipvault.crypto import CryptoManager
         from clipvault.daemon import ClipVaultDaemon
@@ -664,7 +715,7 @@ class TestDaemonHandlers(unittest.TestCase):
         self.daemon.monitor.stop.assert_called()
 
 
-class TestDaemonMain(unittest.TestCase):
+class TestDaemonMain(_RestoreSignalsMixin, unittest.TestCase):
     def test_main_success_path(self):
         from clipvault import daemon as daemon_mod
 
