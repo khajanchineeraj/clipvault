@@ -61,7 +61,6 @@ class TestClickTestOk(unittest.TestCase):
         )
         self.assertIsNotNone(self.mod._click_test_ok("tests.test_y.TestY.test_click"))
 
-
     def test_method_in_another_class_is_rejected(self):
         (self.root / "tests" / "test_y.py").write_text(
             "class TestY:\n    def test_other(self):\n        pass\n\n"
@@ -92,9 +91,7 @@ class TestBoundHandlers(unittest.TestCase):
             "            pass\n"
             "        self._on_helper()\n"
         )
-        self.assertEqual(
-            self.mod.bound_gui_handlers(gui), {"_on_image_reveal_clicked", "_on_show"}
-        )
+        self.assertEqual(self.mod.bound_gui_handlers(gui), {"_on_image_reveal_clicked", "_on_show"})
 
     def test_source_match_is_exact(self):
         """A similarly named handler must not satisfy the inventory for another."""

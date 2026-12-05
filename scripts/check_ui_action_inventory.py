@@ -45,7 +45,9 @@ def bound_gui_handlers(source: str) -> set[str]:
     """``self._on_*`` referenced as a value (bound), not called, in gui.py."""
     tree = ast.parse(source)
     called = {
-        id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        id(n.func)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
     }
     return {
         n.attr
@@ -107,9 +109,7 @@ def _unittest_id_ok(test_id: str) -> str | None:
     if not module.is_file():
         return f"missing test module for {test_id}: {module.relative_to(ROOT)}"
     tree = ast.parse(module.read_text(encoding="utf-8", errors="replace"))
-    cls = next(
-        (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == parts[-2]), None
-    )
+    cls = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == parts[-2]), None)
     if cls is None:
         return f"{test_id}: class {parts[-2]} not found"
     if not any(

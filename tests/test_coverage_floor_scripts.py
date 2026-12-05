@@ -77,7 +77,9 @@ class TestRatchetTruncates(unittest.TestCase):
         mod = _load("ratchet_coverage_floors")
         payload = {
             "totals": {"num_statements": 1000, "covered_lines": 966},
-            "files": {"clipvault/a.py": {"summary": {"num_statements": 1000, "covered_lines": 966}}},
+            "files": {
+                "clipvault/a.py": {"summary": {"num_statements": 1000, "covered_lines": 966}}
+            },
         }
 
         def fake_run(cmd, **_kw):

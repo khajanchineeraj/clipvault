@@ -1,5 +1,6 @@
 """Configuration management for ClipVault."""
 
+import contextlib
 import fcntl
 import json
 import logging
@@ -189,10 +190,8 @@ class Config:
             logger.error(f"Failed to save config: {e}")
         finally:
             if tmp_name is not None:
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(tmp_name)
-                except OSError:
-                    pass
 
     def _read_disk(self) -> dict | None:
         """Current on-disk settings (coerced), or None when absent or unreadable."""

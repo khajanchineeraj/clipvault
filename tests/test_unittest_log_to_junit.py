@@ -53,7 +53,9 @@ class TestParseLog(unittest.TestCase):
         self.assertIsNotNone(suite.find("testcase[@name='test_b']/failure"))
 
     def test_interrupted_test_is_recorded_as_error(self):
-        rows = self.mod.parse_log("test_a (pkg.C.test_a) ... \nTraceback (most recent call last):\n")
+        rows = self.mod.parse_log(
+            "test_a (pkg.C.test_a) ... \nTraceback (most recent call last):\n"
+        )
         self.assertEqual(rows[0][2], "ERROR")
 
     def test_count_mismatch_with_summary_fails(self):

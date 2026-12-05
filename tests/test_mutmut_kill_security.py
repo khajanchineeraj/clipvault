@@ -718,7 +718,6 @@ class TestSandboxBehaviour(unittest.TestCase):
             self.assertIs(request_background_portal("org.example.App"), False)
 
 
-
 class TestFixtureGapKills(unittest.TestCase):
     """Behaviour the allowlist used to call equivalent because fixtures hid it."""
 
