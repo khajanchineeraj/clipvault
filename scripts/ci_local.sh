@@ -92,7 +92,12 @@ chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/nul
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
 run_required "commitlint" ./scripts/check_commitlint.sh
-if [[ "${CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS:-}" == "1" ]]; then
+if [[ -n "${CLIPVAULT_REPO_ACCESS_PRECHECKED:-}" && "${CLIPVAULT_REPO_ACCESS_PRECHECKED}" == "$(git rev-parse HEAD)" ]]; then
+  echo ""
+  echo "========== repo-access =========="
+  echo "Live repo-access passed for this commit in ci_docker.sh's separate check container."
+  record "repo-access" "PASS" "checked by ci_docker.sh in a separate container (token never in the runner)"
+elif [[ "${CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS:-}" == "1" ]]; then
   echo ""
   echo "========== repo-access =========="
   echo "LIVE REPO-ACCESS NOT RUN on this host (CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1)."

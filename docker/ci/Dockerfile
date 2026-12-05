@@ -41,8 +41,10 @@ RUN apt-get update \
 
 # Image ships a uid-1000 "ubuntu" user; replace it with one matching the host
 # so files written to the bind-mounted repo keep the caller's ownership.
+# The host GID may already exist in the base image (e.g. 20 on macOS hosts);
+# reuse that group instead of failing the build.
 RUN userdel -r ubuntu 2>/dev/null || true \
- && groupadd -g "${CI_GID}" ci \
+ && { getent group "${CI_GID}" >/dev/null || groupadd -g "${CI_GID}" ci; } \
  && useradd -m -u "${CI_UID}" -g "${CI_GID}" -s /bin/bash ci \
  && echo 'ci ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/ci \
  && chmod 0440 /etc/sudoers.d/ci
