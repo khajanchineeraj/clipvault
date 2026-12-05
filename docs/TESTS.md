@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **661** tests.
+Total: **698** tests.
 
 | Test | Description |
 |------|-------------|
@@ -23,6 +23,7 @@ Total: **661** tests.
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_removes_legacy_autostart_names` | test removes legacy autostart names |
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_enable_path` | test systemd enable path |
 | `tests.test_autostart.TestSystemdAutostart.test_cli_autostart_on_off` | test cli autostart on off |
+| `tests.test_bundle_whats_new.TestCurrentVersion.test_works_without_tomllib` | Python 3.10 has no tomllib; the bundler must still read the version. |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_extracts_section` | test extracts section |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_missing_version_fallback` | test missing version fallback |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_real_changelog` | test real changelog |
@@ -34,6 +35,8 @@ Total: **661** tests.
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_crash_without_test_result_is_harness_error` | test crash without test result is harness error |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_smoke_only_returns_distinct_code` | test smoke only returns distinct code |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_parent_export_includes_scripts` | Tests of CI scripts must load the parent's script, not a missing file. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_per_test_setup_error_is_harness_error` | An ERROR raised in setUp is a fixture problem, not regression proof. |
+| `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_error_in_test_body_is_proof` | test error in test body is proof |
 | `tests.test_check_fix_has_regression.TestMainSkipsDeletedTests.test_deleted_test_file_is_not_collected` | test deleted test file is not collected |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_missing_token_fails` | test missing token fails |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_scrub_token_env_removes_credentials` | test scrub token env removes credentials |
@@ -55,11 +58,19 @@ Total: **661** tests.
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_ruleset_ok_with_explicit_empty_bypass` | test ruleset ok with explicit empty bypass |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_exclude_hits_helper_glob` | test exclude hits helper glob |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_run_checks_wires_ruleset_zero_bypass_into_app_check` | test run checks wires ruleset zero bypass into app check |
+| `tests.test_check_test_plans.TestSmokeExists.test_missing_smoke_file_is_rejected_whatever_its_name` | test missing smoke file is rejected whatever its name |
+| `tests.test_check_test_plans.TestSmokeExists.test_existing_smoke_with_marker_is_accepted` | test existing smoke with marker is accepted |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_marker_only_in_action_markers_is_rejected` | test marker only in action markers is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_activation_line_is_accepted` | test tagged activation line is accepted |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_must_match_whole_marker` | test tag must match whole marker |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_is_accepted` | test dotted unittest id is accepted |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_missing_method_is_rejected` | test dotted unittest id missing method is rejected |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_method_in_another_class_is_rejected` | test method in another class is rejected |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_non_activation_is_rejected` | test tagged non activation is rejected |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_on_closing_line_of_multiline_call_is_accepted` | test tag on closing line of multiline call is accepted |
+| `tests.test_check_ui_action_inventory.TestBoundHandlers.test_bound_handlers_are_found_and_calls_ignored` | test bound handlers are found and calls ignored |
+| `tests.test_check_ui_action_inventory.TestBoundHandlers.test_source_match_is_exact` | A similarly named handler must not satisfy the inventory for another. |
+| `tests.test_check_ui_action_inventory.TestBoundHandlers.test_real_gui_bindings_are_all_inventoried` | test real gui bindings are all inventoried |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_success` | test dbus activate success |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_failure` | test dbus activate failure |
 | `tests.test_cli.TestCliHelpers.test_systemd_is_active` | test systemd is active |
@@ -121,11 +132,19 @@ Total: **661** tests.
 | `tests.test_config.TestConfig.test_keyboard_shortcut_property` | test keyboard shortcut property |
 | `tests.test_config.TestConfig.test_bool_coercion_from_strings` | test bool coercion from strings |
 | `tests.test_config.TestConfig.test_ignored_apps_string_coercion` | test ignored apps string coercion |
+| `tests.test_config.TestConfigSaveSafety.test_fsync_failure_keeps_original_and_removes_tmp` | test fsync failure keeps original and removes tmp |
+| `tests.test_config.TestConfigSaveSafety.test_replace_failure_keeps_original_and_removes_tmp` | test replace failure keeps original and removes tmp |
+| `tests.test_config.TestConfigSaveSafety.test_two_writers_keep_each_others_keys` | Daemon and CLI each hold a Config; neither save drops the other's key. |
+| `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_start_at_login_default_true` | test start at login default true |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_auto_clear_seconds_coercion` | test auto clear seconds coercion |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_banner_dismiss_flags` | test banner dismiss flags |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_unknown_key_preserved` | test unknown key preserved |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_unlisted_module_below_tier_minimum_fails` | test unlisted module below tier minimum fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_listed_floor_below_tier_minimum_fails` | test listed floor below tier minimum fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_all_modules_at_or_above_minimum_pass` | test all modules at or above minimum pass |
+| `tests.test_coverage_floor_scripts.TestRatchetTruncates.test_floor_never_exceeds_measurement` | 96.6% measured must give a 96 floor, not 97 (which would fail the gate). |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_key_must_be_32_bytes` | test key must be 32 bytes |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_encrypt_requires_key` | test encrypt requires key |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_decrypt_requires_key` | test decrypt requires key |
@@ -140,6 +159,7 @@ Total: **661** tests.
 | `tests.test_daemon_capture.TestDaemonCapture.test_skip_password_manager_hint` | test skip password manager hint |
 | `tests.test_daemon_capture.TestDaemonCapture.test_binary_looking_text_ignored` | test binary looking text ignored |
 | `tests.test_daemon_capture.TestDaemonCapture.test_image_capture_persists` | test image capture persists |
+| `tests.test_daemon_full_coverage.TestSignalHandlersRestored.test_constructor_handlers_do_not_leak` | A daemon built inside a test must not leave its SIGTERM handler behind. |
 | `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gtk_x11_backend` | test init gtk x11 backend |
 | `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gnome_shell_backend_auto_enables` | test init gnome shell backend auto enables |
 | `tests.test_daemon_full_coverage.TestDaemonInitBackends.test_init_gnome_shell_blocked_and_active_branches` | test init gnome shell blocked and active branches |
@@ -408,6 +428,8 @@ Total: **661** tests.
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_mlock_flag_is_bool` | test mlock flag is bool |
 | `tests.test_mutmut_kill_security.TestSandboxBehaviour.test_network_and_clipboard_notes` | test network and clipboard notes |
 | `tests.test_mutmut_kill_security.TestSandboxBehaviour.test_detect_probe_and_portal` | test detect probe and portal |
+| `tests.test_mutmut_kill_security.TestFixtureGapKills.test_default_db_path_is_under_local_share` | test default db path is under local share |
+| `tests.test_mutmut_kill_security.TestFixtureGapKills.test_memory_images_are_newest_first` | test memory images are newest first |
 | `tests.test_no_network.TestNoNetwork.test_no_network_imports` | Test that no network-related modules are imported. |
 | `tests.test_no_network.TestNoNetwork.test_no_socket_usage` | Test that socket module is not used except for AF_UNIX. |
 | `tests.test_no_network.TestNoNetwork.test_no_url_in_code` | Test that no HTTP(S) URLs are in the code (except comments/docs). |
@@ -483,6 +505,8 @@ Total: **661** tests.
 | `tests.test_return_to_paste.TestReturnToPaste.test_return_pastes_selected_row_when_focus_unset` | Return with no focused widget pastes the selected history row. |
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_pastes_when_filter_toggle_has_focus` | A focused filter ToggleButton must not block Return-to-paste. |
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_whats_new_button` | Return on the focused What's new button activates it, not paste. |
+| `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_notice_dismiss_button` | Return on the notice's Dismiss button dismisses; it must not paste. |
+| `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_extension_banner` | Return inside the extension banner is not a paste either. |
 | `tests.test_sandbox.TestSandboxDetection.test_host_by_default` | test host by default |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_env` | test flatpak via env |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_info_file` | test flatpak via info file |
@@ -637,6 +661,9 @@ Total: **661** tests.
 | `tests.test_tray_recent.TestTrayRecent.test_image_item_and_masking` | test image item and masking |
 | `tests.test_tray_recent.TestTrayRecent.test_always_mask_ignored_when_show_everything` | test always mask ignored when show everything |
 | `tests.test_tray_recent.TestTrayRecent.test_tray_export_never_unmasks_always_show_secrets` | Always-show must not publish readable secret previews on D-Bus/tray. |
+| `tests.test_tray_recent.TestTrayRecent.test_always_show_text_masked_in_tray_with_auto_mask_off` | Only Show everything may export readable text, even with auto-mask off. |
+| `tests.test_tray_recent.TestTrayRecent.test_memory_secret_stays_masked_after_always_show_cycle` | Always-show then Auto must not leave a memory secret readable on D-Bus. |
+| `tests.test_tray_recent.TestTrayRecent.test_disk_marker_survives_always_show_cycle` | A stored sensitive marker is a classification, not a display flag. |
 | `tests.test_tray_recent.TestTrayRecent.test_tray_export_masks_memory_image_on_always_show` | test tray export masks memory image on always show |
 | `tests.test_tray_recent.TestTrayRecent.test_remask_and_delete_refresh_export_state` | After remask/delete, a rebuilt payload must drop prior readable state. |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_prefers_clipvault_tray_binary` | test prefers clipvault tray binary |
@@ -649,6 +676,11 @@ Total: **661** tests.
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_resolve_prefers_clipvault_tray_binary` | test resolve prefers clipvault tray binary |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_resolve_falls_back_to_module_with_pythonpath` | test resolve falls back to module with pythonpath |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_start_helper_uses_resolve_and_watches_exit` | test start helper uses resolve and watches exit |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_diagnostic_between_identity_and_status_keeps_the_test` | test diagnostic between identity and status keeps the test |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_python310_class_only_ids_get_the_method` | test python310 class only ids get the method |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_error_is_distinct_from_failure` | test error is distinct from failure |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_interrupted_test_is_recorded_as_error` | test interrupted test is recorded as error |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_count_mismatch_with_summary_fails` | test count mismatch with summary fails |
 | `tests.test_wayland_monitor.TestIsWayland.test_wayland_display` | test wayland display |
 | `tests.test_wayland_monitor.TestIsWayland.test_xdg_session_type` | test xdg session type |
 | `tests.test_wayland_monitor.TestIsWayland.test_x11_session` | test x11 session |
@@ -667,3 +699,8 @@ Total: **661** tests.
 | `tests.test_whats_new.TestWhatsNew.test_upgrade_without_config_json_still_shows_once` | Older ClipVault may never have written config.json — still an upgrade. |
 | `tests.test_whats_new.TestWhatsNew.test_recorded_version_change_shows_once` | test recorded version change shows once |
 | `tests.test_whats_new.TestWhatsNew.test_markdown_to_pango_escapes` | test markdown to pango escapes |
+| `tests.test_whats_new.TestWhatsNewEdges.test_missing_bundle_gives_offline_fallback` | test missing bundle gives offline fallback |
+| `tests.test_whats_new.TestWhatsNewEdges.test_bundle_for_other_version_is_refused` | test bundle for other version is refused |
+| `tests.test_whats_new.TestWhatsNewEdges.test_markdown_headings_and_plain_lines` | test markdown headings and plain lines |
+| `tests.test_whats_new.TestWhatsNewEdges.test_none_config_is_quiet` | test none config is quiet |
+| `tests.test_whats_new.TestWhatsNewEdges.test_new_dir_without_marker_writes_marker_and_stays_quiet` | If Config could not write the marker, the notice path still treats a |

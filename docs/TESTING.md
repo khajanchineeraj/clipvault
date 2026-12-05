@@ -126,8 +126,8 @@ stale.
 ### Upgrade matrix (previous release → HEAD, real GNOME Keyring)
 
 - **Command:** `./scripts/smoke_upgrade_deb.sh ubuntu:24.04` (also `25.10`, `26.04`;
-  optional second arg = previous tag, default: latest `v*` tag that is not the
-  current version)
+  optional second arg = previous tag, default: the highest `vX.Y.Z` tag older
+  than the current version; the Debian versions must compare as an upgrade)
 - **Proves:** The previous release `.deb` (built from its own tag) installs and
   captures clips as a non-root user with an unlocked GNOME Keyring and **no**
   `CLIPVAULT_FORCE_FILE_KEYRING`; `apt install` of the HEAD `.deb` upgrades in
@@ -252,12 +252,17 @@ stale.
 - **File:** `tests/ui_actions.yaml` — every user-facing control (buttons, menu
   items, shortcuts, tray items) with a mapped real GUI click test.
 - **Check:** `python3 scripts/check_ui_action_inventory.py`
-- **Fails when:** an inventory entry lacks a click test; a new GUI handler in
-  `clipvault/gui.py` is not inventoried; the smoke script has no code line
-  tagged `# <marker>` that performs the click (a name in `ACTION_MARKERS`, a
-  docstring or a comment-only line does not count). A `click_test` may also be
-  a dotted unittest id (`tests.test_mod.Class.test_x`). Adding a button without
-  an inventory row (or without a smoke) fails CI.
+- **Fails when:** an inventory entry lacks a click test; any `self._on_*`
+  handler bound in `clipvault/gui.py` (signal `connect()`, action tables,
+  controllers) is not named **exactly** by an inventory `source`
+  (`path::handler`) and is not in the script's `NOT_USER_ACTIONS` list with a
+  reason; the statement tagged `# <marker>` in the smoke does not perform an
+  activation (`emit`, `activate_action`, `set_active`, a handler call, …) — a
+  name in `ACTION_MARKERS`, a docstring, a comment-only line or e.g.
+  `print("ready")  # marker` does not count. A `click_test` may also be a
+  dotted unittest id (`tests.test_mod.Class.test_x`) whose method is defined in
+  that class. Adding a button without an inventory row (or without a smoke)
+  fails CI.
 
 ## Fix-commit regression gate
 
@@ -296,6 +301,12 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
 | GHA release | `release.yml` calls `mutmut.yml` as a required job (separate from `test-suite.yml`) |
 
 - **Command:** `bash scripts/run_mutmut.sh`
+- **Isolation:** runs in a throwaway copy of the checkout (tracked + untracked,
+  not ignored) with an **empty** `.mutmut-cache` and freshly generated coverage,
+  so release and weekly evidence comes only from the current tests. The
+  developer checkout is never mutated, restored or cleaned. Timeout or
+  suspicious mutants fail the gate. This run's cache is kept as
+  `dist/mutmut-cache.sqlite`.
 - **Targets (default = all security-critical):** `secrets`, `crypto`,
   `storage`, `lock`, `memory_store`, `sandbox`
 - **Kill rule:** survivors must be killed by **behavioural** assertions
@@ -305,7 +316,10 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
   `tests/mutmut_equivalent_survivors.toml` under **`[equivalent]`** (truly no
   observable behaviour change — e.g. log-message text) or
   **`[accepted_untested]`** (behaviour can differ but is impractical to test
-  here — reason required per mutant). The gate fails on any unlisted survivor.
+  here — reason required per mutant). Each entry names one exact mutant as
+  `clipvault/file.py:LINE:INDEX — reason` (INDEX = mutmut's per-line mutation
+  index), so a new mutant on an allowlisted line is never allowed implicitly.
+  The gate fails on any unlisted survivor.
   There is no residual/baseline allowlist.
 - **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
   go **down** within a methodology. After the v0.3.8 switch to behavioural-only

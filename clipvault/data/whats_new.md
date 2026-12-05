@@ -2,7 +2,8 @@
 
 ### Security
 
-- Tray / D-Bus recent export never honors Always-show: secret text and image thumbs stay masked for session readers; history-window reveal is UI-only
+- Tray / D-Bus recent export never honors Always-show: secret text and image thumbs stay masked for session readers (also with auto-mask off); history-window reveal is UI-only
+- Always-show is a display override only: it no longer clears an item's sensitive classification, so switching back to Auto keeps a secret masked
 - Remask, delete, and pin refresh the tray snapshot immediately so stale unmasked previews cannot linger
 - Mutation testing (mutmut) is release / full `ci_local` / weekly only — not on PR or quick CI — with fail-closed survivor collection and source-identity allowlisting
 
@@ -15,9 +16,10 @@
 - Installed-`.deb` matrix runs destructive tray/Preferences actions (panic, quit) last so later checks keep a live daemon
 - Debian changelog weekday, line length and maintainer (lintian on sid)
 - What's new: dismiss does not open the page; upgrade-only notice; Return-to-paste no longer steals Return from the What's new button, its Dismiss button or the extension banner
-- Config saves are atomic (temp + replace) so interrupted writes cannot reset privacy defaults
+- Config saves are atomic (per-save temp file + replace) so interrupted writes cannot reset privacy defaults; concurrent daemon and CLI saves keep each other's settings
+- A fresh install whose first launch was headless (e.g. a CLI command) no longer shows the upgrade notice later
 - Setuptools / Flatpak package-data includes bundled `whats_new.md`
-- CI gates no longer pass without evidence: mutmut refuses uncommitted edits in mutated files, removes stray files mutants write, and requires a completed run with matching survivor IDs; fix-regression counts only a failing test method as proof (setup errors and crashes are harness errors); the UI-action inventory requires a code line tagged `# marker` that performs the click
+- CI gates no longer pass without evidence: mutmut runs in an isolated copy with a fresh cache, rejects timeouts/suspicious mutants and allowlists exact mutants only; fix-regression exports the full parent tree and counts only a failing test body as proof; the UI-action inventory covers every bound GUI handler by exact name and requires a tagged activation; coverage floors enforce the 85% tier for every module; the JUnit report keeps every result and fails on a count mismatch; release reports must match the packaged tree and bind detail artifacts by manifest
 - Click smokes assert outcomes: Preferences Panic Wipe requests the panic action, Show everything needs its confirm dialog, incognito pauses and resumes recording, unlock succeeds, menu Preferences/About open their windows
 
 ### Added
