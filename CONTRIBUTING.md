@@ -111,8 +111,8 @@ stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTIN
    `tests/ui_actions.yaml` and add a real GUI click smoke marker.
 3. **Test plans.** Features get a short file under `docs/test-plans/` with
    cases mapped to tests; CI checks the mapping.
-4. **Coverage floors.** Do not lower `.coveragerc` `fail_under` or
-   `tests/coverage_floors.toml` without documenting why. Ratchet up with
+4. **Coverage floors.** Floors only ratchet up: never lower `.coveragerc`
+   `fail_under` or any entry in `tests/coverage_floors.toml`. Raise them with
    `scripts/ratchet_coverage_floors.py`.
 5. **Mutation testing.** Security-critical modules run under mutmut in
    **full** `ci_local` / `release_local` and a weekly GHA job — not on every
@@ -235,8 +235,8 @@ python3 -m unittest tests.test_storage -v
 (see [docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept
 honest by `scripts/check_coverage_readme.py`. `gui.py`, `preferences.py`, and
 `tray_helper.py` are measured under Xvfb GUI smokes (not omitted). Security
-modules require 100% line+branch; other modules ≥85%; overall ≥90%. Do not
-lower floors without documenting why.
+modules require 100% line+branch; other modules ≥85%; overall ≥90%. Floors
+are never lowered.
 
 #### Static analysis and warnings
 

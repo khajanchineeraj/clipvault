@@ -42,8 +42,10 @@ CI runs the same check on every push/PR (`reproducible-deb` job).
 Preferred helper:
 
 ```bash
-./scripts/release.sh 0.2.0          # local: test, build .deb, create tag
-./scripts/release.sh 0.2.0 --push   # also push branch + tag to origin
+./scripts/ci_local.sh               # 1. full suite; builds dist/*.deb
+# 2. Manual desktop check (section below) with that .deb — before any tag
+./scripts/release.sh 0.2.0          # 3. local: test, build .deb, create tag
+./scripts/release.sh 0.2.0 --push   #    or also push branch + tag to origin
 ```
 
 Then push the tag to GitHub (if not already):
@@ -66,8 +68,9 @@ gate only (also a weekly scheduled GHA run); it is not part of the PR / shared
 Preferred when Actions minutes are limited:
 
 ```bash
-./scripts/ci_local.sh                 # full suite including mutmut
-./scripts/release_local.sh 0.3.8
+./scripts/ci_local.sh                 # 1. full suite including mutmut
+# 2. Manual desktop check (section below) — release_local.sh tags and publishes
+./scripts/release_local.sh 0.3.8      # 3. tag + GitHub release
 ```
 
 `release_local.sh` requires full `ci_local.sh` green on the exact HEAD (local
@@ -88,20 +91,27 @@ weekly schedule (`workflow_dispatch` available for ad-hoc runs).
 
 ## Manual desktop check (before tagging)
 
+Do this **after** the full CI run and **before** `release.sh` /
+`release_local.sh`: both create the tag, and `release_local.sh` also publishes.
+
 CI covers headless sessions (Xvfb, sway, headless GNOME Shell) and the
 `upgrade-deb` matrix (previous tag → HEAD with a real GNOME Keyring in a
 container). It never runs on a real logged-in desktop. On an Ubuntu GNOME
 desktop with the previous release installed (~10 minutes):
 
-- [ ] Copy a plain text and a password-like string (e.g. `Xq9!vT4#mZ2$wL7&pR`)
+- [ ] Copy a plain text (e.g. `clipvault-release-check`)
 - [ ] `sudo apt install ./dist/clipvault_<version>_all.deb` (upgrade in place)
 - [ ] Log out and back in; open ClipVault from the shortcut
-- [ ] Old history is readable (key came from the login keyring, no
+- [ ] Old history is readable: the plain text from before the upgrade is
+      there (key came from the login keyring, no
       `~/.local/share/clipvault/.keyfile`)
-- [ ] The password-like entry is masked (`••••••••  Hidden secret`)
 - [ ] The What's new notice appears once; after dismiss it does not return
-- [ ] Eye button reveals the entry in the window only; the tray "recent"
-      menu still shows it masked
+- [ ] Copy a **new** password-like string (e.g. `Xq9!vT4#mZ2$wL7&pR`). With
+      default settings sensitive items are memory-only, so one copied before
+      the logout is gone by design.
+- [ ] That entry is masked (`••••••••  Hidden secret`)
+- [ ] Eye button reveals it in the window only; the tray "recent" menu still
+      shows it masked
 - [ ] Dark mode: text and icons stay readable
 
 ## Verification after publish

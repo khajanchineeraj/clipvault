@@ -229,14 +229,16 @@ stale.
 - Tool: `coverage.py` via `scripts/run_unit_tests.sh` (unit discover **plus**
   Xvfb GUI smokes so `gui.py` / `preferences.py` / `tray_helper.py` are
   measured — they are **not** omitted).
-- Config: `.coveragerc` (`fail_under` — ratchet **up** only; do not lower
-  without documenting why here). Overall release target **≥90%**.
+- Config: `.coveragerc` (`fail_under` — ratchet **up** only; never lowered).
+  Overall release target **≥90%**.
 - README shows the measured integer percent and a sync marker
   (`<!-- COVERAGE_PCT:NN -->`).
 - **Per-file floors:** `tests/coverage_floors.toml` enforced by
   `scripts/check_coverage_floors.py` (CI fails if any listed file or TOTAL
-  drops). Raise floors after improvements with
-  `python3 scripts/ratchet_coverage_floors.py` (never lowers).
+  drops, and if a `clipvault/` module without an entry is below 85%). Raise
+  floors after improvements with `python3 scripts/ratchet_coverage_floors.py`
+  (never lowers; truncates so a floor never exceeds its measurement). Floors
+  are never lowered, and no listed floor may be below the tier minimum.
 - **Security-critical (100% line + branch):** `secrets`, `crypto`, `storage`,
   `lock`, `memory_store`, `sandbox` — gated by
   `scripts/check_security_coverage.py`.
