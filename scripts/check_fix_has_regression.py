@@ -32,6 +32,18 @@ IMPORT_FAIL_RE = re.compile(
     re.I,
 )
 
+# A parent-tree run proves a regression only when a test method itself failed:
+# unittest prints "FAIL: test_x (mod.Class.test_x)" or "ERROR: test_x (...)".
+# Errors in setUpModule/setUpClass, collection errors and crashes without a
+# test-level result are harness errors, not evidence.
+TEST_RESULT_RE = re.compile(r"^(?:FAIL|ERROR): test\w* \(", re.M)
+RAN_RE = re.compile(r"^Ran (\d+) tests? in ", re.M)
+
+
+def _parent_run_is_proof(output: str) -> bool:
+    ran = RAN_RE.search(output)
+    return bool(ran and int(ran.group(1)) > 0 and TEST_RESULT_RE.search(output))
+
 
 def _git(*args: str) -> str:
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
@@ -89,11 +101,13 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
       0 — at least one module failed with a real assertion/error (proves regression)
       1 — every importable module passed on parent (no regression proved)
       2 — no module failed for real and at least one hit a harness/import error
+      3 — no unit test files (smoke scripts only), so nothing can be run
     """
     unit = [t for t in test_paths if t.startswith("tests/") and t.endswith(".py")]
     if not unit:
-        # Only smoke scripts — treat as opt-in documented; require unit when possible
-        return 1  # force fail so author adds a unit regression
+        # Smoke scripts are not run against the parent tree, so they cannot
+        # prove a regression; the caller asks for a unit test instead.
+        return 3
     with tempfile.TemporaryDirectory(prefix="clipvault-reg-") as td:
         td_path = Path(td)
         # Export parent clipvault package and scripts (tests of CI scripts must
@@ -166,6 +180,16 @@ def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
                     )
                     tail = err_blob[-2000:] if err_blob else "(no stderr)"
                     print(tail, file=sys.stderr)
+                    any_harness = True
+                    continue
+                if not _parent_run_is_proof(err_blob):
+                    print(
+                        f"  HARNESS ERROR: {mod} exited {proc.returncode} on parent "
+                        f"{parent[:8]} without a failing test method (fixture/module "
+                        f"setup error or crash) — not a valid regression proof",
+                        file=sys.stderr,
+                    )
+                    print(err_blob[-2000:] if err_blob else "(no output)", file=sys.stderr)
                     any_harness = True
                     continue
                 any_failed = True
@@ -255,6 +279,12 @@ def main(argv: list[str] | None = None) -> int:
             errors.append(
                 f"{sha[:8]} {subj}: parent-tree run failed due to import/harness error "
                 f"(cannot prove regression)"
+            )
+        elif rc == 3:
+            errors.append(
+                f"{sha[:8]} {subj}: only smoke scripts changed; smokes are not run "
+                f"against the parent tree — add a unit test under tests/ that fails "
+                f"on the parent (or Regression-Test: not-applicable <reason>)"
             )
         elif rc != 0:
             errors.append(

@@ -14,7 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "check_fix_has_regression.py"
 
 IMPORT_ERR = "ImportError: cannot import name 'whats_new' from 'clipvault'"
-ASSERT_ERR = "AssertionError: False is not true"
+ASSERT_ERR = (
+    "FAIL: test_paste (tests.test_a.T.test_paste)\n"
+    "AssertionError: False is not true\n\nRan 3 tests in 0.1s\n\nFAILED (failures=1)\n"
+)
+SETUP_ERR = (
+    "ERROR: setUpClass (tests.test_a.T)\nRuntimeError: no display\n\n"
+    "Ran 0 tests in 0.0s\n\nFAILED (errors=1)\n"
+)
+CRASH = "Fatal Python error: Segmentation fault\n"
 
 
 def _load():
@@ -72,6 +80,19 @@ class TestRunTestsAgainstParent(unittest.TestCase):
         timeout = subprocess.TimeoutExpired(cmd="unittest", timeout=120)
         rc = self._run([timeout, _proc(1, ASSERT_ERR)])
         self.assertEqual(rc, 2)
+
+    def test_fixture_setup_error_is_harness_error(self):
+        """setUpClass errors run no test, so they are not regression proof."""
+        rc = self._run([_proc(1, SETUP_ERR), _proc(0)])
+        self.assertEqual(rc, 2)
+
+    def test_crash_without_test_result_is_harness_error(self):
+        rc = self._run([_proc(-11, CRASH), _proc(0)])
+        self.assertEqual(rc, 2)
+
+    def test_smoke_only_returns_distinct_code(self):
+        rc = self.mod._run_tests_against_parent("a" * 40, ["scripts/smoke_ui.py"])
+        self.assertEqual(rc, 3)
 
     def test_parent_export_includes_scripts(self):
         """Tests of CI scripts must load the parent's script, not a missing file."""

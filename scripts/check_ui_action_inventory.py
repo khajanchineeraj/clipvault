@@ -3,14 +3,16 @@
 
 Checks:
 1. tests/ui_actions.yaml is valid and every action has id/surface/click_test.
-2. Every click_test target exists (script file + ::marker mentioned in that file,
-   or unittest id importable).
+2. Every click_test target exists: ``script.py::marker`` with a code line tagged
+   ``# marker`` that performs the activation, or a dotted unittest id whose
+   module, class and test method exist.
 3. Known GUI handler names in clipvault/gui.py appear in inventory ``source``.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -64,23 +66,39 @@ def _parse_simple_inventory(text: str) -> dict:
     return {"version": 1, "actions": actions}
 
 
+def _unittest_id_ok(test_id: str) -> str | None:
+    """Accept a dotted unittest id: tests.test_mod.Class.test_name."""
+    parts = test_id.split(".")
+    if len(parts) < 4 or parts[0] != "tests" or not parts[-1].startswith("test"):
+        return f"click_test must be path::marker or tests.module.Class.test_x, got {test_id!r}"
+    module = ROOT.joinpath(*parts[:-2]).with_suffix(".py")
+    if not module.is_file():
+        return f"missing test module for {test_id}: {module.relative_to(ROOT)}"
+    body = module.read_text(encoding="utf-8", errors="replace")
+    if not re.search(rf"^class {re.escape(parts[-2])}\b", body, re.M):
+        return f"{test_id}: class {parts[-2]} not found"
+    if not re.search(rf"^\s+def {re.escape(parts[-1])}\(", body, re.M):
+        return f"{test_id}: test method {parts[-1]} not found"
+    return None
+
+
 def _click_test_ok(click_test: str) -> str | None:
     if "::" not in click_test:
-        return f"click_test must be path::marker, got {click_test!r}"
+        return _unittest_id_ok(click_test)
     rel, _, marker = click_test.partition("::")
     path = ROOT / rel
     if not path.is_file():
-        # Allow forward-declared whats-new smoke until that branch lands
-        if "whats_new" in rel:
-            return None
         return f"missing click_test file: {rel}"
     body = path.read_text(encoding="utf-8", errors="replace")
-    # Marker must appear as a string tag or function/section name
-    if marker not in body and f'"{marker}"' not in body and f"'{marker}'" not in body:
-        # Also accept ACTION_MARKERS dict style
-        if "ACTION_MARKERS" in body and marker in body:
-            return None
-        return f"{rel} does not mention click marker {marker!r}"
+    # The marker must tag a line of code that performs the activation
+    # (``widget.emit("clicked")  # marker``). A mention in ACTION_MARKERS, a
+    # docstring or a comment-only line is not click coverage.
+    tag = re.compile(rf"^\s*[^#\s].*#\s*{re.escape(marker)}\s*$", re.M)
+    if not tag.search(body):
+        return (
+            f"{rel} has no activation line tagged '# {marker}' "
+            f"(tag the code line that clicks/activates the control)"
+        )
     return None
 
 

@@ -34,6 +34,31 @@ MUTATE_PATHS=(
 )
 PATHS="$(IFS=','; echo "${MUTATE_PATHS[*]}")"
 
+# mutmut 2 rewrites these files in place and the restore below checks them out
+# from the index, so refuse to start while they hold uncommitted edits.
+DIRTY="$(git -C "$ROOT" status --porcelain -- "${MUTATE_PATHS[@]}")"
+if [[ -n "$DIRTY" ]]; then
+  echo "ERROR: uncommitted changes in mutated files (commit or stash first):" >&2
+  echo "$DIRTY" >&2
+  exit 1
+fi
+
+# Untracked files present before the run. Mutants can write stray files into
+# the checkout (e.g. a db_path mutant creates ./None); remove only new ones.
+UNTRACKED_BEFORE="$(mktemp)"
+git -C "$ROOT" ls-files --others --exclude-standard -z | sort -z >"$UNTRACKED_BEFORE"
+
+remove_stray_files() {
+  local f
+  while IFS= read -r -d '' f; do
+    echo "Removing stray file written by a mutant: $f" >&2
+    rm -f -- "$ROOT/$f"
+  done < <(
+    git -C "$ROOT" ls-files --others --exclude-standard -z | sort -z \
+      | comm -z -13 "$UNTRACKED_BEFORE" -
+  )
+}
+
 restore_sources() {
   # Narrow restore to mutated paths; log errors instead of swallowing them.
   local out rc=0
@@ -52,7 +77,7 @@ restore_sources() {
     fi
   fi
 }
-trap restore_sources EXIT INT TERM
+trap 'restore_sources; remove_stray_files; rm -f "$UNTRACKED_BEFORE"' EXIT INT TERM
 
 if ! command -v mutmut >/dev/null 2>&1; then
   python3 -m pip install -q --user 'mutmut>=2.4,<3'
@@ -82,7 +107,6 @@ export PYTHONPATH="$ROOT\${PYTHONPATH:+:\$PYTHONPATH}"
 export CLIPVAULT_FORCE_FILE_KEYRING="\${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 cd "$ROOT"
 exec python3 -m unittest \\
-  tests.test_mutmut_constant_contracts \\
   tests.test_mutmut_kill_security \\
   tests.test_secrets tests.test_secrets_detection_extra \\
   tests.test_memory_store tests.test_memory_store_images \\
@@ -104,6 +128,25 @@ MUT_RC=${PIPESTATUS[0]}
 set -e
 
 restore_sources
+remove_stray_files
+
+# Bind the gate to this run: mutmut 2 sets bit 1 of its exit code on a fatal
+# error (bits 2/4/8 = survived/timeout/suspicious), and a completed run ends
+# its progress line at N/N. A cache left by an earlier run is not evidence.
+if (( MUT_RC & 1 )); then
+  echo "ERROR: mutmut run failed (exit $MUT_RC; fatal bit set)" >&2
+  exit 1
+fi
+if ! python3 - <<'PY_DONE'
+import re, sys
+text = open("dist/mutmut.stdout", encoding="utf-8", errors="replace").read()
+done = re.findall(r"(\d+)/(\d+)", text)
+sys.exit(0 if done and done[-1][0] == done[-1][1] and int(done[-1][1]) > 0 else 1)
+PY_DONE
+then
+  echo "ERROR: mutmut did not report a completed run (no final N/N progress)" >&2
+  exit 1
+fi
 
 python3 - <<'PY'
 import re
@@ -168,6 +211,7 @@ if cache_ok:
 
 # Machine-readable IDs (avoids parsing "(N)" / "101-103" from human results).
 result_ids_ok = False
+id_mismatch = False
 try:
     rid_out = subprocess.check_output(
         ["mutmut", "result-ids", "survived"],
@@ -182,10 +226,11 @@ try:
         # Prefer cache identities; ensure ID set matches result-ids when both exist.
         cache_ids = {s["id"] for s in survivors}
         if cache_ids != set(rid_ids):
+            id_mismatch = True
             chunks.append(
                 "NOTE: .mutmut-cache survived IDs differ from "
                 f"`mutmut result-ids survived` (cache={sorted(cache_ids, key=int)} "
-                f"result-ids={rid_ids}); using cache identities"
+                f"result-ids={rid_ids})"
             )
 except Exception as e:
     chunks.append(f"mutmut result-ids survived failed: {e}")
@@ -198,11 +243,13 @@ except Exception as e:
     out = f"mutmut results failed: {e}\n"
 chunks.append(out.strip())
 
-collected = bool(survivors) or cache_ok or result_ids_ok or results_ok
+# Survivor identities must come from the cache this run wrote, and agree with
+# `mutmut result-ids survived` from the same cache.
+collected = cache_ok and result_ids_ok and not id_mismatch
 if not collected:
     print(
         "ERROR: cannot collect mutmut results "
-        "(no .mutmut-cache, result-ids, or mutmut results)",
+        "(need readable .mutmut-cache and matching `mutmut result-ids survived`)",
         file=sys.stderr,
     )
     report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
