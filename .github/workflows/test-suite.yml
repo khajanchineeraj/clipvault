@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install system packages
         run: |
@@ -28,6 +29,7 @@ jobs:
             python3-cryptography python3-secretstorage python3-argon2 \
             gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
             gir1.2-secret-1 \
+            gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 \
             libgirepository1.0-dev \
             adwaita-icon-theme librsvg2-common \
             appstream \
@@ -58,6 +60,67 @@ jobs:
           set -euo pipefail
           chmod +x scripts/run_unit_tests.sh
           ./scripts/run_unit_tests.sh
+
+      - name: Coverage per-file floors
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_coverage_floors.py
+
+      - name: Coverage pragma exclusions allowlist
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_coverage_exclusions.py
+
+      - name: Security-critical 100% line+branch
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_security_coverage.py
+
+      - name: UI action inventory
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_ui_action_inventory.py
+
+      - name: Test plans mapping
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_test_plans.py
+
+      - name: Fix commit regression tests
+        env:
+          CLIPVAULT_PR_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          set -euo pipefail
+          # Opt-out: PR label skip-fix-regression (non-behavioural only)
+          if [[ "${{ contains(github.event.pull_request.labels.*.name, 'skip-fix-regression') }}" == "true" ]]; then
+            echo "SKIP: PR label skip-fix-regression"
+            exit 0
+          fi
+          BASE="${GITHUB_BASE_SHA:-${CLIPVAULT_PR_BASE:-}}"
+          # workflow_dispatch / empty before: resolve a real merge-base with main.
+          # A missing base fails the step; it is never treated as "nothing to check".
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            if ! git fetch --no-tags origin main; then
+              echo "ERROR: could not fetch origin/main to find the regression base" >&2
+              exit 1
+            fi
+            if ! BASE="$(git merge-base HEAD origin/main)"; then
+              echo "ERROR: no merge-base between HEAD and origin/main" >&2
+              exit 1
+            fi
+          fi
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [[ "$BASE" == "$HEAD_SHA" ]]; then
+            echo "OK: HEAD is the base commit; no fix: commits in range"
+            exit 0
+          fi
+          export CLIPVAULT_REGRESSION_BASE="$BASE"
+          python3 ./scripts/check_fix_has_regression.py --base "$BASE"
+
+      # Mutation testing is NOT on the PR / shared test-suite path.
+      # It runs only in release_local / full ci_local, and the weekly
+      # scheduled workflow (.github/workflows/mutmut.yml).
 
       - name: Daemon smoke (Xvfb + dbus)
         run: |

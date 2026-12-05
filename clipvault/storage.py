@@ -415,15 +415,11 @@ class ClipboardStorage:
             "UPDATE clipboard_history SET mask_override = ? WHERE id = ?",
             (override, entry_id),
         )
-        # Keep marked_sensitive aligned with always_mask for legacy callers
+        # Always-mask also marks the entry sensitive. Always-show is a display
+        # override only: it never clears the original classification.
         if override == MASK_OVERRIDE_ALWAYS_MASK:
             cursor.execute(
                 "UPDATE clipboard_history SET marked_sensitive = 1 WHERE id = ?",
-                (entry_id,),
-            )
-        elif override == MASK_OVERRIDE_ALWAYS_SHOW:
-            cursor.execute(
-                "UPDATE clipboard_history SET marked_sensitive = 0 WHERE id = ?",
                 (entry_id,),
             )
         conn.commit()

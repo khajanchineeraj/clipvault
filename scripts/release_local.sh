@@ -97,6 +97,7 @@ report_field() {
       commit) sed -n 's/^- \*\*Commit:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
       run_id) sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
       result) sed -n 's/^- \*\*Result:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      tree) sed -n 's/^- \*\*Tree:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
       *) echo "" ;;
     esac
   elif [[ "$f" == *.xml ]]; then
@@ -110,6 +111,40 @@ report_field() {
     echo ""
   fi
 }
+require_mutmut_pass_in_report() {
+  # Release evidence must be an explicit mutmut PASS row in this very report
+  # (never SKIP, never inferred from other files), including on --skip-ci.
+  local md="$1"
+  if grep -Eq '^\| `mutmut` \| PASS \|' "$md"; then
+    return 0
+  fi
+  echo "ERROR: CI report has no explicit mutmut PASS row; run the full ci_local.sh"
+  return 1
+}
+
+stage_extra_ci_artifact() {
+  # Publish a detail file only if this run's manifest lists it with the same
+  # run id, commit and hash; anything else is left out.
+  local src="$1" name="$2" run_id="$3"
+  local manifest=dist/ci-artifacts.manifest
+  [[ -f "$src" ]] || return 0
+  if [[ ! -f "$manifest" ]] \
+    || ! grep -qx "run_id=${run_id}" "$manifest" \
+    || ! grep -qx "commit=${HEAD_SHA}" "$manifest"; then
+    echo "NOTE: $name not staged (no manifest for run ${run_id})"
+    return 0
+  fi
+  local want have
+  want="$(awk -v f="$name" '$2 == f { print $1 }' "$manifest")"
+  have="$(sha256sum "$src" | cut -d' ' -f1)"
+  if [[ -z "$want" || "$want" != "$have" ]]; then
+    echo "NOTE: $name not staged (not produced by run ${run_id})"
+    return 0
+  fi
+  cp -a "$src" "$REPORT_STAGE/$name"
+  echo "Staged $name"
+}
+
 stage_ci_report_pair() {
   local md="$1" xml="$2" require="$3"
   if [[ ! -f "$md" && ! -f "$xml" ]]; then
@@ -143,13 +178,27 @@ stage_ci_report_pair() {
     echo "ERROR: CI reports must be Result=PASS (md=${md_res:-none} xml=${xml_res:-none})"
     return 1
   fi
+  require_mutmut_pass_in_report "$md" || return 1
+  # The report must describe exactly the tree being packaged.
+  local md_tree head_tree
+  md_tree="$(report_field "$md" tree)"
+  head_tree="$(git rev-parse "${HEAD_SHA}^{tree}")"
+  if [[ -z "$md_tree" || "$md_tree" != "$head_tree" ]]; then
+    echo "ERROR: CI report Tree ${md_tree:-none} != packaged tree $head_tree; run full CI again"
+    return 1
+  fi
   # Local repo-access may be SKIP (live policy proof is the GHA check-run gate).
   cp -a "$md" "$REPORT_STAGE/ci-report.md"
   cp -a "$xml" "$REPORT_STAGE/ci-report.junit.xml"
   printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.md.sha"
   printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.junit.xml.sha"
   printf '%s\n' "$md_run" >"$REPORT_STAGE/run_id"
-  echo "Staged CI report pair for $HEAD_SHA (run_id=$md_run, result=PASS)"
+  # Stage coverage / unit / mutmut artifacts so they survive dist/ wipe.
+  local extra
+  for extra in unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout; do
+    stage_extra_ci_artifact "dist/$extra" "$extra" "$md_run"
+  done
+  echo "Staged CI report pair for $HEAD_SHA (run_id=$md_run, result=PASS, mutmut=PASS)"
   return 0
 }
 
@@ -171,14 +220,19 @@ require_gha_repo_access_live() {
 
 if [[ "$SKIP_CI" -ne 1 ]]; then
   echo "=== Running local CI (required) ==="
-  # Full suite including docker deb tests. Live repo-access may SKIP locally;
-  # publication is gated on the GHA check-run instead of a local owner PAT.
+  # Full suite including docker deb tests + mutmut. Never inherit quick mode
+  # from the caller environment (CLIPVAULT_CI_QUICK=1 would skip mutmut).
+  unset CLIPVAULT_CI_QUICK || true
+  export CLIPVAULT_CI_QUICK=0
+  # Live repo-access may SKIP locally; publication is gated on the GHA
+  # check-run instead of a local owner PAT.
   if [[ -n "$REPO_ACCESS_TOKEN_FOR_CHECK" ]]; then
     env -u GITHUB_TOKEN -u GH_TOKEN \
+      CLIPVAULT_CI_QUICK=0 \
       CLIPVAULT_REPO_ACCESS_TOKEN="$REPO_ACCESS_TOKEN_FOR_CHECK" \
       ./scripts/ci_local.sh
   else
-    env CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1 ./scripts/ci_local.sh
+    env CLIPVAULT_CI_QUICK=0 CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1 ./scripts/ci_local.sh
   fi
   if [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]]; then
     echo "ERROR: HEAD moved during CI"
@@ -190,6 +244,7 @@ else
   echo "WARNING: --skip-ci set; requiring existing matched PASS CI reports for $HEAD_SHA"
   assert_clean_tree
   # Do not clear prior reports; require evidence already on disk for this HEAD.
+  # Reject reused reports where mutmut was SKIP.
   stage_ci_report_pair "dist/ci-report.md" "dist/ci-report.junit.xml" 1
 fi
 
@@ -215,6 +270,11 @@ if [[ "$(cat "$REPORT_STAGE/ci-report.md.sha")" != "$HEAD_SHA" \
 fi
 cp -a "$REPORT_STAGE/ci-report.md" "dist/ci-report.md"
 cp -a "$REPORT_STAGE/ci-report.junit.xml" "dist/ci-report.junit.xml"
+for extra in unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout; do
+  if [[ -f "$REPORT_STAGE/$extra" ]]; then
+    cp -a "$REPORT_STAGE/$extra" "dist/$extra"
+  fi
+done
 assert_clean_tree
 ./scripts/build_deb.sh
 DEB="$(ls -1 dist/clipvault_*_all.deb | head -1)"
@@ -260,6 +320,11 @@ echo "=== SHA256SUMS ==="
   # CI summary from ci_local (markdown + JUnit), when present
   [[ -f "ci-report.md" ]] && files+=( "ci-report.md" )
   [[ -f "ci-report.junit.xml" ]] && files+=( "ci-report.junit.xml" )
+  [[ -f "unit-tests.junit.xml" ]] && files+=( "unit-tests.junit.xml" )
+  [[ -f "coverage.xml" ]] && files+=( "coverage.xml" )
+  [[ -f "coverage.txt" ]] && files+=( "coverage.txt" )
+  [[ -f "mutmut-survivors.txt" ]] && files+=( "mutmut-survivors.txt" )
+  [[ -f "mutmut.stdout" ]] && files+=( "mutmut.stdout" )
   sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
   # Ensure .deb is always present
   test -s SHA256SUMS
@@ -363,6 +428,11 @@ ASSETS=(dist/clipvault_${VERSION}_all.deb dist/SHA256SUMS)
 [[ -f "dist/clipvault_${VERSION}_amd64.snap" ]] && ASSETS+=("dist/clipvault_${VERSION}_amd64.snap")
 [[ -f "dist/ci-report.md" ]] && ASSETS+=("dist/ci-report.md")
 [[ -f "dist/ci-report.junit.xml" ]] && ASSETS+=("dist/ci-report.junit.xml")
+[[ -f "dist/unit-tests.junit.xml" ]] && ASSETS+=("dist/unit-tests.junit.xml")
+[[ -f "dist/coverage.xml" ]] && ASSETS+=("dist/coverage.xml")
+[[ -f "dist/coverage.txt" ]] && ASSETS+=("dist/coverage.txt")
+[[ -f "dist/mutmut-survivors.txt" ]] && ASSETS+=("dist/mutmut-survivors.txt")
+[[ -f "dist/mutmut.stdout" ]] && ASSETS+=("dist/mutmut.stdout")
 if [[ "$SIGN_OK" -eq 1 ]]; then
   ASSETS+=(dist/*.sigstore)
 fi
@@ -383,7 +453,8 @@ if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; 
     python3 -c 'import json,sys; print("\n".join(a["name"] for a in json.load(sys.stdin).get("assets") or []))' \
       <<<"$ASSET_LIST_JSON"
   )
-  for stale in ci-report.md ci-report.junit.xml; do
+  for stale in ci-report.md ci-report.junit.xml unit-tests.junit.xml \
+    coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout; do
     want=0
     for a in "${ASSETS[@]}"; do
       if [[ "$(basename "$a")" == "$stale" ]]; then
@@ -401,11 +472,14 @@ if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; 
       done
     fi
   done
-  # Notes first (include new checksums), then assets — reduces window where
-  # public notes describe a different SHA256SUMS than the downloadable files.
-  gh_publish release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
+  # Upload assets before refreshing notes that embed SHA256SUMS. GitHub has no
+  # single atomic notes+assets transaction; this order avoids published notes
+  # describing checksums that are not yet downloadable. A crash mid-upload can
+  # still leave a mixed set — retry the release script rather than deleting.
   gh_publish release upload "$TAG" "${ASSETS[@]}" -R khajanchineeraj/clipvault --clobber
+  gh_publish release edit "$TAG" -R khajanchineeraj/clipvault --notes-file "$NOTES"
 else
+  # create bundles notes + assets in one API call (best-effort atomic publish).
   gh_publish release create "$TAG" "${ASSETS[@]}" \
     -R khajanchineeraj/clipvault \
     --title "ClipVault $VERSION" \

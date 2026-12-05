@@ -40,6 +40,8 @@ MUST_CONTAIN_CURRENT = [
     "CHANGELOG.md",
     "clipvault/__init__.py",
     "pyproject.toml",
+    "snap/snapcraft.yaml",
+    "clipvault/data/whats_new.md",
 ]
 
 
@@ -101,6 +103,15 @@ def main(argv: list[str] | None = None) -> int:
         errors.append(
             f"CHANGELOG.md: latest version heading must be [{expected}], got {headings[:3]}"
         )
+
+    snap = ROOT / "snap/snapcraft.yaml"
+    if snap.is_file():
+        sm = re.search(r'(?m)^version:\s*"([^"]+)"', snap.read_text(encoding="utf-8"))
+        if not sm or sm.group(1) != expected:
+            errors.append(
+                f'snap/snapcraft.yaml: version must be "{expected}", '
+                f"got {sm.group(1) if sm else None}"
+            )
 
     if errors:
         print("VERSION SYNC FAILED:", file=sys.stderr)

@@ -8,6 +8,14 @@ caller's real keyring/history. Exits non-zero on any traceback.
 
 from __future__ import annotations
 
+# ACTION_MARKERS claimed only for controls this smoke actually activates.
+# Inventory: tests/ui_actions.yaml → menu.preferences / menu.about
+ACTION_MARKERS = (
+    "preferences",
+    "about",
+)
+
+
 import os
 import sys
 import tempfile
@@ -126,13 +134,19 @@ def main() -> int:
             # Toggle lock views if available
             win._update_lock_visibility()
             win.refresh_history()
-            # Preferences
-            prefs = PreferencesWindow(
-                win, config, storage.get_stats(), lock_mgr=lock_mgr, daemon=None
-            )
-            prefs.present()
-            # About
-            app.activate_action("about", None)
+            # Preferences (menu.preferences): the app action opens the window.
+            app.activate_action("preferences", None)  # preferences
+            prefs = getattr(app, "prefs_window", None)
+            assert isinstance(prefs, PreferencesWindow), "preferences action opened no window"
+            # About (menu.about)
+            before = set(Gtk.Window.list_toplevels())
+            app.activate_action("about", None)  # about
+            opened = [
+                w
+                for w in Gtk.Window.list_toplevels()
+                if w not in before and isinstance(w, Adw.AboutWindow)
+            ]
+            assert opened, "about action opened no About window"
             # Hide (must not shut down app)
             win.set_visible(False)
             assert app.get_is_registered()
@@ -155,6 +169,12 @@ def main() -> int:
                 app.window.set_visible(True)
                 app.activate_action("toggle", None)
                 assert app.window.get_visible() is False
+                # show action (CLI `clipvault show` / shortcut) presents the window
+                app.activate_action("show", None)  # show
+                assert app.window.get_visible() is True, "show action did not present"
+                # Escape shortcut action hides the popup
+                app.window._on_escape_action(None, None)  # escape
+                assert app.window.get_visible() is False, "escape action did not hide"
                 # Synthetic Escape (CAPTURE controller / ShortcutController)
                 app.window.set_visible(True)
                 app.window.present()

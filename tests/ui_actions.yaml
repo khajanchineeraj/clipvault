@@ -1,0 +1,193 @@
+# Machine-readable inventory of user-facing ClipVault actions.
+# Every entry must name a real GUI/smoke click test (or EXPLICIT skip reason).
+# CI: scripts/check_ui_action_inventory.py
+#
+# id: stable key
+# surface: where the control lives
+# description: one line
+# click_test: unittest id or smoke script symbol that exercises a real click/activate
+# source: path::handler the control is bound to; the checker matches the
+#   exact handler name against every self._on_* binding in clipvault/gui.py
+
+version: 1
+actions:
+  - id: row.mask_override
+    surface: history-row
+    description: Cycle Auto / Always mask / Always show (eye button)
+    click_test: scripts/smoke_gui_clicks.py::mask_override
+    source: clipvault/gui.py::_on_mask_override_clicked
+
+  - id: row.pin
+    surface: history-row
+    description: Pin or unpin a history item (disk); confirm persist for memory-only
+    click_test: scripts/smoke_gui_clicks.py::pin
+    source: clipvault/gui.py::_on_pin_clicked
+
+  - id: row.delete
+    surface: history-row
+    description: Delete a history item (disk or memory-only)
+    click_test: scripts/smoke_gui_clicks.py::delete
+    source: clipvault/gui.py::_on_delete_clicked
+
+  - id: row.reveal_text
+    surface: history-row
+    description: Click masked text preview to reveal/hide
+    click_test: scripts/smoke_gui_clicks.py::reveal_text
+    source: clipvault/gui.py::_on_reveal_clicked
+
+  - id: row.activate_paste
+    surface: history-list
+    description: Activate row to paste back to clipboard
+    click_test: scripts/smoke_gui_clicks.py::activate_paste
+    source: clipvault/gui.py::_on_row_activated
+
+  - id: window.search
+    surface: main-window
+    description: Filter history via search entry
+    click_test: scripts/smoke_gui_clicks.py::search
+    source: clipvault/gui.py::search_entry
+
+  - id: window.clear_history
+    surface: main-window
+    description: Clear history toolbar button
+    click_test: scripts/smoke_gui_clicks.py::clear_history
+    source: clipvault/gui.py::_on_clear_clicked
+
+  - id: window.filter_chips
+    surface: main-window
+    description: Filter chips (All / Text / Images / Pinned)
+    click_test: scripts/smoke_gui_clicks.py::filter_chips
+    source: clipvault/gui.py::_on_filter_toggled
+
+  - id: window.incognito_toggle
+    surface: main-window
+    description: Incognito switch on main window
+    click_test: scripts/smoke_gui_clicks.py::incognito
+    source: clipvault/gui.py::_on_incognito_toggled
+
+  - id: window.unlock
+    surface: unlock-view
+    description: Unlock with PIN
+    click_test: scripts/smoke_gui_clicks.py::unlock
+    source: clipvault/gui.py::_on_unlock_activate
+
+  - id: menu.preferences
+    surface: app-menu
+    description: Open Preferences
+    click_test: scripts/smoke_ui.py::preferences
+    source: clipvault/gui.py::_on_preferences
+
+  - id: menu.about
+    surface: app-menu
+    description: Open About
+    click_test: scripts/smoke_ui.py::about
+    source: clipvault/gui.py::_on_about
+
+  - id: menu.whats_new
+    surface: app-menu
+    description: Open What's new page
+    click_test: scripts/smoke_whats_new_clicks.py::open_menu
+    source: clipvault/gui.py::_on_whats_new
+    # Present on whatsnew branch; inventory required before merge of that PR.
+
+  - id: banner.whats_new_dismiss
+    surface: main-window
+    description: Dismiss What's new upgrade banner without opening the page
+    click_test: scripts/smoke_whats_new_clicks.py::dismiss
+    source: clipvault/gui.py::_on_whats_new_banner_dismiss
+
+  - id: banner.whats_new_open
+    surface: main-window
+    description: Open What's new from the upgrade banner body
+    click_test: scripts/smoke_whats_new_clicks.py::open_banner
+    source: clipvault/gui.py::_on_whats_new_banner_open
+
+  - id: shortcut.pin
+    surface: keyboard
+    description: Ctrl+P pins selected row
+    click_test: scripts/smoke_gui_clicks.py::shortcut_pin
+    source: clipvault/gui.py::_on_key_pressed
+
+  - id: shortcut.delete
+    surface: keyboard
+    description: Delete key removes selected row
+    click_test: scripts/smoke_gui_clicks.py::shortcut_delete
+    source: clipvault/gui.py::_on_key_pressed
+
+  - id: tray.open
+    surface: tray-menu
+    description: Tray Open ClipVault
+    click_test: scripts/smoke_tray_menu.py::open
+    source: clipvault/gui.py::_on_toggle
+
+  - id: tray.pause
+    surface: tray-menu
+    description: Tray Pause / Incognito toggle
+    click_test: scripts/smoke_tray_menu.py::pause
+    source: clipvault/gui.py::_on_toggle_incognito
+
+  - id: tray.paste_recent
+    surface: tray-menu
+    description: Tray recent item paste
+    click_test: scripts/smoke_tray_menu.py::paste_recent
+    source: clipvault/gui.py::_on_paste_recent
+
+  - id: tray.clear
+    surface: tray-menu
+    description: Tray Clear history
+    click_test: scripts/smoke_tray_menu.py::clear
+    source: clipvault/gui.py::_on_clear_history
+
+  - id: tray.panic
+    surface: tray-menu
+    description: Tray Panic wipe
+    click_test: scripts/smoke_tray_menu.py::panic
+    source: clipvault/gui.py::_on_panic
+
+  - id: tray.preferences
+    surface: tray-menu
+    description: Tray Preferences
+    click_test: scripts/smoke_tray_menu.py::preferences
+    source: clipvault/gui.py::_on_preferences
+
+  - id: tray.quit
+    surface: tray-menu
+    description: Tray Quit
+    click_test: scripts/smoke_tray_menu.py::quit
+    source: clipvault/gui.py::_on_quit
+
+  - id: prefs.show_everything
+    surface: preferences
+    description: Show everything switch with confirmation
+    click_test: scripts/smoke_tagline_ui.py::show_everything
+    source: clipvault/preferences.py::_on_show_everything_changed
+
+  - id: prefs.panic
+    surface: preferences
+    description: Panic button in Preferences
+    click_test: scripts/smoke_tagline_ui.py::panic
+    source: clipvault/preferences.py::_on_panic_clicked
+
+  - id: row.image_reveal
+    surface: history-row
+    description: Click a masked image thumbnail to reveal it in the window
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths
+    source: clipvault/gui.py::_on_image_reveal_clicked
+
+  - id: banner.extension_dismiss
+    surface: history-window
+    description: Dismiss the GNOME extension re-login / disabled banner
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover
+    source: clipvault/gui.py::_on_ext_banner_dismiss
+
+  - id: shortcut.escape
+    surface: keyboard
+    description: Escape hides the popup (app keeps running)
+    click_test: scripts/smoke_ui.py::escape
+    source: clipvault/gui.py::_on_escape_action
+
+  - id: app.show
+    surface: cli-shortcut
+    description: clipvault show / shortcut presents the history window
+    click_test: scripts/smoke_ui.py::show
+    source: clipvault/gui.py::_on_show

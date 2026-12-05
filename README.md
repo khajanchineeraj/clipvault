@@ -30,11 +30,13 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 - Encrypted clipboard history (text and images) with dedupe, pin, search, and filters
 - Image rows show in-memory thumbnails (and a larger hover/select preview); originals stay encrypted on disk
 - Wayland capture (GNOME Shell extension on Mutter; `wl-paste --watch` on data-control compositors) and X11 capture
-- Deterministic secret detection and UI masking (`••••••••  Hidden secret`)
-- Memory-only sensitive items (optional); auto-clear of the live clipboard
+- Deterministic secret detection and UI masking (`••••••••  Hidden secret`), with per-item Auto / Always mask / Always show
+- Memory-only sensitive items (default on); eye/mask controls persist for memory-only rows
+- Auto-clear of the live clipboard after a configurable delay
 - Optional app lock (PIN / PAM); panic wipe
 - Incognito pause; Preferences UI; tray menu with last 5 clips (GTK3 helper)
-- Optional **Show everything (no masking)** for personal/home use (off by default)
+- Optional **Show everything (no masking)** for personal/home use (off by default; overrides Always mask)
+- **What's new** in the app menu (bundled release notes, never downloaded) and a one-time notice after upgrades
 - Offline by install method: systemd `IPAddressDeny` (`.deb`), Flatpak sandbox, or Snap plugs
 
 ## Privacy
@@ -67,7 +69,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.3.7_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.3.8_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
 
 2. Install:
 
@@ -77,10 +79,10 @@ sudo apt install ./clipvault_<version>_all.deb
 
 ### Verify your download
 
-From the release asset directory (example for `v0.3.7`):
+From the release asset directory (example for `v0.3.8`):
 
 ```bash
-VERSION=0.3.7
+VERSION=0.3.8
 DEB=clipvault_${VERSION}_all.deb
 
 # 1) Checksum (covers .deb, .flatpak, .snap)
@@ -242,7 +244,7 @@ Run `clipvault shortcut install`. Ubuntu binds **Super+V** to the message tray; 
 
 ## Development
 
-**Unit test coverage (clipvault/, GUI omit):** 61% <!-- COVERAGE_PCT:61 -->  
+**Unit test coverage (clipvault/, unit + Xvfb GUI):** 96% <!-- COVERAGE_PCT:96 -->
 Floor: `.coveragerc` `fail_under` (see [docs/TESTING.md](docs/TESTING.md)).
 
 ```bash

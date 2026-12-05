@@ -311,14 +311,6 @@ CLIPVAULT_IMAGE_PREVIEW_OUT="$HOME/image-preview" \
   python3 /scripts/smoke_image_preview.py
 echo "IMAGE PREVIEW UI OK"
 
-# Tray recent menu + tagline placement (real dbusmenu when SNI is up)
-CLIPVAULT_USE_INSTALLED=1 python3 /scripts/smoke_tray_menu.py
-echo "TRAY MENU SMOKE OK"
-CLIPVAULT_USE_INSTALLED=1 \
-  dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
-  python3 /scripts/smoke_tagline_ui.py
-echo "TAGLINE UI OK"
-
 # Password-manager hint: real clipboard offer with x-kde-passwordManagerHint
 python3 /scripts/set_clipboard_pm_hint.py 'pmHintSecret1!'
 sleep 2
@@ -468,6 +460,36 @@ test -f "$HOME/.config/autostart/io.github.khajanchineeraj.ClipVault-autostart.d
   || test -f /usr/lib/systemd/user/clipvault.service
 clipvault autostart off
 echo "AUTOSTART CLI OK"
+
+# Tray recent menu + tagline placement (real dbusmenu when SNI is up).
+# Runs last: the tray smoke activates panic (wipes history) and quit (stops
+# the daemon), and the tagline smoke clicks panic in Preferences. Earlier
+# checks rely on the daemon and history surviving.
+if ! clipvault launch; then
+  echo "ERROR: clipvault launch failed before tray menu smoke"
+  exit 1
+fi
+for _ in $(seq 1 50); do
+  [[ -f "${XDG_RUNTIME_DIR}/clipvault.pid" ]] && break
+  sleep 0.2
+done
+TRAY_DAEMON_PID="$(tr -d '[:space:]' <"${XDG_RUNTIME_DIR}/clipvault.pid")"
+CLIPVAULT_USE_INSTALLED=1 python3 /scripts/smoke_tray_menu.py
+echo "TRAY MENU SMOKE OK"
+# Tray "quit" must really stop the daemon.
+for _ in $(seq 1 30); do
+  kill -0 "$TRAY_DAEMON_PID" 2>/dev/null || break
+  sleep 0.2
+done
+if kill -0 "$TRAY_DAEMON_PID" 2>/dev/null; then
+  echo "ERROR: daemon still alive after tray quit"
+  exit 1
+fi
+echo "TRAY QUIT STOPS DAEMON OK"
+CLIPVAULT_USE_INSTALLED=1 \
+  dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+  python3 /scripts/smoke_tagline_ui.py
+echo "TAGLINE UI OK"
 
 fail_on_traceback
 kill "$SNI_WATCHER_PID" 2>/dev/null || true

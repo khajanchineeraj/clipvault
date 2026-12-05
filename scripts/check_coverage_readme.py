@@ -19,15 +19,19 @@ MARKER_RE = re.compile(r"<!--\s*COVERAGE_PCT:(\d+)\s*-->")
 
 
 def measured_percent() -> int:
-    out = subprocess.check_output(
-        [sys.executable, "-m", "coverage", "report", "--format=total"],
+    # Ignore .coveragerc fail_under here — floors/security gates enforce thresholds.
+    proc = subprocess.run(
+        [sys.executable, "-m", "coverage", "report", "--format=total", "--fail-under=0"],
         cwd=ROOT,
         text=True,
-    ).strip()
+        capture_output=True,
+        check=False,
+    )
+    out = (proc.stdout or "").strip()
     # coverage 7 may print "61" or "61%"
     m = re.search(r"(\d+)", out)
     if not m:
-        raise SystemExit(f"Could not parse coverage total from: {out!r}")
+        raise SystemExit(f"Could not parse coverage total from: {out!r} / {proc.stderr!r}")
     return int(m.group(1))
 
 

@@ -1,0 +1,779 @@
+"""Xvfb GTK coverage for clipvault.gui missed handlers (no AI; offline).
+
+Drives real ClipboardHistoryRow / ClipboardHistoryWindow / ClipVaultApp under
+X11. Mocks only D-Bus/daemon boundaries (FakeMonitor / FakeDaemon).
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import struct
+import tempfile
+import unittest
+import uuid
+import zlib
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+
+from clipvault.autoclear import AutoClearManager  # noqa: E402
+from clipvault.config import Config  # noqa: E402
+from clipvault.crypto import CryptoManager  # noqa: E402
+from clipvault.gui import (  # noqa: E402
+    ClipboardHistoryRow,
+    ClipVaultApp,
+    _relative_time,
+)
+from clipvault.lock import LockManager  # noqa: E402
+from clipvault.memory_store import MemorySensitiveStore  # noqa: E402
+from clipvault.secrets import (  # noqa: E402
+    MASK_OVERRIDE_ALWAYS_MASK,
+    MASK_OVERRIDE_ALWAYS_SHOW,
+    MASK_OVERRIDE_AUTO,
+    SecretDetector,
+)
+from clipvault.storage import ClipboardStorage  # noqa: E402
+
+
+def _png(width: int = 48, height: int = 24, rgb=(0x20, 0xA0, 0xE0)) -> bytes:
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+class FakeMonitor:
+    def __init__(self):
+        self.last_text = None
+        self.last_image = None
+        self.paused = False
+        self.ingested = []
+        self.ingested_images = []
+
+    def set_clipboard_text(self, text: str):
+        self.last_text = text
+
+    def set_clipboard_image(self, data: bytes):
+        self.last_image = data
+
+    def set_paused(self, paused: bool):
+        self.paused = paused
+
+    def ingest_text(self, text: str, password_manager_hint: bool = False):
+        self.ingested.append((text, password_manager_hint))
+        return True
+
+    def ingest_image_b64(self, b64: str):
+        self.ingested_images.append(b64)
+        return True
+
+
+class FakeDaemon:
+    def __init__(self, monitor=None, storage=None, memory_store=None, auto_clear=None):
+        self.monitor = monitor
+        self.storage = storage
+        self.memory_store = memory_store
+        self.auto_clear = auto_clear
+        self.app = None
+        self._extension_status = {"needs_relogin": False, "blocked": False, "message": None}
+        self.incognito = type("I", (), {"enabled": False})()
+        self.enabled_minutes = []
+        self.disabled = 0
+        self.cleared_texts = []
+        self.panicked = 0
+        self.captured_text = []
+        self.captured_images = []
+
+    def extension_ui_hint(self):
+        return dict(self._extension_status)
+
+    def enable_incognito(self, minutes=None):
+        self.incognito.enabled = True
+        self.enabled_minutes.append(minutes)
+
+    def disable_incognito(self):
+        self.incognito.enabled = False
+        self.disabled += 1
+
+    def schedule_auto_clear_for_text(self, text: str):
+        self.cleared_texts.append(text)
+
+    def panic_wipe(self):
+        self.panicked += 1
+        return {}
+
+    def _on_text_captured(self, text, password_manager_hint=False):
+        self.captured_text.append((text, password_manager_hint))
+
+    def _on_image_captured(self, data, fmt="png"):
+        self.captured_images.append((data, fmt))
+
+
+class FakeAutoClear:
+    def __init__(self):
+        self.scheduled = []
+
+    def schedule(self, h):
+        self.scheduled.append(h)
+
+    def set_timeout(self, secs):
+        self.timeout = secs
+
+
+def _temp_env():
+    home = tempfile.mkdtemp(prefix="clipvault-gui-cov-")
+    runtime = tempfile.mkdtemp(prefix="clipvault-gui-cov-run-")
+    os.chmod(runtime, 0o700)
+    env = {
+        "HOME": home,
+        "XDG_RUNTIME_DIR": runtime,
+        "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+        "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
+        "CLIPVAULT_FORCE_FILE_KEYRING": "1",
+        "GDK_BACKEND": "x11",
+        "NO_AT_BRIDGE": "1",
+    }
+    return home, env
+
+
+def _find_buttons(widget):
+    found = []
+    if isinstance(widget, Gtk.Button):
+        found.append(widget)
+    child = widget.get_first_child() if hasattr(widget, "get_first_child") else None
+    while child is not None:
+        found.extend(_find_buttons(child))
+        child = child.get_next_sibling()
+    return found
+
+
+class TestGuiCoverage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Prefer Gtk.init_check over DISPLAY|/tmp/.X11-unix: a stale socket dir
+        # does not prove a usable display, and Adw.init() can abort the process.
+        # Gtk.init_check() alone returns True without a display on GTK >= 4.14
+        # (Ubuntu 24.04+, Debian sid), so also require a default Gdk display.
+        try:
+            import gi
+
+            gi.require_version("Gtk", "4.0")
+            gi.require_version("Gdk", "4.0")
+            from gi.repository import Gdk, Gtk
+
+            if not Gtk.init_check() or Gdk.Display.get_default() is None:
+                raise unittest.SkipTest("EXPLICIT: DISPLAY required for GTK gui coverage")
+        except unittest.SkipTest:
+            raise
+        except Exception as e:
+            raise unittest.SkipTest(f"EXPLICIT: DISPLAY required for GTK gui coverage ({e})") from e
+        Adw.init()
+
+    def setUp(self):
+        self._home, env = _temp_env()
+        self._env_patch = mock.patch.dict(os.environ, env, clear=False)
+        self._env_patch.start()
+        Path(env["XDG_CONFIG_HOME"]).mkdir(parents=True, exist_ok=True)
+        Path(env["XDG_DATA_HOME"]).mkdir(parents=True, exist_ok=True)
+
+        crypto = CryptoManager()
+        crypto.set_key(crypto.generate_key())
+        self.storage = ClipboardStorage(crypto_manager=crypto, max_history=50)
+        self.mem = MemorySensitiveStore()
+        self.config = Config()
+        self.config.set("auto_mask_secrets", True)
+        self.config.set("show_everything", False)
+        self.config.set("incognito_mode", False)
+        self.monitor = FakeMonitor()
+        self.detector = SecretDetector()
+        self.daemon = FakeDaemon(monitor=self.monitor, storage=self.storage, memory_store=self.mem)
+        self.lock = LockManager(config_dir=Path(self._home) / ".config" / "clipvault")
+        self.auto_clear = FakeAutoClear()
+        self.app = ClipVaultApp(
+            storage=self.storage,
+            monitor=self.monitor,
+            secret_detector=self.detector,
+            lock_mgr=self.lock,
+            memory_store=self.mem,
+            config=self.config,
+            auto_clear=self.auto_clear,
+            daemon=self.daemon,
+        )
+        self.daemon.app = self.app
+        self.app.props.application_id = (
+            f"io.github.khajanchineeraj.ClipVault.GuiCov{uuid.uuid4().hex[:8]}"
+        )
+        self.assertTrue(self.app.register(None))
+        self.app.activate()
+        self.win = self.app.window
+        self.assertIsNotNone(self.win)
+        self._dialogs = []
+        self._orig_dialog_present = Adw.MessageDialog.present
+
+        def _track_present(dialog, *a, **k):
+            self._dialogs.append(dialog)
+            return self._orig_dialog_present(dialog, *a, **k)
+
+        Adw.MessageDialog.present = _track_present
+        self._pops = []
+        self._orig_pop_popup = Gtk.Popover.popup
+
+        def _track_popup(pop):
+            # Do not call real popup() — realizing a Popover without a native
+            # parent segfaults under headless Xvfb in some GTK builds.
+            self._pops.append(pop)
+            return None
+
+        Gtk.Popover.popup = _track_popup
+
+    def tearDown(self):
+        Adw.MessageDialog.present = self._orig_dialog_present
+        Gtk.Popover.popup = self._orig_pop_popup
+        try:
+            if self.app.get_is_registered():
+                self.app.quit()
+        except Exception:
+            pass
+        self._env_patch.stop()
+
+    def test_relative_time_branches(self):
+        now = datetime.now()
+        self.assertIn("s ago", _relative_time((now - timedelta(seconds=12)).isoformat()))
+        self.assertIn("m ago", _relative_time((now - timedelta(minutes=5)).isoformat()))
+        self.assertIn("h ago", _relative_time((now - timedelta(hours=3)).isoformat()))
+        self.assertEqual(
+            _relative_time((now - timedelta(days=3)).isoformat()),
+            (now - timedelta(days=3)).strftime("%Y-%m-%d"),
+        )
+        self.assertEqual(_relative_time("not-iso"), "")
+
+    def test_locked_row_and_image_mask_paths(self):
+        locked = ClipboardHistoryRow(
+            {"id": 1, "type": "text", "text": "x", "timestamp": datetime.now().isoformat()},
+            self.storage,
+            self.monitor,
+            self.detector,
+            locked=True,
+        )
+        self.assertFalse(locked.get_activatable())
+
+        # Non-text / non-image type label
+        other = ClipboardHistoryRow(
+            {
+                "id": 2,
+                "type": "application/octet-stream",
+                "timestamp": datetime.now().isoformat(),
+                "pinned": False,
+            },
+            self.storage,
+            self.monitor,
+            self.detector,
+        )
+        self.assertIsNotNone(other.get_child())
+
+        png = _png()
+        # Masked image (auto + marked_sensitive) → placeholder + reveal
+        masked_entry = {
+            "id": 10,
+            "type": "image/png",
+            "data": png,
+            "timestamp": datetime.now().isoformat(),
+            "pinned": False,
+            "marked_sensitive": True,
+            "mask_override": MASK_OVERRIDE_AUTO,
+            "in_memory": False,
+        }
+        changed = {"n": 0}
+
+        def on_ch(*_a, **_k):
+            changed["n"] += 1
+
+        masked = ClipboardHistoryRow(
+            masked_entry,
+            self.storage,
+            self.monitor,
+            self.detector,
+            enable_masking=True,
+            on_changed=on_ch,
+        )
+        self.assertTrue(masked._image_should_mask())
+        self.assertIsNone(masked.thumb_picture)
+        masked._on_image_reveal_clicked(None, 1, 0, 0)
+        self.assertTrue(masked.revealed)
+        self.assertEqual(changed["n"], 1)
+
+        # show_everything / masking off / always_show short-circuit
+        self.assertFalse(
+            ClipboardHistoryRow(
+                dict(masked_entry),
+                self.storage,
+                self.monitor,
+                self.detector,
+                show_everything=True,
+            )._image_should_mask()
+        )
+        self.assertFalse(
+            ClipboardHistoryRow(
+                dict(masked_entry),
+                self.storage,
+                self.monitor,
+                self.detector,
+                enable_masking=False,
+            )._image_should_mask()
+        )
+        show_e = dict(masked_entry)
+        show_e["mask_override"] = MASK_OVERRIDE_ALWAYS_SHOW
+        show_row = ClipboardHistoryRow(show_e, self.storage, self.monitor, self.detector)
+        self.assertFalse(show_row._image_should_mask())
+        self.assertIsNotNone(show_row.thumb_picture)
+        self.assertIsNotNone(show_row.preview_popover)
+        # Parent inside the live window before popover hover (needs Gdk surface)
+        self.win.history_list.append(show_row)
+        self.win.present()
+        show_row._on_thumb_hover_enter(None, 0, 0)
+        show_row._on_thumb_hover_leave(None)
+        # Selection flags path (may no-op if not selected)
+        show_row._on_row_state_flags(show_row, 0)
+        # Masked hover early-return
+        masked._on_thumb_hover_enter(None, 0, 0)
+        masked._on_thumb_hover_leave(None)
+        masked._on_row_state_flags(masked, 0)
+
+        always_mask = dict(masked_entry)
+        always_mask["mask_override"] = MASK_OVERRIDE_ALWAYS_MASK
+        am_row = ClipboardHistoryRow(always_mask, self.storage, self.monitor, self.detector)
+        self.assertTrue(am_row._image_should_mask())
+
+        # Empty / invalid image data
+        empty = dict(masked_entry)
+        empty["data"] = b""
+        empty["marked_sensitive"] = False
+        empty["mask_override"] = MASK_OVERRIDE_ALWAYS_SHOW
+        ClipboardHistoryRow(empty, self.storage, self.monitor, self.detector)
+        bad = dict(empty)
+        bad["data"] = b"not-a-png"
+        ClipboardHistoryRow(bad, self.storage, self.monitor, self.detector)
+
+        # Long text truncation + reveal hide path
+        long_secret = "ghp_" + ("A" * 80)
+        self.storage.add_text(long_secret)
+        hist = [e for e in self.storage.get_history() if e.get("text") == long_secret][0]
+        row = ClipboardHistoryRow(
+            hist, self.storage, self.monitor, self.detector, enable_masking=True
+        )
+        row._on_reveal_clicked(None, 1, 0, 0)
+        self.assertTrue(row.revealed)
+        row._on_reveal_clicked(None, 1, 0, 0)
+        self.assertFalse(row.revealed)
+
+        # Unmasked long text hits preview truncation (line ~119)
+        long_plain = "plain-visible-" + ("Z" * 120)
+        self.storage.add_text(long_plain)
+        plain_e = [e for e in self.storage.get_history() if e.get("text") == long_plain][0]
+        ClipboardHistoryRow(plain_e, self.storage, self.monitor, self.detector, enable_masking=True)
+
+        # Memory mask override without store → early return
+        mem_e = {
+            "id": "mem-x",
+            "type": "text",
+            "text": "plain",
+            "timestamp": datetime.now().isoformat(),
+            "in_memory": True,
+            "mask_override": MASK_OVERRIDE_AUTO,
+            "marked_sensitive": False,
+        }
+        orphan = ClipboardHistoryRow(
+            mem_e, self.storage, self.monitor, self.detector, memory_store=None
+        )
+        if orphan.sens_btn:
+            orphan._on_mask_override_clicked(orphan.sens_btn)
+
+        # Disk pin + delete handlers
+        disk_id = plain_e["id"]
+        disk_row = ClipboardHistoryRow(
+            plain_e, self.storage, self.monitor, self.detector, on_changed=lambda *a, **k: None
+        )
+        disk_row._on_pin_clicked(None)
+        disk_row._on_delete_clicked(None)
+        self.assertIsNone(self.storage.get_entry(disk_id))
+
+        # Selected-row popover path (line ~309)
+        self.win.history_list.select_row(show_row)
+        show_row._on_row_state_flags(show_row, 0)
+
+    def test_extension_banner_and_incognito_popover(self):
+        # Blocked banner + dismiss
+        self.daemon._extension_status = {
+            "blocked": True,
+            "needs_relogin": False,
+            "message": "Extensions disabled",
+        }
+        self.win._update_extension_banner()
+        self.assertTrue(self.win._ext_banner.get_revealed())
+        self.win._on_ext_banner_dismiss()
+        self.assertTrue(self.config.get("extensions_disabled_banner_dismissed"))
+        self.win._update_extension_banner()
+        self.assertFalse(self.win._ext_banner.get_revealed())
+
+        # Relogin banner
+        self.config.set("extensions_disabled_banner_dismissed", False)
+        self.daemon._extension_status = {
+            "blocked": False,
+            "needs_relogin": True,
+            "message": "Please re-login",
+        }
+        self.win._update_extension_banner()
+        self.assertTrue(self.win._ext_banner.get_revealed())
+        self.win._on_ext_banner_dismiss()
+        self.assertTrue(self.config.get("relogin_banner_dismissed"))
+        self.win._update_extension_banner()
+        self.assertFalse(self.win._ext_banner.get_revealed())
+
+        # Message present but neither blocked nor needs_relogin → final else
+        self.config.set("relogin_banner_dismissed", False)
+        self.daemon._extension_status = {
+            "blocked": False,
+            "needs_relogin": False,
+            "message": "Informational only",
+        }
+        self.win._update_extension_banner()
+        self.assertFalse(self.win._ext_banner.get_revealed())
+
+        # No message / no daemon / no config dismiss early-return
+        self.daemon._extension_status = {"message": None}
+        self.win._update_extension_banner()
+        self.win.daemon = None
+        self.win._on_ext_banner_dismiss()
+        cfg = self.win.config
+        self.win.config = None
+        self.win._on_ext_banner_dismiss()
+        self.win.config = cfg
+        self.win.daemon = self.daemon
+        # Missing banner attr early-return
+        banner = self.win._ext_banner
+        del self.win._ext_banner
+        self.win._update_extension_banner()
+        self.win._ext_banner = banner
+
+        # Unlock with no lock manager
+        self.win.lock_mgr = None
+        self.win._on_unlock_activate()
+        self.win.lock_mgr = self.lock
+
+        # Incognito enable via popover (daemon path)
+        self._pops.clear()
+        self.win.incognito_switch.set_active(False)
+        self.win._choose_incognito_duration()
+        self.assertTrue(self._pops)
+        pop = self._pops[-1]
+        labels = {b.get_label(): b for b in _find_buttons(pop.get_child())}
+        labels["15 minutes"].emit("clicked")
+        self.assertEqual(self.daemon.enabled_minutes[-1], 15)
+
+        # Cancel path (no daemon → config/monitor)
+        self.win.daemon = None
+        self._pops.clear()
+        self.win._choose_incognito_duration()
+        labels = {b.get_label(): b for b in _find_buttons(self._pops[-1].get_child())}
+        labels["Cancel"].emit("clicked")
+        self.assertFalse(self.win.incognito_switch.get_active())
+
+        # Until-off without daemon
+        self._pops.clear()
+        self.win._choose_incognito_duration()
+        labels = {b.get_label(): b for b in _find_buttons(self._pops[-1].get_child())}
+        labels["Until I turn it off"].emit("clicked")
+        self.assertTrue(self.config.incognito_mode)
+        self.assertTrue(self.monitor.paused)
+
+        # Disable via switch (daemon path restored)
+        self.win.daemon = self.daemon
+        self.daemon.incognito.enabled = True
+        self.win.incognito_switch.set_active(True)
+        self.win._on_incognito_toggled(self.win.incognito_switch, None)
+        # toggled with active True opens duration — force disable path:
+        self.win.incognito_switch.set_active(False)
+        self.assertGreaterEqual(self.daemon.disabled, 1)
+
+        self.win.update_incognito_ui({"enabled": True, "label": "4m left"})
+        self.assertTrue(self.win.incognito_remaining.get_visible())
+        self.win.update_incognito_ui({"enabled": False, "label": ""})
+        self.win.update_clear_countdown(9)
+        self.assertIn("9s", self.win.clear_hint.get_label())
+        self.win.update_clear_countdown(0)
+
+    def test_filters_empty_states_and_pin_persist(self):
+        # Empty history messages
+        self.win.refresh_history()
+        self.config.set("incognito_mode", True)
+        self.win.refresh_history()
+        self.config.set("incognito_mode", False)
+        self.win._filter_buttons["images"].set_active(True)
+        self.win.refresh_history()
+        self.win._filter_buttons["all"].set_active(True)
+
+        # Deactivate current filter keeps it on
+        self.win.active_filter = "all"
+        self.win._filter_buttons["all"].set_active(False)
+        self.assertTrue(self.win._filter_buttons["all"].get_active())
+
+        # Populate text / image / pinned / memory for filters
+        self.storage.add_text("filter-text-item")
+        self.storage.add_image(_png())
+        # ensure a text id for pin
+        texts = [e for e in self.storage.get_history() if e["type"] == "text"]
+        self.assertTrue(texts)
+        pinned_id = texts[0]["id"]
+        self.assertTrue(self.storage.toggle_pin(pinned_id))
+        pinned_entry = self.storage.get_entry(pinned_id)
+        self.assertIsNotNone(pinned_entry)
+        self.assertTrue(pinned_entry.get("pinned"))
+        secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ99"
+        mem_entry = self.mem.add_text(secret, AutoClearManager.hash_text(secret))
+        self.win.refresh_history()
+
+        self.win._filter_buttons["text"].set_active(True)
+        self.win.refresh_history()
+        self.assertEqual(self.win.active_filter, "text")
+        self.win._filter_buttons["images"].set_active(True)
+        self.win.refresh_history()
+        self.assertEqual(self.win.active_filter, "images")
+        self.win._filter_buttons["pinned"].set_active(True)
+        self.win.refresh_history()
+        self.assertEqual(self.win.active_filter, "pinned")
+        self.win._filter_buttons["all"].set_active(True)
+        self.assertEqual(self.win.active_filter, "all")
+        # Memory search miss → continue; keep a live memory item
+        self.mem.add_text("memory-search-miss", AutoClearManager.hash_text("memory-search-miss"))
+        self.win.search_entry.set_text("no-such-memory-match")
+        self.win.refresh_history()
+        # Disk text that slipped past storage search → pass branch (~821)
+        with mock.patch.object(
+            self.storage,
+            "get_history",
+            return_value=[
+                {
+                    "id": 4242,
+                    "type": "text",
+                    "text": "unrelated-disk",
+                    "timestamp": datetime.now().isoformat(),
+                    "pinned": False,
+                    "marked_sensitive": False,
+                    "mask_override": MASK_OVERRIDE_AUTO,
+                }
+            ],
+        ):
+            self.win.refresh_history()
+        self.win.search_entry.set_text("")
+        self.win.refresh_history()
+
+        # Pin memory → confirm dialog → pin response
+        self._dialogs.clear()
+        self.win._on_row_changed("pin-memory", {"id": mem_entry.id})
+        self.assertTrue(self._dialogs)
+        self._dialogs[-1].emit("response", "pin")
+        self.assertIsNone(self.mem.get(mem_entry.id))
+
+        # Pin confirm when entry already gone
+        self._dialogs.clear()
+        self.win._on_row_changed("pin-memory", {"id": "mem-missing"})
+        self._dialogs[-1].emit("response", "pin")
+
+        # Clear history dialog confirm
+        self._dialogs.clear()
+        self.win._on_clear_clicked(None)
+        self._dialogs[-1].emit("response", "clear")
+
+        # Escape action + Enter paste on selected row
+        self.storage.add_text("paste-me-please")
+        self.win.refresh_history()
+        row = self.win.history_list.get_row_at_index(0)
+        if row is not None:
+            self.win.history_list.select_row(row)
+        self.assertTrue(self.win._on_escape_action(None, None))
+        self.win.set_visible(True)
+        row = self.win.history_list.get_row_at_index(0)
+        if row is not None:
+            self.win.history_list.select_row(row)
+            self.assertTrue(self.win._on_key_pressed(None, Gdk.KEY_Return, 0, Gdk.ModifierType(0)))
+        self.win.history_list.unselect_all()
+        self.assertTrue(self.win._on_key_pressed(None, Gdk.KEY_KP_Enter, 0, Gdk.ModifierType(0)))
+        # Unhandled key → return False
+        self.assertFalse(self.win._on_key_pressed(None, Gdk.KEY_a, 0, Gdk.ModifierType(0)))
+
+        # Image activate + auto_clear / daemon schedule
+        img_entries = [
+            e for e in self.storage.get_history() if str(e.get("type", "")).startswith("image")
+        ]
+        if not img_entries:
+            self.storage.add_image(_png())
+            img_entries = [
+                e for e in self.storage.get_history() if str(e.get("type", "")).startswith("image")
+            ]
+        img_row = ClipboardHistoryRow(
+            img_entries[0], self.storage, self.monitor, self.detector, memory_store=self.mem
+        )
+        self.win._on_row_activated(self.win.history_list, img_row)
+        self.assertIsNotNone(self.monitor.last_image)
+
+        sens = "password=SuperSecretValue99"
+        self.storage.add_text(sens)
+        se = [e for e in self.storage.get_history() if e.get("text") == sens][0]
+        se["marked_sensitive"] = True
+        srow = ClipboardHistoryRow(se, self.storage, self.monitor, self.detector)
+        self.win._on_row_activated(self.win.history_list, srow)
+        self.assertIn(sens, self.daemon.cleared_texts)
+
+        # Without daemon → auto_clear path
+        self.win.daemon = None
+        self.win._on_row_activated(self.win.history_list, srow)
+        self.assertTrue(self.auto_clear.scheduled)
+        self.win.daemon = self.daemon
+
+        # Unlock failure
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.lock.lock()
+        self.win.lock_mgr = self.lock
+        self.win._update_lock_visibility()
+        self.win.unlock_entry.set_text("0000")
+        self.win._on_unlock_activate()
+        self.assertTrue(self.win.unlock_error.get_label())
+
+        # Locked refresh early-return — history list stays empty / locked UI
+        self.win.refresh_history()
+        self.assertTrue(self.lock.is_locked)
+        self.assertTrue(self.win.unlock_box.get_visible() or self.win.unlock_entry.get_visible())
+
+        # Non-entry row activation — must not paste / clear
+        before_text = self.monitor.last_text
+        plain = Gtk.ListBoxRow()
+        self.win._on_row_activated(self.win.history_list, plain)
+        self.assertEqual(self.monitor.last_text, before_text)
+
+    def test_app_actions_paste_capture_panic(self):
+        self.storage.add_text("disk-paste-target")
+        disk = self.storage.get_history(limit=1)[0]
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{disk['id']}"))
+        self.assertEqual(self.monitor.last_text, disk["text"])
+
+        # bad disk ref / empty / None
+        self.app._on_paste_recent(None, None)
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(""))
+        self.app.activate_action("paste-recent", GLib.Variant.new_string("d:notint"))
+        self.app.activate_action("paste-recent", GLib.Variant.new_string("d:999999"))
+
+        mem = self.mem.add_text("mem-paste", AutoClearManager.hash_text("mem-paste"))
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"m:{mem.id}"))
+        self.assertEqual(self.monitor.last_text, "mem-paste")
+
+        self.storage.add_image(_png())
+        img = [e for e in self.storage.get_history() if str(e.get("type", "")).startswith("image")][
+            0
+        ]
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{img['id']}"))
+        self.assertIsNotNone(self.monitor.last_image)
+
+        # Sensitive paste schedules clear
+        secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12"
+        self.storage.add_text(secret)
+        sid = [e for e in self.storage.get_history() if e.get("text") == secret][0]["id"]
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{sid}"))
+        self.assertTrue(self.daemon.cleared_texts)
+
+        # Preferences / clear / toggle-incognito / about / show / quit paths
+        self.app.activate_action("preferences", None)
+        self.assertIsNotNone(self.app.prefs_window)
+        self.app.activate_action("clear-history", None)
+        self.daemon.incognito.enabled = False
+        self.app.activate_action("toggle-incognito", None)
+        self.assertTrue(self.daemon.incognito.enabled)
+        self.app.activate_action("toggle-incognito", None)
+        self.assertFalse(self.daemon.incognito.enabled)
+        # No daemon → early return
+        self.app.daemon = None
+        self.app.activate_action("toggle-incognito", None)
+        self.app.daemon = self.daemon
+        self.app.set_incognito_info_state("3m")
+        self.app.activate_action("about", None)
+        self.app.activate_action("show", None)
+        self.win.set_visible(True)
+        self.app.activate_action("toggle", None)
+        self.assertFalse(self.win.get_visible())
+        self.app.activate_action("toggle", None)
+
+        # Capture text / secret / image via monitor ingest
+        self.app.activate_action("capture-text", GLib.Variant.new_string("captured"))
+        self.assertEqual(self.monitor.ingested[-1], ("captured", False))
+        self.app.activate_action("capture-text-secret", GLib.Variant.new_string("secret-captured"))
+        self.assertEqual(self.monitor.ingested[-1], ("secret-captured", True))
+        b64 = base64.b64encode(_png()).decode("ascii")
+        self.app.activate_action("capture-image", GLib.Variant.new_string(b64))
+        self.assertTrue(self.monitor.ingested_images)
+
+        # Fallback when monitor has no ingest_* (daemon._on_*)
+        self.daemon.monitor = object()
+        self.app._on_capture_text(None, GLib.Variant.new_string("fb-text"))
+        self.app._on_capture_text_secret(None, GLib.Variant.new_string("fb-secret"))
+        self.app._on_capture_image(None, GLib.Variant.new_string(b64))
+        self.assertTrue(self.daemon.captured_text)
+        self.assertTrue(self.daemon.captured_images)
+        self.app._on_capture_text(None, None)
+        self.app._on_capture_text(None, GLib.Variant.new_string(""))
+        self.app._on_capture_image(None, None)
+        self.app._on_capture_image(None, GLib.Variant.new_string(""))
+        self.app._on_capture_image(None, GLib.Variant.new_string("!!!not-b64!!!"))
+
+        # Panic dialog confirm
+        self._dialogs.clear()
+        self.app.activate_action("panic", None)
+        self.assertTrue(self._dialogs)
+        self._dialogs[-1].emit("response", "wipe")
+        self.assertEqual(self.daemon.panicked, 1)
+
+        # command_line show path
+        class _CL:
+            def get_arguments(self):
+                return ["clipvault", "--show"]
+
+        self.assertEqual(self.app.do_command_line(_CL()), 0)
+
+        class _CLBad:
+            def get_arguments(self):
+                raise RuntimeError("no argv")
+
+        self.assertEqual(self.app.do_command_line(_CLBad()), 0)
+
+        # refresh_tray_recent error path
+        with mock.patch(
+            "clipvault.tray_recent.build_tray_recent_payload", side_effect=RuntimeError("x")
+        ):
+            self.app.refresh_tray_recent()
+
+        # icon theme failure on activate
+        with mock.patch("clipvault.gui.install_icon_theme", side_effect=RuntimeError("no icons")):
+            self.app.do_activate()
+
+        # quit
+        self.app.activate_action("quit", None)
+
+
+if __name__ == "__main__":
+    unittest.main()

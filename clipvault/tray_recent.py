@@ -141,14 +141,21 @@ def build_tray_recent_payload(
 
         if etype == "text":
             text = entry.get("text") or ""
-            masked = secret_detector.should_mask_in_ui(
-                text,
-                marked,
-                enable_masking,
-                mask_override=override,
-                password_manager_hint=bool(entry.get("password_manager_hint")),
-                show_everything=show_everything,
-            )
+            # Tray/D-Bus export never honors Always-show: session readers must
+            # not receive unmasked secret previews, whatever auto-mask says.
+            # History-window reveal stays UI-only; only show_everything may
+            # export readable labels (same rule as the image branch below).
+            if show_everything:
+                masked = False
+            elif override != MASK_OVERRIDE_AUTO:
+                masked = True
+            else:
+                masked = secret_detector.should_mask_in_ui(
+                    text,
+                    marked,
+                    enable_masking,
+                    password_manager_hint=bool(entry.get("password_manager_hint")),
+                )
             label = secret_detector.get_masked_preview(text) if masked else _truncate_one_line(text)
             items.append(
                 {
@@ -162,10 +169,14 @@ def build_tray_recent_payload(
 
         if etype.startswith("image"):
             data = entry.get("data") or b""
-            # Image masking: Always-mask / marked, unless show_everything
+            # Tray never exports image thumbnails for Always-show / sensitive
+            # entries — only show_everything may include thumb bytes.
             if show_everything:
                 img_masked = False
             elif override == MASK_OVERRIDE_ALWAYS_MASK or marked:
+                img_masked = True
+            elif override != MASK_OVERRIDE_AUTO:
+                # Always-show (and any non-auto override): keep tray masked.
                 img_masked = True
             else:
                 img_masked = False

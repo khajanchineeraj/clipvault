@@ -96,6 +96,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             return
 
         is_image = str(entry.get("type", "")).startswith("image")
+        should_mask = False
 
         if entry["type"] == "text":
             text = entry.get("text", "")
@@ -129,6 +130,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
                 self.text_label.set_tooltip_text("Click to reveal")
         elif is_image:
             self._build_image_preview(box, content_box)
+            should_mask = self._image_should_mask()
         else:
             label = Gtk.Label(label=f"{entry.get('type', 'item')}")
             label.set_xalign(0)
@@ -156,16 +158,11 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         self.sens_btn = None
         if entry["type"] == "text" or is_image:
             override = entry.get("mask_override", MASK_OVERRIDE_AUTO)
+            currently_hidden = bool(should_mask and not self.revealed)
+            icon, tip = self._mask_button_presentation(override, currently_hidden)
             self.sens_btn = Gtk.Button()
-            if override == MASK_OVERRIDE_ALWAYS_MASK:
-                set_button_icon(self.sens_btn, "conceal")
-                self.sens_btn.set_tooltip_text("Always mask (click: Always show)")
-            elif override == MASK_OVERRIDE_ALWAYS_SHOW:
-                set_button_icon(self.sens_btn, "reveal")
-                self.sens_btn.set_tooltip_text("Always show (click: Auto)")
-            else:
-                set_button_icon(self.sens_btn, "reveal")
-                self.sens_btn.set_tooltip_text("Auto mask (click: Always mask)")
+            set_button_icon(self.sens_btn, icon)
+            self.sens_btn.set_tooltip_text(tip)
             self.sens_btn.add_css_class("flat")
             self.sens_btn.connect("clicked", self._on_mask_override_clicked)
             action_box.append(self.sens_btn)
@@ -188,6 +185,21 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
         box.append(action_box)
         self.set_child(box)
+
+    @staticmethod
+    def _mask_button_presentation(override: str, currently_hidden: bool) -> tuple[str, str]:
+        """Return (icon_role, tooltip) for the eye / mask-override button.
+
+        Icon reflects *current* visibility for Auto-hidden items; tooltip states
+        the mode and what the next click does.
+        """
+        if override == MASK_OVERRIDE_ALWAYS_MASK:
+            return "conceal", "Always mask — click for Always show"
+        if override == MASK_OVERRIDE_ALWAYS_SHOW:
+            return "reveal", "Always show — click for Auto"
+        if currently_hidden:
+            return "conceal", "Auto-hidden — click for Always mask"
+        return "reveal", "Auto (visible) — click for Always mask"
 
     def _image_should_mask(self) -> bool:
         """True when the thumbnail must stay hidden (masking / not revealed)."""
@@ -305,6 +317,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
             self.on_changed()
 
     def _on_reveal_clicked(self, gesture, n_press, x, y):
+        """Temporary UI-only reveal — never mutates the store or tray export."""
         self.revealed = not self.revealed
         text = self.entry.get("text", "")
         if self.revealed:
@@ -314,33 +327,42 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         else:
             self.text_label.set_label(self.secret_detector.get_masked_preview(text))
             self.text_label.set_tooltip_text("Click to reveal")
+        # Keep eye button icon/tooltip in sync with temporary visibility.
+        if getattr(self, "sens_btn", None) is not None:
+            override = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
+            currently_hidden = not self.revealed
+            role, tip = self._mask_button_presentation(override, currently_hidden)
+            set_button_icon(self.sens_btn, role)
+            self.sens_btn.set_tooltip_text(tip)
 
     def _on_mask_override_clicked(self, button):
+        # Always mutate the store (disk or memory). Never write only to the
+        # throwaway dict from MemoryEntry.to_dict() — refresh rebuilds from store.
+        eid = self.entry["id"]
         if self.entry.get("in_memory"):
-            # Memory-only: cycle in-memory override only
-            order = (MASK_OVERRIDE_AUTO, MASK_OVERRIDE_ALWAYS_MASK, MASK_OVERRIDE_ALWAYS_SHOW)
-            cur = self.entry.get("mask_override", MASK_OVERRIDE_AUTO)
-            try:
-                nxt = order[(order.index(cur) + 1) % len(order)]
-            except ValueError:
-                nxt = MASK_OVERRIDE_ALWAYS_MASK
+            if not self.memory_store:
+                return
+            nxt = self.memory_store.cycle_mask_override(str(eid))
+            # Keep local dict in sync for any pre-refresh readers
             self.entry["mask_override"] = nxt
+            self.entry["marked_sensitive"] = True
             if self.on_changed:
                 self.on_changed()
             return
-        eid = self.entry["id"]
         if isinstance(eid, int):
             nxt = self.storage.cycle_mask_override(eid)
             self.entry["mask_override"] = nxt
-            self.entry["marked_sensitive"] = nxt == MASK_OVERRIDE_ALWAYS_MASK
+            if nxt == MASK_OVERRIDE_ALWAYS_MASK:
+                self.entry["marked_sensitive"] = True
         if self.on_changed:
             self.on_changed()
 
     def _on_pin_clicked(self, button):
         if self.entry.get("in_memory"):
-            # Pinning memory-only item requires explicit persist confirmation
+            # Pinning memory-only item requires explicit persist confirmation.
+            # Pass id only — handler reloads from memory_store (not a stale copy).
             if self.on_changed:
-                self.on_changed("pin-memory", self.entry)
+                self.on_changed("pin-memory", {"id": self.entry["id"]})
             return
         eid = self.entry["id"]
         if isinstance(eid, int):
@@ -351,7 +373,7 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
     def _on_delete_clicked(self, button):
         eid = self.entry["id"]
         if self.entry.get("in_memory") and self.memory_store:
-            self.memory_store.remove(eid)
+            self.memory_store.remove(str(eid))
         elif isinstance(eid, int):
             self.storage.delete_entry(eid)
         if self.on_changed:
@@ -469,12 +491,34 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.menu_button = Gtk.MenuButton()
         set_button_icon(self.menu_button, "menu")
         menu = Gio.Menu()
+        menu.append("What's new", "app.whats-new")
         menu.append("Preferences", "app.preferences")
         menu.append("About", "app.about")
         menu.append("Quit", "app.quit")
         self.menu_button.set_menu_model(menu)
         header.pack_end(self.menu_button)
         self.main_box.append(header)
+
+        # One-time What's new notice after a version change (bundled notes only).
+        # Dismiss is the banner button; a dedicated button opens the page so the
+        # banner-wide click cannot also fire when dismissing.
+        self._whats_new_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._whats_new_banner = Adw.Banner()
+        self._whats_new_banner.set_title("ClipVault updated — see What's new")
+        self._whats_new_banner.set_button_label("Dismiss")
+        self._whats_new_banner.add_css_class("accent")
+        self._whats_new_banner.set_revealed(False)
+        self._whats_new_banner.connect("button-clicked", self._on_whats_new_banner_dismiss)
+        self._whats_new_box.append(self._whats_new_banner)
+        self._whats_new_open_btn = Gtk.Button(label="What's new")
+        self._whats_new_open_btn.add_css_class("flat")
+        self._whats_new_open_btn.set_halign(Gtk.Align.START)
+        self._whats_new_open_btn.set_margin_start(12)
+        self._whats_new_open_btn.set_margin_bottom(4)
+        self._whats_new_open_btn.set_visible(False)
+        self._whats_new_open_btn.connect("clicked", self._on_whats_new_banner_open)
+        self._whats_new_box.append(self._whats_new_open_btn)
+        self.main_box.append(self._whats_new_box)
 
         # One-time GNOME Wayland capture hint (re-login / extensions disabled)
         self._ext_banner = Adw.Banner()
@@ -650,6 +694,38 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             return
         self._ext_banner.set_revealed(False)
 
+    def _on_whats_new_banner_dismiss(self, *_args):
+        from .whats_new import mark_notice_seen
+
+        mark_notice_seen(self.config)
+        if hasattr(self, "_whats_new_banner"):
+            self._whats_new_banner.set_revealed(False)
+        if hasattr(self, "_whats_new_open_btn"):
+            self._whats_new_open_btn.set_visible(False)
+
+    def _on_whats_new_banner_open(self, *_args):
+        # Dedicated control only — never shared with Dismiss (no banner GestureClick).
+        from .whats_new import mark_notice_seen
+
+        mark_notice_seen(self.config)
+        self._whats_new_banner.set_revealed(False)
+        if hasattr(self, "_whats_new_open_btn"):
+            self._whats_new_open_btn.set_visible(False)
+        app = self.get_application()
+        if app is not None:
+            # Call handler directly so smoke/tests work without GApplication registration.
+            app._on_whats_new(None, None)
+
+    def _update_whats_new_banner(self):
+        if not hasattr(self, "_whats_new_banner"):
+            return
+        from .whats_new import should_show_notice
+
+        show = should_show_notice(self.config)
+        self._whats_new_banner.set_revealed(bool(show))
+        if hasattr(self, "_whats_new_open_btn"):
+            self._whats_new_open_btn.set_visible(bool(show))
+
     def _update_lock_visibility(self):
         locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)
         self.unlock_box.set_visible(locked)
@@ -660,6 +736,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             GLib.idle_add(self.unlock_entry.grab_focus)
         else:
             self.refresh_history()
+            self._update_whats_new_banner()
             GLib.idle_add(self.search_entry.grab_focus)
 
     def _on_unlock_activate(self, *_):
@@ -864,8 +941,15 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self._confirm_persist_sensitive(entry)
             return
         self.refresh_history()
+        # Remask / delete / pin must replace the tray D-Bus snapshot immediately
+        # so session readers never keep a stale unmasked preview.
+        app = self.get_application()
+        if app is not None and hasattr(app, "refresh_tray_recent"):
+            app.refresh_tray_recent()
 
     def _confirm_persist_sensitive(self, entry):
+        # Resolve from the live store by id — never trust a stale to_dict() copy.
+        entry_id = str((entry or {}).get("id") or "")
         dialog = Adw.MessageDialog.new(self)
         dialog.set_heading("Pin sensitive item?")
         dialog.set_body(
@@ -877,8 +961,12 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         dialog.set_response_appearance("pin", Adw.ResponseAppearance.SUGGESTED)
 
         def on_resp(d, response):
-            if response == "pin" and self.memory_store:
-                popped = self.memory_store.pop_for_persist(entry["id"])
+            if response == "pin" and self.memory_store and entry_id:
+                live = self.memory_store.get(entry_id)
+                if not live:
+                    self.refresh_history()
+                    return
+                popped = self.memory_store.pop_for_persist(entry_id)
                 if popped and popped.text is not None:
                     self.storage.add_text(popped.text, marked_sensitive=True)
                     # Pin the newly added entry
@@ -954,9 +1042,19 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             if row and hasattr(row, "_on_delete_clicked"):
                 row._on_delete_clicked(None)
             return True
-        # Enter paste
+        # Enter paste — do not steal Return from notice buttons (What's new,
+        # its Dismiss, the extension banner); they handle Return themselves.
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            row = self.history_list.get_selected_row()
+            focus = self.get_focus()
+            if focus is not None:
+                wn = getattr(self, "_whats_new_open_btn", None)
+                areas = [getattr(self, n, None) for n in ("_whats_new_box", "_ext_banner")]
+                if focus is wn or any(
+                    a is not None and (focus is a or focus.is_ancestor(a)) for a in areas
+                ):
+                    return False
+            hist = getattr(self, "history_list", None)
+            row = self.history_list.get_selected_row() if hist is not None else None
             if row:
                 self._on_row_activated(self.history_list, row)
             return True
@@ -998,6 +1096,7 @@ class ClipVaultApp(Adw.Application):
         for name, handler in [
             ("quit", self._on_quit),
             ("about", self._on_about),
+            ("whats-new", self._on_whats_new),
             ("show", self._on_show),
             ("toggle", self._on_toggle),
             ("preferences", self._on_preferences),
@@ -1086,8 +1185,26 @@ class ClipVaultApp(Adw.Application):
     def _on_quit(self, action, param):
         self.quit()
 
+    def _on_whats_new(self, action, param):
+        from .whats_new import mark_notice_seen
+        from .whats_new_window import WhatsNewWindow
+
+        self._ensure_window()
+        # Opening the page (menu or banner button) marks the notice seen and hides the banner.
+        mark_notice_seen(self.config)
+        if self.window is not None:
+            if hasattr(self.window, "_whats_new_banner"):
+                self.window._whats_new_banner.set_revealed(False)
+            if hasattr(self.window, "_whats_new_open_btn"):
+                self.window._whats_new_open_btn.set_visible(False)
+        win = WhatsNewWindow(parent=self.window)
+        win.present()
+
     def _on_about(self, action, param):
+        import html as html_mod
+
         from . import PROJECT_URL, TAGLINE, __version__
+        from .whats_new import load_whats_new_markdown
 
         about = Adw.AboutWindow(
             application_name="ClipVault",
@@ -1101,10 +1218,14 @@ class ClipVaultApp(Adw.Application):
             website=PROJECT_URL,
             issue_url=f"{PROJECT_URL}/issues",
         )
-        # Surface the privacy tagline on What's New as well (Adw puts
-        # comments on the Details page only in 1.5+).
+        # Bundled release notes only (never fetched). Adw expects a small HTML blob.
+        md = load_whats_new_markdown()
+        notes_html = "<p>" + html_mod.escape(TAGLINE) + "</p>"
+        for line in md.splitlines():
+            if line.startswith("- "):
+                notes_html += f"<p>• {html_mod.escape(line[2:])}</p>"
         about.set_release_notes_version(__version__)
-        about.set_release_notes(f"<p>{TAGLINE}</p>")
+        about.set_release_notes(notes_html)
         if self.window:
             about.set_transient_for(self.window)
         about.present()
