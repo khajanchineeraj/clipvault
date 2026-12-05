@@ -97,19 +97,21 @@ jobs:
             exit 0
           fi
           BASE="${GITHUB_BASE_SHA:-${CLIPVAULT_PR_BASE:-}}"
-          # workflow_dispatch / empty before: resolve a real merge-base with main
+          # workflow_dispatch / empty before: resolve a real merge-base with main.
+          # A missing base fails the step; it is never treated as "nothing to check".
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
-            git fetch --no-tags origin main 2>/dev/null \
-              || git fetch --no-tags origin master 2>/dev/null \
-              || true
-            BASE="$(git merge-base HEAD origin/main 2>/dev/null \
-              || git merge-base HEAD origin/master 2>/dev/null \
-              || git merge-base HEAD main 2>/dev/null \
-              || true)"
+            if ! git fetch --no-tags origin main; then
+              echo "ERROR: could not fetch origin/main to find the regression base" >&2
+              exit 1
+            fi
+            if ! BASE="$(git merge-base HEAD origin/main)"; then
+              echo "ERROR: no merge-base between HEAD and origin/main" >&2
+              exit 1
+            fi
           fi
           HEAD_SHA="$(git rev-parse HEAD)"
-          if [[ -z "$BASE" || "$BASE" == "$HEAD_SHA" ]]; then
-            echo "OK: empty or identical base..HEAD range; nothing to check"
+          if [[ "$BASE" == "$HEAD_SHA" ]]; then
+            echo "OK: HEAD is the base commit; no fix: commits in range"
             exit 0
           fi
           export CLIPVAULT_REGRESSION_BASE="$BASE"

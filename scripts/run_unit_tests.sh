@@ -26,10 +26,14 @@ trap 'rm -f "$OUT"' EXIT
 mkdir -p dist
 
 write_junit_from_out() {
-  python3 ./scripts/unittest_log_to_junit.py \
+  # The per-test JUnit file is a release asset: failing to write it fails the run.
+  if ! python3 ./scripts/unittest_log_to_junit.py \
     --log "$OUT" \
     --out dist/unit-tests.junit.xml \
-    --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)" || true
+    --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)"; then
+    echo "ERROR: could not write dist/unit-tests.junit.xml from the unittest log" >&2
+    return 1
+  fi
 }
 
 python3 -m coverage erase

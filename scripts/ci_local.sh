@@ -83,7 +83,10 @@ echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
 
 python3 -m pip install -q --upgrade pip >/dev/null
 python3 -m pip install -q ruff bandit coverage >/dev/null
-python3 -m pip install -q -r requirements.txt >/dev/null || true
+if ! python3 -m pip install -q -r requirements.txt >/dev/null; then
+  echo "ERROR: could not install requirements.txt; runtime deps must be importable for CI" >&2
+  exit 1
+fi
 
 chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/null || true
 
