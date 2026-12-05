@@ -251,16 +251,20 @@ stale.
   items, shortcuts, tray items) with a mapped real GUI click test.
 - **Check:** `python3 scripts/check_ui_action_inventory.py`
 - **Fails when:** an inventory entry lacks a click test; a new GUI handler in
-  `clipvault/gui.py` is not inventoried; a click marker is missing from its
-  smoke script. Adding a button without an inventory row (or without a smoke)
-  fails CI.
+  `clipvault/gui.py` is not inventoried; the smoke script has no code line
+  tagged `# <marker>` that performs the click (a name in `ACTION_MARKERS`, a
+  docstring or a comment-only line does not count). A `click_test` may also be
+  a dotted unittest id (`tests.test_mod.Class.test_x`). Adding a button without
+  an inventory row (or without a smoke) fails CI.
 
 ## Fix-commit regression gate
 
 - **Check:** `python3 scripts/check_fix_has_regression.py`
 - For each `fix:` / `fix(scope):` commit since the PR base (or merge-base with
   `main`), CI runs the new/changed tests against the **parent** tree’s
-  `clipvault/` package and requires **at least one failure**.
+  `clipvault/` package and requires **at least one failing test method**
+  (`FAIL:`/`ERROR: test_…`). Import errors, `setUpClass`/`setUpModule` errors,
+  crashes and timeouts are harness errors, not proof.
 - **Opt-out (explicit only):**
   - Commit body: `Regression-Test: not-applicable` plus a reason (prefer
     relabeling as `docs:` / `chore:` instead), or

@@ -17,6 +17,8 @@
 - What's new: dismiss does not open the page; upgrade-only notice; Return-to-paste no longer steals focus from notice buttons
 - Config saves are atomic (temp + replace) so interrupted writes cannot reset privacy defaults
 - Setuptools / Flatpak package-data includes bundled `whats_new.md`
+- CI gates no longer pass without evidence: mutmut refuses uncommitted edits in mutated files, removes stray files mutants write, and requires a completed run with matching survivor IDs; fix-regression counts only a failing test method as proof (setup errors and crashes are harness errors); the UI-action inventory requires a code line tagged `# marker` that performs the click
+- Click smokes assert outcomes: Preferences Panic Wipe requests the panic action, Show everything needs its confirm dialog, incognito pauses and resumes recording, unlock succeeds, menu Preferences/About open their windows
 
 ### Added
 
