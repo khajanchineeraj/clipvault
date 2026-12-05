@@ -90,6 +90,18 @@ def _changed_tests(sha: str) -> list[str]:
     return tests
 
 
+def _existing_at(rev: str, paths: list[str]) -> list[str]:
+    """Keep only paths that still exist at ``rev`` (a later commit may delete a test)."""
+    kept = []
+    for rel in paths:
+        ok = subprocess.run(
+            ["git", "cat-file", "-e", f"{rev}:{rel}"], cwd=ROOT, capture_output=True
+        )
+        if ok.returncode == 0:
+            kept.append(rel)
+    return kept
+
+
 def _run_tests_against_parent(parent: str, test_paths: list[str]) -> int:
     """Checkout parent clipvault/ + scripts/ into a temp tree and run listed unit tests.
 
@@ -269,6 +281,10 @@ def main(argv: list[str] | None = None) -> int:
                 break
             tests.extend(_changed_tests(later))
         tests = sorted(set(tests))
+        gone = sorted(set(tests) - set(_existing_at(args.head, tests)))
+        if gone:
+            print(f"NOTE: {sha[:8]} ignoring test files deleted by {args.head}: {gone}")
+            tests = [t for t in tests if t not in gone]
         if not tests:
             errors.append(f"{sha[:8]} {subj}: no test/smoke file changes for fix:")
             continue

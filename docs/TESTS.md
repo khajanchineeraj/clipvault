@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **660** tests.
+Total: **661** tests.
 
 | Test | Description |
 |------|-------------|
@@ -34,6 +34,7 @@ Total: **660** tests.
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_crash_without_test_result_is_harness_error` | test crash without test result is harness error |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_smoke_only_returns_distinct_code` | test smoke only returns distinct code |
 | `tests.test_check_fix_has_regression.TestRunTestsAgainstParent.test_parent_export_includes_scripts` | Tests of CI scripts must load the parent's script, not a missing file. |
+| `tests.test_check_fix_has_regression.TestMainSkipsDeletedTests.test_deleted_test_file_is_not_collected` | test deleted test file is not collected |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_missing_token_fails` | test missing token fails |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_scrub_token_env_removes_credentials` | test scrub token env removes credentials |
 | `tests.test_check_repo_access.TestRepoAccessGuard.test_extra_privileged_collaborator_fails` | test extra privileged collaborator fails |

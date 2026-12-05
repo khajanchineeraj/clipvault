@@ -6,6 +6,7 @@ import importlib.util
 import io
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -101,6 +102,46 @@ class TestRunTestsAgainstParent(unittest.TestCase):
         self.assertEqual(archive_cmd[:3], ["git", "archive", "a" * 40])
         self.assertIn("clipvault", archive_cmd[3:])
         self.assertIn("scripts", archive_cmd[3:])
+
+
+class TestMainSkipsDeletedTests(unittest.TestCase):
+    """A test file added with a fix and deleted later must not crash the gate."""
+
+    def setUp(self):
+        self.mod = _load()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+
+    def _git(self, *args: str) -> str:
+        return subprocess.check_output(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=self.repo,
+            text=True,
+        ).strip()
+
+    def test_deleted_test_file_is_not_collected(self):
+        self._git("init", "-q")
+        (self.repo / "tests").mkdir()
+        (self.repo / "README").write_text("x\n", encoding="utf-8")
+        self._git("add", "-A")
+        self._git("commit", "-qm", "chore: base")
+        base = self._git("rev-parse", "HEAD")
+        (self.repo / "tests" / "test_old.py").write_text("", encoding="utf-8")
+        (self.repo / "tests" / "test_new.py").write_text("", encoding="utf-8")
+        self._git("add", "-A")
+        self._git("commit", "-qm", "fix: something")
+        self._git("rm", "-q", "tests/test_old.py")
+        self._git("commit", "-qm", "test: drop duplicate suite")
+
+        with (
+            mock.patch.object(self.mod, "ROOT", self.repo),
+            mock.patch.object(self.mod, "_run_tests_against_parent", return_value=0) as run,
+            mock.patch.object(self.mod.sys, "stdout", io.StringIO()),
+        ):
+            rc = self.mod.main(["--base", base])
+        self.assertEqual(rc, 0)
+        self.assertEqual(run.call_args.args[1], ["tests/test_new.py"])
 
 
 if __name__ == "__main__":
