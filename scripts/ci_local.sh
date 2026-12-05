@@ -46,7 +46,16 @@ declare -a STEP_NOTES=()
 FAILURES=0
 COVERAGE_PCT="n/a"
 RESULTS_TSV="$(mktemp /tmp/clipvault-ci-results.XXXXXX)"
-trap 'rm -f "$RESULTS_TSV"' EXIT
+# Detail artifacts (unit JUnit, coverage, mutmut) are staged here while the
+# package smokes rebuild dist/, then restored for the report.
+DETAIL_DIR="$(mktemp -d /tmp/clipvault-ci-detail.XXXXXX)"
+trap 'rm -f "$RESULTS_TSV"; rm -rf "$DETAIL_DIR"' EXIT
+DETAIL_ARTIFACTS=(unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout)
+# Never let a previous run's detail files attach to this run's report.
+mkdir -p dist
+for f in "${DETAIL_ARTIFACTS[@]}" ci-artifacts.manifest; do
+  rm -f "dist/$f"
+done
 
 record() {
   local name="$1" status="$2" note="${3:-}"
@@ -154,6 +163,14 @@ if command -v appstreamcli >/dev/null 2>&1; then
 else
   record "appstream" "SKIP" "appstreamcli not installed"
 fi
+
+# Package builds and the installed-.deb smokes wipe dist/: keep this run's
+# detail artifacts outside it until the report is written.
+for f in "${DETAIL_ARTIFACTS[@]}"; do
+  if [[ -f "dist/$f" ]]; then
+    cp -a "dist/$f" "$DETAIL_DIR/$f"
+  fi
+done
 
 run_required "reproducible-deb" ./scripts/check_reproducible_deb.sh
 # Uses dist/*.deb from the reproducible build (SKIP_BUILD=1)
@@ -265,6 +282,11 @@ echo "Required FAIL count: $FAILURES"
 
 # Persist machine-readable + human summary for release assets
 mkdir -p dist
+for f in "${DETAIL_ARTIFACTS[@]}"; do
+  if [[ -f "$DETAIL_DIR/$f" ]]; then
+    cp -a "$DETAIL_DIR/$f" "dist/$f"
+  fi
+done
 UBUNTU_IMAGES="24.04,25.10,26.04"
 # Bind the high-level report to a tree that matches the files under test
 # (worktree contents), not merely the index — unstaged edits are what the
@@ -294,6 +316,18 @@ python3 ./scripts/write_ci_report.py \
   --tree "${TREE_SHA:-}" \
   --coverage "${COVERAGE_PCT}%" \
   --ubuntu "$UBUNTU_IMAGES"
+# Bind this run's detail artifacts to its report: release_local.sh publishes
+# only files listed here with a matching run id, commit and hash.
+RUN_ID="$(sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' dist/ci-report.md | head -1)"
+{
+  echo "run_id=${RUN_ID}"
+  echo "commit=${HEAD_SHA}"
+  for f in "${DETAIL_ARTIFACTS[@]}"; do
+    if [[ -f "dist/$f" ]]; then
+      (cd dist && sha256sum "$f")
+    fi
+  done
+} >dist/ci-artifacts.manifest
 # Attach per-test detail + coverage artifacts when unit step produced them.
 if [[ -f dist/unit-tests.junit.xml ]]; then
   echo "Unit JUnit detail: dist/unit-tests.junit.xml"

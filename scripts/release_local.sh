@@ -97,6 +97,7 @@ report_field() {
       commit) sed -n 's/^- \*\*Commit:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
       run_id) sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
       result) sed -n 's/^- \*\*Result:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
+      tree) sed -n 's/^- \*\*Tree:\*\* `\([^`]*\)`.*/\1/p' "$f" | head -1 ;;
       *) echo "" ;;
     esac
   elif [[ "$f" == *.xml ]]; then
@@ -111,35 +112,37 @@ report_field() {
   fi
 }
 require_mutmut_pass_in_report() {
-  # Release evidence must include a real mutmut run (PASS), never SKIP.
+  # Release evidence must be an explicit mutmut PASS row in this very report
+  # (never SKIP, never inferred from other files), including on --skip-ci.
   local md="$1"
-  if grep -Eq '\| `mutmut` \|' "$md"; then
-    if grep -Eq '\| `mutmut` \| SKIP \|' "$md"; then
-      echo "ERROR: CI report mutmut step is SKIP; release requires full mutmut PASS"
-      return 1
-    fi
-    if ! grep -Eq '\| `mutmut` \| PASS \|' "$md"; then
-      echo "ERROR: CI report mutmut step must be PASS"
-      return 1
-    fi
+  if grep -Eq '^\| `mutmut` \| PASS \|' "$md"; then
     return 0
   fi
-  # Fallback: survivors artifact + report mentions a mutmut PASS / mutation section.
-  if [[ -f dist/mutmut-survivors.txt ]] \
-    && grep -Eqi 'mutmut|Mutation testing' "$md" \
-    && grep -Eq '\*\*Result:\*\* `PASS`' "$md"; then
-    return 0
-  fi
-  echo "ERROR: CI report missing mutmut PASS evidence (step row or mutmut-survivors.txt)"
+  echo "ERROR: CI report has no explicit mutmut PASS row; run the full ci_local.sh"
   return 1
 }
 
 stage_extra_ci_artifact() {
-  local src="$1" name="$2"
-  if [[ -f "$src" ]]; then
-    cp -a "$src" "$REPORT_STAGE/$name"
-    echo "Staged $name"
+  # Publish a detail file only if this run's manifest lists it with the same
+  # run id, commit and hash; anything else is left out.
+  local src="$1" name="$2" run_id="$3"
+  local manifest=dist/ci-artifacts.manifest
+  [[ -f "$src" ]] || return 0
+  if [[ ! -f "$manifest" ]] \
+    || ! grep -qx "run_id=${run_id}" "$manifest" \
+    || ! grep -qx "commit=${HEAD_SHA}" "$manifest"; then
+    echo "NOTE: $name not staged (no manifest for run ${run_id})"
+    return 0
   fi
+  local want have
+  want="$(awk -v f="$name" '$2 == f { print $1 }' "$manifest")"
+  have="$(sha256sum "$src" | cut -d' ' -f1)"
+  if [[ -z "$want" || "$want" != "$have" ]]; then
+    echo "NOTE: $name not staged (not produced by run ${run_id})"
+    return 0
+  fi
+  cp -a "$src" "$REPORT_STAGE/$name"
+  echo "Staged $name"
 }
 
 stage_ci_report_pair() {
@@ -176,6 +179,14 @@ stage_ci_report_pair() {
     return 1
   fi
   require_mutmut_pass_in_report "$md" || return 1
+  # The report must describe exactly the tree being packaged.
+  local md_tree head_tree
+  md_tree="$(report_field "$md" tree)"
+  head_tree="$(git rev-parse "${HEAD_SHA}^{tree}")"
+  if [[ -z "$md_tree" || "$md_tree" != "$head_tree" ]]; then
+    echo "ERROR: CI report Tree ${md_tree:-none} != packaged tree $head_tree; run full CI again"
+    return 1
+  fi
   # Local repo-access may be SKIP (live policy proof is the GHA check-run gate).
   cp -a "$md" "$REPORT_STAGE/ci-report.md"
   cp -a "$xml" "$REPORT_STAGE/ci-report.junit.xml"
@@ -183,11 +194,10 @@ stage_ci_report_pair() {
   printf '%s\n' "$HEAD_SHA" >"$REPORT_STAGE/ci-report.junit.xml.sha"
   printf '%s\n' "$md_run" >"$REPORT_STAGE/run_id"
   # Stage coverage / unit / mutmut artifacts so they survive dist/ wipe.
-  stage_extra_ci_artifact "dist/unit-tests.junit.xml" "unit-tests.junit.xml"
-  stage_extra_ci_artifact "dist/coverage.xml" "coverage.xml"
-  stage_extra_ci_artifact "dist/coverage.txt" "coverage.txt"
-  stage_extra_ci_artifact "dist/mutmut-survivors.txt" "mutmut-survivors.txt"
-  stage_extra_ci_artifact "dist/mutmut.stdout" "mutmut.stdout"
+  local extra
+  for extra in unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout; do
+    stage_extra_ci_artifact "dist/$extra" "$extra" "$md_run"
+  done
   echo "Staged CI report pair for $HEAD_SHA (run_id=$md_run, result=PASS, mutmut=PASS)"
   return 0
 }
