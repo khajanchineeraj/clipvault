@@ -17,13 +17,15 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export PATH="${HOME}/.local/bin:${PATH}"
 export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 
-THRESHOLD_FILE=tests/mutmut_threshold.txt
-EQUIV_FILE=tests/mutmut_equivalent_survivors.toml
-REPORT=dist/mutmut-survivors.txt
-mkdir -p dist
+THRESHOLD_FILE="$ROOT/tests/mutmut_threshold.txt"
+EQUIV_FILE="$ROOT/tests/mutmut_equivalent_survivors.toml"
+REPORT="$ROOT/dist/mutmut-survivors.txt"
+MUT_STDOUT="$ROOT/dist/mutmut.stdout"
+MUT_STDERR="$ROOT/dist/mutmut.stderr"
+mkdir -p "$ROOT/dist"
+rm -f "$REPORT" "$MUT_STDOUT" "$MUT_STDERR"
 
 # Default release/CI scope: ALL security-critical modules (not a subset).
-# Also used to narrow post-run restore (mutmut 2 mutates in place).
 MUTATE_PATHS=(
   clipvault/secrets.py
   clipvault/crypto.py
@@ -34,50 +36,17 @@ MUTATE_PATHS=(
 )
 PATHS="$(IFS=','; echo "${MUTATE_PATHS[*]}")"
 
-# mutmut 2 rewrites these files in place and the restore below checks them out
-# from the index, so refuse to start while they hold uncommitted edits.
-DIRTY="$(git -C "$ROOT" status --porcelain -- "${MUTATE_PATHS[@]}")"
-if [[ -n "$DIRTY" ]]; then
-  echo "ERROR: uncommitted changes in mutated files (commit or stash first):" >&2
-  echo "$DIRTY" >&2
-  exit 1
-fi
-
-# Untracked files present before the run. Mutants can write stray files into
-# the checkout (e.g. a db_path mutant creates ./None); remove only new ones.
-UNTRACKED_BEFORE="$(mktemp)"
-git -C "$ROOT" ls-files --others --exclude-standard -z | sort -z >"$UNTRACKED_BEFORE"
-
-remove_stray_files() {
-  local f
-  while IFS= read -r -d '' f; do
-    echo "Removing stray file written by a mutant: $f" >&2
-    rm -f -- "$ROOT/$f"
-  done < <(
-    git -C "$ROOT" ls-files --others --exclude-standard -z | sort -z \
-      | comm -z -13 "$UNTRACKED_BEFORE" -
-  )
-}
-
-restore_sources() {
-  # Narrow restore to mutated paths; log errors instead of swallowing them.
-  local out rc=0
-  set +e
-  out="$(git -C "$ROOT" checkout -- "${MUTATE_PATHS[@]}" 2>&1)"
-  rc=$?
-  set -e
-  if [[ "$rc" -ne 0 ]]; then
-    echo "WARNING: narrow mutmut restore failed (rc=$rc): $out" >&2
-    set +e
-    out="$(git -C "$ROOT" checkout -- clipvault/ 2>&1)"
-    rc=$?
-    set -e
-    if [[ "$rc" -ne 0 ]]; then
-      echo "ERROR: failed to restore clipvault/ after mutmut (rc=$rc): $out" >&2
-    fi
-  fi
-}
-trap 'restore_sources; remove_stray_files; rm -f "$UNTRACKED_BEFORE"' EXIT INT TERM
+# mutmut 2 rewrites sources in place and mutants can write stray files, so it
+# runs in a throwaway copy of the checkout (tracked + untracked, not ignored:
+# exactly the files under test). The developer's checkout is never mutated,
+# restored or cleaned, and every run starts with an empty .mutmut-cache and
+# fresh coverage data, so results come only from the current test suite.
+WORK="$(mktemp -d /tmp/clipvault-mutmut.XXXXXX)"
+trap 'rm -rf "$WORK"' EXIT INT TERM
+git -C "$ROOT" ls-files -co --exclude-standard -z \
+  | (cd "$ROOT" && tar --null -T - -cf -) \
+  | tar -xf - -C "$WORK"
+cd "$WORK"
 
 if ! command -v mutmut >/dev/null 2>&1; then
   python3 -m pip install -q --user 'mutmut>=2.4,<3'
@@ -89,23 +58,21 @@ case "$MUT_VER" in
     ;;
 esac
 
-echo "=== mutmut $MUT_VER on: $PATHS (use-coverage) ==="
+echo "=== mutmut $MUT_VER on: $PATHS (use-coverage, fresh cache in $WORK) ==="
 
-# Need coverage data for --use-coverage
-if [[ ! -f .coverage ]]; then
-  python3 -m coverage run -m unittest discover -s tests -q
-fi
+# --use-coverage data for exactly this source (never a stale .coverage).
+export PYTHONPATH="$WORK"
+python3 -m coverage run -m unittest discover -s tests -q
 
 set +e
 # Focused suite keeps mutation wall-time bounded; includes security coverage pack.
 # Wrapper avoids shell-quoting bugs when mutmut invokes the runner.
-RUNNER_WRAP="$ROOT/dist/mutmut_runner.sh"
-mkdir -p dist
+RUNNER_WRAP="$WORK/mutmut_runner.sh"
 cat >"$RUNNER_WRAP" <<EOF
 #!/bin/bash
-export PYTHONPATH="$ROOT\${PYTHONPATH:+:\$PYTHONPATH}"
+export PYTHONPATH="$WORK"
 export CLIPVAULT_FORCE_FILE_KEYRING="\${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
-cd "$ROOT"
+cd "$WORK"
 exec python3 -m unittest \\
   tests.test_mutmut_kill_security \\
   tests.test_secrets tests.test_secrets_detection_extra \\
@@ -123,23 +90,27 @@ mutmut run \
   --runner="$RUNNER_Q" \
   --tests-dir=tests/ \
   --swallow-output \
-  2>dist/mutmut.stderr | tee dist/mutmut.stdout
+  2>"$MUT_STDERR" | tee "$MUT_STDOUT"
 MUT_RC=${PIPESTATUS[0]}
 set -e
-
-restore_sources
-remove_stray_files
+# Keep this run's cache beside the report (the work copy is deleted on exit).
+cp -f .mutmut-cache "$ROOT/dist/mutmut-cache.sqlite" 2>/dev/null || true
 
 # Bind the gate to this run: mutmut 2 sets bit 1 of its exit code on a fatal
 # error (bits 2/4/8 = survived/timeout/suspicious), and a completed run ends
-# its progress line at N/N. A cache left by an earlier run is not evidence.
+# its progress line at N/N.
 if (( MUT_RC & 1 )); then
   echo "ERROR: mutmut run failed (exit $MUT_RC; fatal bit set)" >&2
   exit 1
 fi
-if ! python3 - <<'PY_DONE'
-import re, sys
-text = open("dist/mutmut.stdout", encoding="utf-8", errors="replace").read()
+# Timeouts and suspicious mutants are unresolved results, never a pass.
+if (( MUT_RC & 4 )) || (( MUT_RC & 8 )); then
+  echo "ERROR: mutmut reported timeout/suspicious mutants (exit $MUT_RC); resolve them" >&2
+  exit 1
+fi
+if ! MUT_STDOUT="$MUT_STDOUT" python3 - <<'PY_DONE'
+import os, re, sys
+text = open(os.environ["MUT_STDOUT"], encoding="utf-8", errors="replace").read()
 done = re.findall(r"(\d+)/(\d+)", text)
 sys.exit(0 if done and done[-1][0] == done[-1][1] and int(done[-1][1]) > 0 else 1)
 PY_DONE
@@ -148,22 +119,24 @@ then
   exit 1
 fi
 
-python3 - <<'PY'
+REPORT="$REPORT" EQUIV_FILE="$EQUIV_FILE" MUT_STDOUT="$MUT_STDOUT" python3 - <<'PY'
+import os
 import re
 import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
-report = Path("dist/mutmut-survivors.txt")
-equiv_path = Path("tests/mutmut_equivalent_survivors.toml")
+report = Path(os.environ["REPORT"])
+equiv_path = Path(os.environ["EQUIV_FILE"])
 chunks: list[str] = []
 
 # Survivor rows: prefer sqlite identities (file, line, mutation index). Numeric
 # cache IDs alone never authorize an allowlist hit (IDs drift across caches).
-IDENTITY_RE = re.compile(
-    r"^(?P<file>[\w./\-]+\.py):(?P<line>\d+)(?::(?P<idx>\d+))?\s*[—\-]"
-)
+# Every allowlist entry names one exact mutant: file:LINE:INDEX, where INDEX
+# is mutmut's per-line mutation index. A line-only entry would also allow any
+# new mutant added on that line later.
+IDENTITY_RE = re.compile(r"^(?P<file>[\w./\-]+\.py):(?P<line>\d+):(?P<idx>\d+)\s*[—\-]")
 
 
 def _norm_file(path: str) -> str:
@@ -284,7 +257,7 @@ if not survivors and results_ok:
             report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
             raise SystemExit(1)
 
-summary = Path("dist/mutmut.stdout").read_text(encoding="utf-8", errors="replace")
+summary = Path(os.environ["MUT_STDOUT"]).read_text(encoding="utf-8", errors="replace")
 chunks.append("--- stdout (tail) ---")
 chunks.append(summary[-4000:])
 
@@ -320,7 +293,7 @@ def load_allowlist(path: Path) -> tuple[list[dict], list[dict]]:
         if not m:
             print(
                 f"ERROR: allowlist entry {kid!r} reason must start with "
-                f"'path/file.py:LINE — ...' or 'path/file.py:LINE:INDEX — ...'",
+                f"'path/file.py:LINE:INDEX — ...' (one exact mutant)",
                 file=sys.stderr,
             )
             raise SystemExit(2)
@@ -328,7 +301,7 @@ def load_allowlist(path: Path) -> tuple[list[dict], list[dict]]:
             "legacy_id": kid if kid.isdigit() else None,
             "file": _norm_file(m.group("file")),
             "line": int(m.group("line")),
-            "index": int(m.group("idx")) if m.group("idx") is not None else None,
+            "index": int(m.group("idx")),
             "reason": reason,
         }
         (equivalent if section == "equivalent" else accepted).append(entry)
@@ -344,11 +317,11 @@ def identity_key(file: str, line: int, index: int | None) -> str:
 def entry_matches(surv: dict, entry: dict) -> bool:
     if not surv.get("file") or surv.get("line", 0) <= 0:
         return False
-    if _norm_file(surv["file"]) != entry["file"] or int(surv["line"]) != entry["line"]:
-        return False
-    if entry["index"] is None:
-        return True
-    return int(surv.get("index", -1)) == entry["index"]
+    return (
+        _norm_file(surv["file"]) == entry["file"]
+        and int(surv["line"]) == entry["line"]
+        and int(surv.get("index", -1)) == entry["index"]
+    )
 
 
 equivalent, accepted = load_allowlist(equiv_path)
@@ -416,7 +389,7 @@ if unlisted:
     print(
         "ERROR: unlisted surviving mutants "
         "(kill behaviourally, or list under [equivalent] / [accepted_untested] "
-        "with 'file.py:LINE — reason'):"
+        "with 'file.py:LINE:INDEX — reason'):"
     )
     for i in unlisted:
         print(f"  - mutant {i}")
