@@ -112,6 +112,35 @@ def _activate(action: str, param: str | None = None) -> None:
     bus.call_sync(APP_ID, APP_PATH, "org.gtk.Actions", "Activate", params, None, 0, 5000, None)
 
 
+def _app_on_bus() -> bool:
+    """True while the ClipVault application still owns its bus name."""
+    from gi.repository import GLib
+
+    from clipvault import APP_ID
+
+    reply = _bus().call_sync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameHasOwner",
+        GLib.Variant("(s)", (APP_ID,)),
+        GLib.VariantType("(b)"),
+        0,
+        5000,
+        None,
+    )
+    return bool(reply.unpack()[0])
+
+
+def _wait_app_gone(timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _app_on_bus():
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def _find_sni_menu() -> tuple[str, str] | None:
     """Return (bus_name, menu_path) for the ClipVault StatusNotifierItem menu."""
     from gi.repository import GLib
@@ -415,12 +444,19 @@ def main() -> int:
         print("panic activated OK", flush=True)
     except Exception as e:
         errors.append(f"panic activate failed: {e}")
+    quit_error = None
     try:
         _activate("quit")  # quit
-        print("quit activated OK", flush=True)
     except Exception as e:
-        # Daemon may already be gone after panic; still record attempt.
-        print(f"NOTE: quit activate after panic: {e}", flush=True)
+        # The reply can be lost when the daemon exits mid-call; accept that
+        # only if the daemon really left the bus below.
+        quit_error = e
+    if _wait_app_gone():
+        print("quit activated OK (daemon left the bus)", flush=True)
+    elif quit_error is not None:
+        errors.append(f"quit activate failed: {quit_error}")
+    else:
+        errors.append("quit activated but the daemon is still on the bus")
     _ = ACTION_MARKERS
 
     if errors:

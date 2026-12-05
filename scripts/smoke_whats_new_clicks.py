@@ -129,9 +129,25 @@ def main() -> int:
         daemon=None,
     )
     app.props.application_id = "io.github.khajanchineeraj.ClipVault.SmokeWhatsNew"
+    # GTK 4 requires the application to be registered before a window is added
+    # and before its actions can be activated.
+    if not app.register(None):
+        fail("failed to register smoke application")
     app.hold()
+    completed = False
+
+    def menu_action(win, label: str) -> str | None:
+        """Action name bound to a hamburger-menu item, e.g. 'app.whats-new'."""
+        model = win.menu_button.get_menu_model()
+        for i in range(model.get_n_items()):
+            lab = model.get_item_attribute_value(i, "label", GLib.VariantType.new("s"))
+            act = model.get_item_attribute_value(i, "action", GLib.VariantType.new("s"))
+            if lab is not None and lab.get_string() == label and act is not None:
+                return act.get_string()
+        return None
 
     def step():
+        nonlocal completed
         try:
             win = ClipboardHistoryWindow(
                 app, storage, monitor, detector, None, mem, config, None, None
@@ -184,7 +200,11 @@ def main() -> int:
             config.set("whats_new_last_running_version", "0.3.7")
             win._update_whats_new_banner()
             before_menu = count_whats_new_pages()
-            app._on_whats_new(None, None)  # open_menu
+            action = menu_action(win, "What's new")
+            if action != "app.whats-new":
+                fail(f"menu item What's new is bound to {action!r}, not app.whats-new")
+            else:
+                app.activate_action(action.split(".", 1)[1], None)  # open_menu
             if whats_new.should_show_notice(config, "0.3.8"):
                 fail("menu What's new did not mark seen")
             if win._whats_new_banner.get_revealed():
@@ -195,6 +215,7 @@ def main() -> int:
                 fail("What's new page not visible after menu open")
 
             _ = ACTION_MARKERS
+            completed = True
             if not errors:
                 print("What's new click smoke OK", flush=True)
         except Exception:
@@ -202,11 +223,18 @@ def main() -> int:
         finally:
             loop.quit()
 
+    def on_timeout():
+        fail("timed out before the click checks completed")
+        loop.quit()
+        return False
+
     loop = GLib.MainLoop()
     GLib.idle_add(step)
-    GLib.timeout_add_seconds(25, loop.quit)
+    GLib.timeout_add_seconds(25, on_timeout)
     loop.run()
     app.release()
+    if not completed and not errors:
+        fail("click checks did not complete")
     if errors:
         print("What's new click smoke FAILED:", file=sys.stderr)
         for e in errors:

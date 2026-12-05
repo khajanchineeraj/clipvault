@@ -68,8 +68,10 @@ def main() -> int:
     from clipvault.storage import ClipboardStorage
 
     class FakeMonitor:
+        pasted: list[str] = []
+
         def set_clipboard_text(self, text: str):
-            pass
+            self.pasted.append(text)
 
         def set_clipboard_image(self, data: bytes):
             pass
@@ -122,6 +124,8 @@ def main() -> int:
         fail("failed to register smoke application")
         return 1
     app.hold()
+
+    completed = False
 
     def step():
         try:
@@ -308,13 +312,25 @@ def main() -> int:
                     break
                 child = child.get_next_sibling()
 
-            # Activate paste
+            # Activate paste: a disk row must put its text on the clipboard
             child = win.history_list.get_first_child()
+            pasted_row = None
             while child is not None:
-                if isinstance(child, ClipboardHistoryRow) and not child.entry.get("in_memory"):
-                    win._on_row_activated(win.history_list, child)  # activate_paste
+                if (
+                    isinstance(child, ClipboardHistoryRow)
+                    and not child.entry.get("in_memory")
+                    and child.entry.get("type") == "text"
+                ):
+                    pasted_row = child
                     break
                 child = child.get_next_sibling()
+            if pasted_row is None:
+                fail("no disk text row to paste")
+            else:
+                monitor.pasted.clear()
+                win._on_row_activated(win.history_list, pasted_row)  # activate_paste
+                if monitor.pasted != [pasted_row.entry.get("text")]:
+                    fail(f"paste did not set the row text: {monitor.pasted!r}")
 
             # Shortcuts
             from gi.repository import Gdk
@@ -359,18 +375,28 @@ def main() -> int:
 
             # Also record mask_override marker coverage above
             _ = ACTION_MARKERS
-            print("GUI click smoke OK", flush=True)
+            nonlocal completed
+            completed = True
+            if not errors:
+                print("GUI click smoke OK", flush=True)
         except Exception as e:
             fail("".join(traceback.format_exception(type(e), e, e.__traceback__)))
         finally:
             loop.quit()
 
+    def on_timeout():
+        fail("watchdog: timed out before the click checks completed")
+        loop.quit()
+        return False
+
     Adw.init()
     loop = GLib.MainLoop()
     GLib.idle_add(step)
-    GLib.timeout_add_seconds(20, loop.quit)
+    GLib.timeout_add_seconds(20, on_timeout)
     loop.run()
     app.release()
+    if not completed and not errors:
+        fail("click checks did not complete")
     if errors:
         print("GUI click smoke FAILED:", file=sys.stderr)
         for e in errors:
