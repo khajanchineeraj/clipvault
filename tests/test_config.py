@@ -355,6 +355,71 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.assertEqual(len(logs.records), 2)
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["max_history"], 78)
 
+    def test_overflowing_numbers_fall_back_per_key(self):
+        """1e309 parses as infinity; int() of it must not stop the config loading."""
+        self.dir.mkdir(parents=True)
+        self.path.write_text(
+            '{"max_history": 1e309, "auto_expire_days": -1e309, '
+            '"incognito_duration_minutes": 1e309, "auto_clear_seconds": 1e309, '
+            '"keyboard_shortcut": "<Super>v"}',
+            encoding="utf-8",
+        )
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 1000)
+        self.assertIsNone(cfg.auto_expire_days)
+        self.assertIsNone(cfg.incognito_duration_minutes)
+        self.assertEqual(cfg.auto_clear_seconds, 30)
+        self.assertEqual(cfg.keyboard_shortcut, "<Super>v")  # valid keys are kept
+        for key in ("max_history", "auto_expire_days", "incognito_duration_minutes"):
+            cfg.config[key] = float("inf")
+        cfg.config["auto_clear_seconds"] = float("inf")
+        self.assertEqual(cfg.max_history, 1000)
+        self.assertIsNone(cfg.auto_expire_days)
+        self.assertIsNone(cfg.incognito_duration_minutes)
+        self.assertEqual(cfg.auto_clear_seconds, 30)
+
+    def test_clean_load_does_not_put_older_settings_in_the_copy(self):
+        """A save between load's first read and the copy refresh must win."""
+        Config(config_path=self.path).set("max_history", 2)
+        real = Config._read_disk
+        reads = []
+
+        def stale_first(self_):
+            reads.append(1)
+            return {"max_history": 1} if len(reads) == 1 else real(self_)
+
+        with mock.patch.object(Config, "_read_disk", stale_first):
+            cfg = Config(config_path=self.path)
+        good = json.loads((self.dir / "config.json.last-good").read_text(encoding="utf-8"))
+        self.assertEqual(good["max_history"], 2)
+        self.assertEqual(cfg.max_history, 2)
+
+    def test_clean_load_refresh_skips_damage_and_lock_failure(self):
+        Config(config_path=self.path).set("max_history", 4)
+        good = self.dir / "config.json.last-good"
+        before = good.read_text(encoding="utf-8")
+        # Damaged between the two reads: the first read still applies, the copy is untouched.
+        with mock.patch.object(
+            Config, "_read_disk", side_effect=[{"max_history": 5}, config_mod._MALFORMED]
+        ):
+            self.assertEqual(Config(config_path=self.path).max_history, 5)
+        self.assertEqual(good.read_text(encoding="utf-8"), before)
+        with (
+            mock.patch("clipvault.config.fcntl.flock", side_effect=OSError("nolock")),
+            self.assertLogs("clipvault.config", "ERROR"),
+        ):
+            self.assertEqual(Config(config_path=self.path).max_history, 4)
+
+    def test_restore_without_copy_resets_a_running_instance(self):
+        """Defaults mean every key: a running instance's own values do not survive."""
+        cfg = Config(config_path=self.path)
+        cfg.set("auto_clear_seconds", 0)
+        (self.dir / "config.json.last-good").unlink()
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg.load()
+        self.assertEqual(cfg.auto_clear_seconds, 30)
+        self.assertEqual(cfg.get(config_mod.RESTORE_NOTICE_KEY), {"restored_from": None})
+
     def test_install_marker_write_failure_is_logged(self):
         with (
             mock.patch("pathlib.Path.write_text", side_effect=OSError("ro")),

@@ -133,6 +133,10 @@ class Config:
         """Copy of the last config.json that was read or written successfully."""
         return self.config_path.with_name(f"{self.config_path.name}.last-good")
 
+    @property
+    def _lock_path(self) -> Path:
+        return self.config_path.with_name(f".{self.config_path.name}.lock")
+
     def load(self):
         on_disk = self._read_disk()
         if on_disk is None:
@@ -146,7 +150,7 @@ class Config:
             if on_disk is None:
                 return
         else:
-            self._refresh_last_good(on_disk)
+            on_disk = self._refresh_last_good_locked(on_disk)
         self.config.update(on_disk)
         if hasattr(self, "_baseline"):
             # A reload is not a local edit: a later save must not
@@ -161,9 +165,8 @@ class Config:
         Returns the settings now in effect, or None if the file was fixed or
         removed meanwhile and there is nothing to apply.
         """
-        lock_path = self.config_path.with_name(f".{self.config_path.name}.lock")
         try:
-            with open(lock_path, "a", encoding="utf-8") as lock:
+            with open(self._lock_path, "a", encoding="utf-8") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 on_disk = self._read_disk()
                 if on_disk is not _MALFORMED:
@@ -199,13 +202,17 @@ class Config:
         logger.error(f"Config file was not valid JSON; kept a copy at {backup}")
 
     def _restore_data(self) -> dict:
-        """Settings to put in place of a damaged file, with the user notice."""
-        restored, restored_from = {}, None
+        """Settings to put in place of a damaged file, with the user notice.
+
+        A full snapshot (defaults, then the copy): a running instance applies
+        every key, so none of its own values outlive the restore.
+        """
+        restored, restored_from = self.DEFAULT_CONFIG.copy(), None
         try:
             with open(self.last_good_path, encoding="utf-8") as f:
                 loaded = json.load(f)
             if isinstance(loaded, dict):
-                restored = loaded
+                restored.update(loaded)
                 mtime = os.stat(self.last_good_path).st_mtime
                 restored_from = datetime.fromtimestamp(mtime).astimezone().isoformat()
         except (OSError, ValueError):
@@ -216,6 +223,24 @@ class Config:
             logger.warning("No usable config copy; restored defaults")
         restored[RESTORE_NOTICE_KEY] = {"restored_from": restored_from}
         return restored
+
+    def _refresh_last_good_locked(self, settings: dict) -> dict:
+        """Refresh the copy under the config lock from a fresh read, so a save
+        that lands after our first read is never replaced by older settings.
+
+        Returns the settings to apply: the fresh read, or ``settings`` when the
+        file changed shape meanwhile or the lock is unavailable.
+        """
+        try:
+            with open(self._lock_path, "a", encoding="utf-8") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                fresh = self._read_disk()
+                if isinstance(fresh, dict):
+                    self._refresh_last_good(fresh)
+                    return fresh
+        except OSError as e:
+            logger.error(f"Failed to update the config backup copy: {e}")
+        return settings
 
     def _refresh_last_good(self, settings: dict) -> None:
         """Keep the last good copy in step with a config.json that read cleanly."""
@@ -270,7 +295,7 @@ class Config:
         def as_int(val, default):
             try:
                 return int(val)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return default
 
         if "max_history" in out:
@@ -279,7 +304,7 @@ class Config:
         if "auto_expire_days" in out and out["auto_expire_days"] is not None:
             try:
                 out["auto_expire_days"] = int(out["auto_expire_days"])
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 out["auto_expire_days"] = defaults["auto_expire_days"]
         for key in (
             "auto_mask_secrets",
@@ -300,7 +325,7 @@ class Config:
         if "incognito_duration_minutes" in out and out["incognito_duration_minutes"] is not None:
             try:
                 out["incognito_duration_minutes"] = int(out["incognito_duration_minutes"])
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 out["incognito_duration_minutes"] = None
         if "auto_clear_seconds" in out:
             out["auto_clear_seconds"] = max(0, as_int(out["auto_clear_seconds"], 30))
@@ -330,10 +355,9 @@ class Config:
     def save(self):
         changed = {k: v for k, v in self.config.items() if self._baseline.get(k, object()) != v}
         changed.update({k: self.config[k] for k in self._explicit if k in self.config})
-        lock_path = self.config_path.with_name(f".{self.config_path.name}.lock")
         try:
             self.config_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(lock_path, "a", encoding="utf-8") as lock:
+            with open(self._lock_path, "a", encoding="utf-8") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 merged = dict(self.config)
                 on_disk = self._read_disk()
@@ -393,7 +417,7 @@ class Config:
     def max_history(self) -> int:
         try:
             return max(1, int(self.config.get("max_history", 1000)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return 1000
 
     @property
@@ -403,7 +427,7 @@ class Config:
             return None
         try:
             return int(val)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
 
     @property
@@ -429,7 +453,7 @@ class Config:
             return None
         try:
             return int(val)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
 
     @property
@@ -458,5 +482,5 @@ class Config:
     def auto_clear_seconds(self) -> int:
         try:
             return max(0, int(self.config.get("auto_clear_seconds", 30)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return 30
