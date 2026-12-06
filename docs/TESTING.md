@@ -227,10 +227,10 @@ stale.
 - **Release asset cleanup:** when a tag's release already exists,
   `release_local.sh` deletes a published CI evidence asset (`ci-report.*`,
   `unit-tests.junit.xml`, `coverage.*`, `mutmut-survivors.txt`,
-  `mutmut.stdout`) only if `dist/` holds this run's
-  `ci-artifacts.manifest` (matching run id and commit, the one staged with the
-  CI report, ending with `complete=1`) and that manifest does not list the
-  file. `ci_local.sh` writes the manifest to a temp file and renames it only
+  `mutmut.stdout`) only if this run's `ci-artifacts.manifest` (the private
+  copy staged with the CI report, read once, with matching run id and commit
+  and ending with `complete=1`) does not list the file. A failed read is never
+  taken as proof. `ci_local.sh` writes the manifest to a temp file and renames it only
   after that last line, so an interrupted run never counts as proof. With no such manifest,
   or when the manifest still lists the file, the asset is kept and the log says
   `Keeping published <name> (no local proof that this run dropped it)`, even if

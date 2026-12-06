@@ -452,15 +452,19 @@ if [[ ! -f dist/ci-report.md || ! -f dist/ci-report.junit.xml ]]; then
 fi
 
 stale_asset_proven() {
-  # True when dist/ holds this run's finished manifest and it does not list $1.
-  # Absence only counts in a manifest that reached its "complete=1" line.
-  local name="$1" manifest=dist/ci-artifacts.manifest run_id
-  run_id="$(cat "$REPORT_STAGE/run_id" 2>/dev/null || true)"
-  [[ -n "$run_id" && -f "$manifest" ]] || return 1
-  grep -qx "run_id=${run_id}" "$manifest" || return 1
-  grep -qx "commit=${HEAD_SHA}" "$manifest" || return 1
-  grep -qx "complete=1" "$manifest" || return 1
-  ! awk -v f="$name" '$2 == f { found = 1 } END { exit !found }' "$manifest"
+  # True when this run's finished manifest does not list $1. Absence only
+  # counts in a manifest that reached its "complete=1" line. It is read once,
+  # from the private copy staged with this run's reports: a CI run starting in
+  # this checkout cannot change or remove it between the checks, and a failed
+  # read is never taken as proof.
+  local name="$1" manifest run_id
+  run_id="$(cat "$REPORT_STAGE/run_id" 2>/dev/null)" || return 1
+  manifest="$(cat "$REPORT_STAGE/ci-artifacts.manifest" 2>/dev/null)" || return 1
+  [[ -n "$run_id" ]] || return 1
+  grep -qx "run_id=${run_id}" <<<"$manifest" || return 1
+  grep -qx "commit=${HEAD_SHA}" <<<"$manifest" || return 1
+  grep -qx "complete=1" <<<"$manifest" || return 1
+  ! awk -v f="$name" '$2 == f { found = 1 } END { exit !found }' <<<"$manifest"
 }
 
 if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
