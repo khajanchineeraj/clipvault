@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **703** tests.
+Total: **706** tests.
 
 | Test | Description |
 |------|-------------|
@@ -138,6 +138,9 @@ Total: **703** tests.
 | `tests.test_config.TestConfigSaveSafety.test_explicit_set_to_baseline_value_wins_over_disk` | Turning auto-mask back on must stick even if another writer turned it off. |
 | `tests.test_config.TestConfigSaveSafety.test_unreadable_existing_file_is_not_replaced` | A failed read must not let a save overwrite settings it never saw. |
 | `tests.test_config.TestConfigSaveSafety.test_save_syncs_directory_after_replace` | test save syncs directory after replace |
+| `tests.test_config.TestConfigSaveSafety.test_reload_is_not_mistaken_for_a_local_edit` | A GUI reload must not later write Show everything back on. |
+| `tests.test_config.TestConfigSaveSafety.test_malformed_file_is_kept_before_replacement` | test malformed file is kept before replacement |
+| `tests.test_config.TestConfigSaveSafety.test_folder_sync_failure_keeps_baseline_current` | After the file is replaced, a failed folder sync must not make the |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_start_at_login_default_true` | test start at login default true |

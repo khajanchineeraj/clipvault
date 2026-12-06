@@ -156,6 +156,39 @@ class TestConfigSaveSafety(unittest.TestCase):
             cfg.set("max_history", 5)
         self.assertEqual(calls, ["replace", ("fsync", self.dir)])
 
+    def test_reload_is_not_mistaken_for_a_local_edit(self):
+        """A GUI reload must not later write Show everything back on."""
+        gui = Config(config_path=self.path)
+        cli = Config(config_path=self.path)
+        cli.set("show_everything", True)
+        gui.load()  # history/tray refresh
+        cli.set("show_everything", False)
+        gui.set("whats_new_seen_version", "9.9.9")
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertIs(on_disk["show_everything"], False)
+
+    def test_malformed_file_is_kept_before_replacement(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text('{"auto_mask_secrets": false,', encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        cfg.set("whats_new_seen_version", "9.9.9")
+        backup = self.dir / "config.json.corrupt"
+        self.assertEqual(backup.read_text(encoding="utf-8"), '{"auto_mask_secrets": false,')
+        self.assertEqual(
+            json.loads(self.path.read_text(encoding="utf-8"))["whats_new_seen_version"], "9.9.9"
+        )
+
+    def test_folder_sync_failure_keeps_baseline_current(self):
+        """After the file is replaced, a failed folder sync must not make the
+        next save overwrite another writer's newer value."""
+        cfg = Config(config_path=self.path)
+        with mock.patch("clipvault.config._fsync_dir", side_effect=OSError("EIO")):
+            cfg.set("max_history", 5)
+        Config(config_path=self.path).set("max_history", 9)
+        cfg.set("whats_new_seen_version", "9.9.9")
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["max_history"], 9)
+
     def test_headless_first_launch_then_gui_shows_no_notice(self):
         """A fresh install whose first launch never opens the window is not an upgrade."""
         Config(config_path=self.path)  # e.g. `clipvault status` creates the dir

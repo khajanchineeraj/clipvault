@@ -12,8 +12,10 @@ from .whats_new import INSTALL_MARKER_NAME
 
 logger = logging.getLogger(__name__)
 
-# _read_disk() result for a config file that exists but could not be read.
+# _read_disk() results for a config file that exists but could not be read,
+# or was read but is not a JSON object.
 _UNREADABLE = object()
+_MALFORMED = object()
 
 
 def _fsync_dir(path: Path) -> None:
@@ -97,7 +99,12 @@ class Config:
                 with open(self.config_path, encoding="utf-8", errors="replace") as f:
                     loaded = json.load(f)
                 if isinstance(loaded, dict):
-                    self.config.update(self._coerce_loaded(loaded))
+                    coerced = self._coerce_loaded(loaded)
+                    self.config.update(coerced)
+                    if hasattr(self, "_baseline"):
+                        # A reload is not a local edit: a later save must not
+                        # write these values back over a newer disk value.
+                        self._baseline.update(coerced)
                 else:
                     logger.error("Configuration root must be a JSON object; using defaults")
                 logger.info("Configuration loaded")
@@ -193,7 +200,12 @@ class Config:
                     # overwrite settings we never saw with this copy's values.
                     logger.error("Failed to save config: existing file is unreadable")
                     return
-                if on_disk is not None:
+                if on_disk is _MALFORMED:
+                    # Keep the damaged file for recovery instead of discarding it.
+                    backup = self.config_path.with_name(f"{self.config_path.name}.corrupt")
+                    os.replace(self.config_path, backup)
+                    logger.error(f"Config file was not valid JSON; kept a copy at {backup}")
+                elif on_disk is not None:
                     merged = {**self.config, **on_disk, **changed}
                 fd, tmp_name = tempfile.mkstemp(
                     prefix=f".{self.config_path.name}.", suffix=".tmp", dir=self.config_path.parent
@@ -204,10 +216,12 @@ class Config:
                     os.fsync(f.fileno())
                 os.replace(tmp_name, self.config_path)
                 tmp_name = None
+                # The file now holds merged: record that before the folder sync,
+                # so a sync failure cannot leave a stale baseline behind.
+                self.config = merged
+                self._baseline = dict(merged)
+                self._explicit.clear()
                 _fsync_dir(self.config_path.parent)
-            self.config = merged
-            self._baseline = dict(merged)
-            self._explicit.clear()
             logger.info("Configuration saved")
         except Exception as e:
             logger.error(f"Failed to save config: {e}")
@@ -217,8 +231,8 @@ class Config:
                     os.unlink(tmp_name)
 
     def _read_disk(self):
-        """Current on-disk settings (coerced); None when absent or not valid JSON,
-        _UNREADABLE when the file exists but reading it failed."""
+        """Current on-disk settings (coerced); None when absent, _MALFORMED when
+        not a JSON object, _UNREADABLE when the file exists but reading it failed."""
         try:
             with open(self.config_path, encoding="utf-8", errors="replace") as f:
                 loaded = json.load(f)
@@ -227,8 +241,8 @@ class Config:
         except OSError:
             return _UNREADABLE
         except ValueError:
-            return None
-        return self._coerce_loaded(loaded) if isinstance(loaded, dict) else None
+            return _MALFORMED
+        return self._coerce_loaded(loaded) if isinstance(loaded, dict) else _MALFORMED
 
     def get(self, key: str, default=None):
         return self.config.get(key, default)
