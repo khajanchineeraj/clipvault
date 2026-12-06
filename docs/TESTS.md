@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **746** tests.
+Total: **748** tests.
 
 | Test | Description |
 |------|-------------|
@@ -170,6 +170,8 @@ Total: **746** tests.
 | `tests.test_config.TestConfigSaveSafety.test_restored_defaults_are_not_reported_as_saved_settings` | A copy that holds an earlier defaults restore is reported as defaults. |
 | `tests.test_config.TestConfigSaveSafety.test_choosing_a_setting_after_a_defaults_restore_dates_the_copy` | test choosing a setting after a defaults restore dates the copy |
 | `tests.test_config.TestConfigSaveSafety.test_restored_defaults_flag_is_a_strict_bool` | test restored defaults flag is a strict bool |
+| `tests.test_config.TestConfigSaveSafety.test_two_restores_to_defaults_are_different_notices` | Dismissing the first defaults restore keeps a second one unseen. |
+| `tests.test_config.TestConfigSaveSafety.test_stale_instance_does_not_bring_back_the_defaults_flag` | B saves a real setting; A's later dismissal must not re-mark defaults. |
 | `tests.test_config.TestConfigSaveSafety.test_install_marker_write_failure_is_logged` | test install marker write failure is logged |
 | `tests.test_config.TestConfigSaveSafety.test_notice_message_ignores_bad_values` | test notice message ignores bad values |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
