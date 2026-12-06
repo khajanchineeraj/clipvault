@@ -1,4 +1,4 @@
-# Testing ClipVault (0.3.8)
+# Testing ClipVault (0.3.9)
 
 How ClipVault is tested, what each gate proves, and how to run everything.
 

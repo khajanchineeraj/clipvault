@@ -70,7 +70,7 @@ Preferred when Actions minutes are limited:
 ```bash
 ./scripts/ci_local.sh                 # 1. full suite including mutmut
 # 2. Manual desktop check (section below) — release_local.sh tags and publishes
-./scripts/release_local.sh 0.3.8 --skip-ci   # 3. tag + GitHub release
+./scripts/release_local.sh 0.3.9 --skip-ci   # 3. tag + GitHub release
 ```
 
 `--skip-ci` reuses the reports from step 1 instead of rerunning CI on the host.

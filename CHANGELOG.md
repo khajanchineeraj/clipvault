@@ -4,6 +4,17 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.9] — 2026-12-06
+
+0.3.8 was prepared but never published; its changes ship in 0.3.9, listed here together.
+
+### Security
+
+- Tray / D-Bus recent export never honors Always-show: secret text and image thumbs stay masked for session readers (also with auto-mask off); history-window reveal is UI-only. Exception: with **Show everything** on, nothing is masked, so the export carries readable text previews and image thumbs
+- Always-show is a display override only: it no longer clears an item's sensitive classification, so switching back to Auto keeps a secret masked
+- Remask, delete, and pin refresh the tray snapshot immediately so stale unmasked previews cannot linger
+- Mutation testing (mutmut) is release / full `ci_local` / weekly only — not on PR or quick CI — with fail-closed survivor collection and source-identity allowlisting
+
 ### Fixed
 
 - Damaged preferences are restored automatically from the last good copy (or defaults when there is none), and the window explains it in plain words with the date and time of the restored settings; the damaged file is kept as `config.json.corrupt-<time>`, once per distinct file
@@ -16,18 +27,6 @@ All notable changes to ClipVault are documented in this file.
 - UI action inventory: the fallback parser strips one pair of matching quotes, rejects an unclosed quote as PyYAML does, and skips comments; local callbacks passed to `connect()` (pause-recording durations, Cancel, confirm dialogs) must be inventoried; click tests need a tagged call to a GTK activation (text that only looks like one, e.g. in a string, does not count), not a handler call
 - Settings: a huge number such as `1e309`, or JSON nested too deep to read, in `config.json` no longer stops ClipVault from starting (the number's key falls back to its default; too-deep JSON is treated as a damaged file); pressing OK on the restore banner hides only the restore you saw, so a later restore by another ClipVault process is still shown; a restore without a backup copy resets every setting to its default; a normal start refreshes the backup copy under the settings lock, so it can never replace a newer save
 - Local CI: a Flatpak build keeps its build state outside the checkout, so it no longer fails `tree-stable`; `tree-stable` fails when the tree cannot be hashed (for example an unreadable file) instead of comparing two empty hashes; the CI artifact manifest is written atomically and ends with `complete=1`, and `release_local` deletes a published report asset only on a complete manifest
-
-## [0.3.8] — 2026-12-03
-
-### Security
-
-- Tray / D-Bus recent export never honors Always-show: secret text and image thumbs stay masked for session readers (also with auto-mask off); history-window reveal is UI-only. Exception: with **Show everything** on, nothing is masked, so the export carries readable text previews and image thumbs
-- Always-show is a display override only: it no longer clears an item's sensitive classification, so switching back to Auto keeps a secret masked
-- Remask, delete, and pin refresh the tray snapshot immediately so stale unmasked previews cannot linger
-- Mutation testing (mutmut) is release / full `ci_local` / weekly only — not on PR or quick CI — with fail-closed survivor collection and source-identity allowlisting
-
-### Fixed
-
 - Memory-only eye/mask button persists `mask_override` on the live store (not a throwaway `to_dict()` copy); Auto-hidden icon/tooltip tracks temporary reveal
 - Release asset refresh uploads files before notes that embed checksums; CI reports record the tested tree; optional junit/coverage/mutmut artifacts are staged across `dist/` wipe
 - `release_local` forces full CI (clears quick mode) and rejects reused reports unless mutmut is PASS
@@ -53,7 +52,7 @@ All notable changes to ClipVault are documented in this file.
 ### Changed
 
 - Overall coverage floor target documented at **90%** (per-file floors still ratchet from measured coverage)
-- Version 0.3.8 (unreleased packaging bump from 0.3.7)
+- Version 0.3.9 (includes the unpublished 0.3.8)
 
 ## [0.3.7] — 2026-12-01
 

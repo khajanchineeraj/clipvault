@@ -26,14 +26,14 @@ class TestWhatsNew(unittest.TestCase):
             self.assertFalse(path.parent.exists())
             cfg = Config(config_path=path)
             self.assertFalse(cfg.config_dir_existed_on_load)
-            self.assertFalse(whats_new.should_show_notice(cfg, "0.3.8"))
+            self.assertFalse(whats_new.should_show_notice(cfg, __version__))
             self.assertTrue(whats_new.install_marker_path(cfg).is_file())
             # Persisted baseline
-            self.assertEqual(cfg.get("whats_new_seen_version"), "0.3.8")
-            self.assertEqual(cfg.get("whats_new_last_running_version"), "0.3.8")
+            self.assertEqual(cfg.get("whats_new_seen_version"), __version__)
+            self.assertEqual(cfg.get("whats_new_last_running_version"), __version__)
             # Restart still quiet
             again = Config(config_path=path)
-            self.assertFalse(whats_new.should_show_notice(again, "0.3.8"))
+            self.assertFalse(whats_new.should_show_notice(again, __version__))
 
     def test_upgrade_shows_until_seen(self):
         with tempfile.TemporaryDirectory() as td:

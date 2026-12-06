@@ -48,7 +48,7 @@ def main() -> int:
                 n += 1
         return n
 
-    from clipvault import whats_new
+    from clipvault import __version__, whats_new
     from clipvault.config import Config
     from clipvault.crypto import CryptoManager
     from clipvault.gui import ClipboardHistoryWindow, ClipVaultApp
@@ -96,7 +96,7 @@ def main() -> int:
     crypto.set_key(crypto.generate_key())
     storage = ClipboardStorage(crypto_manager=crypto, max_history=20)
     config = Config(config_path=cfg_path)
-    if whats_new.should_show_notice(config, "0.3.8"):
+    if whats_new.should_show_notice(config, __version__):
         fail("fresh install should not show What's new notice")
 
     # --- Upgrade: prior config exists ---
@@ -107,7 +107,7 @@ def main() -> int:
     config = Config(config_path=cfg_path)
     config.set("whats_new_last_running_version", "0.3.7")
     config.set("whats_new_seen_version", "0.3.7")
-    if not whats_new.should_show_notice(config, "0.3.8"):
+    if not whats_new.should_show_notice(config, __version__):
         fail("upgrade should show What's new notice")
 
     crypto = CryptoManager()
@@ -167,13 +167,13 @@ def main() -> int:
                 fail("Dismiss did not hide banner")
             if win._whats_new_open_btn.get_visible():
                 fail("Dismiss left open button visible")
-            if whats_new.should_show_notice(config, "0.3.8"):
+            if whats_new.should_show_notice(config, __version__):
                 fail("Dismiss did not mark notice seen")
             if count_whats_new_pages() != before_pages:
                 fail("Dismiss also opened What's new page")
 
             # Stays hidden after "restart" (new should_show)
-            if whats_new.should_show_notice(Config(config_path=cfg_path), "0.3.8"):
+            if whats_new.should_show_notice(Config(config_path=cfg_path), __version__):
                 fail("notice reappeared after restart post-dismiss")
 
             # Re-arm upgrade state for open_banner / open_menu
@@ -186,7 +186,7 @@ def main() -> int:
             # Dedicated open button marks seen and opens
             before_open = count_whats_new_pages()
             win._whats_new_open_btn.emit("clicked")  # open_banner
-            if whats_new.should_show_notice(config, "0.3.8"):
+            if whats_new.should_show_notice(config, __version__):
                 fail("opening from banner button did not mark seen")
             if win._whats_new_banner.get_revealed():
                 fail("banner still revealed after open")
@@ -205,7 +205,7 @@ def main() -> int:
                 fail(f"menu item What's new is bound to {action!r}, not app.whats-new")
             else:
                 app.activate_action(action.split(".", 1)[1], None)  # open_menu
-            if whats_new.should_show_notice(config, "0.3.8"):
+            if whats_new.should_show_notice(config, __version__):
                 fail("menu What's new did not mark seen")
             if win._whats_new_banner.get_revealed():
                 fail("banner still revealed after menu open")
