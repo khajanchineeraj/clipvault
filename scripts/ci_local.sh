@@ -297,9 +297,14 @@ fi
 # Flatpak: full builder often needs flathub SDKs + lots of disk; assert manifest only if builder missing
 run_required "flatpak-manifest-exists" test -f packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
 if command -v flatpak-builder >/dev/null 2>&1; then
+  # --state-dir outside the repo: the default .flatpak-builder/ in the checkout
+  # would change the tree and fail tree-stable.
+  FLATPAK_STATE="$(mktemp -d /tmp/clipvault-flatpak-state.XXXXXX)"
   run_required "flatpak-builder" flatpak-builder --user --force-clean \
+    --state-dir="$FLATPAK_STATE" \
     /tmp/clipvault-flatpak-build \
     packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+  rm -rf "$FLATPAK_STATE"
 else
   record "flatpak-builder" "SKIP" "flatpak-builder not installed on host"
 fi
