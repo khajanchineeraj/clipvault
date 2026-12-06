@@ -95,8 +95,7 @@ MUT_RC=${PIPESTATUS[0]}
 set -e
 # Keep this run's cache beside the report (the work copy is deleted on exit).
 # If the archive copy fails, keep the work copy and fail: it is the only evidence.
-mkdir -p "$ROOT/dist"
-if ! cp -f .mutmut-cache "$ROOT/dist/mutmut-cache.sqlite"; then
+if ! { mkdir -p "$ROOT/dist" && cp -f .mutmut-cache "$ROOT/dist/mutmut-cache.sqlite"; }; then
   trap - EXIT INT TERM
   echo "ERROR: could not archive the mutmut cache to dist/; kept it in $WORK" >&2
   exit 1
