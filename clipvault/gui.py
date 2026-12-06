@@ -885,6 +885,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             return
         if self.config:
             self.config.load()
+            # A reload can restore damaged settings: say so right away.
+            self._update_restore_banner()
 
         while True:
             row = self.history_list.get_row_at_index(0)
@@ -1265,6 +1267,9 @@ class ClipVaultApp(Adw.Application):
         try:
             if self.config:
                 self.config.load()
+                if self.window:
+                    # A reload can restore damaged settings: an open window says so.
+                    self.window._update_restore_banner()
             from .tray_recent import build_tray_recent_payload, dumps_tray_recent
 
             payload = build_tray_recent_payload(

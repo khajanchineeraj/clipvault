@@ -485,6 +485,21 @@ class TestGuiCoverage(unittest.TestCase):
         self.win.config = cfg
         self.assertFalse(banner.get_revealed())
 
+    def test_restore_banner_appears_on_background_refreshes(self):
+        """A history or tray refresh that restores damaged settings shows the
+        banner in the open window at once, not only on the next open."""
+        banner = self.win._restore_banner
+        self.config.set("max_history", 42)
+        for refresh in (self.win.refresh_history, self.app.refresh_tray_recent):
+            with self.subTest(refresh=refresh.__name__):
+                self.config.set(RESTORE_NOTICE_KEY, None)
+                self.win._update_restore_banner()
+                self.assertFalse(banner.get_revealed())
+                self.config.config_path.write_text("{damaged", encoding="utf-8")
+                refresh()
+                self.assertTrue(banner.get_revealed())
+                self.assertEqual(self.config.max_history, 42)
+
     def test_extension_banner_and_incognito_popover(self):
         # Blocked banner + dismiss
         self.daemon._extension_status = {
