@@ -61,6 +61,8 @@ class TestClickTestOk(unittest.TestCase):
             "        pass\n",  # nothing tagged
             "        btn.activate()  # row.delete\n",  # another action's tag
             "        row._on_pin_clicked(None)  # row.pin\n",  # handler call, not a click
+            '        self.assertEqual(v, "btn.activate(")  # row.pin\n',  # text, not a call
+            "        x = 'btn.emit(\"clicked\")'  # row.pin\n",  # no call at all
         ):
             (self.root / "tests" / "test_y.py").write_text(
                 f"class TestY:\n    def test_click(self):\n{body}", encoding="utf-8"
@@ -95,6 +97,19 @@ class TestClickTestOk(unittest.TestCase):
     def test_tagged_non_activation_is_rejected(self):
         self._smoke('print("ready")  # panic\n')
         self.assertIsNotNone(self.mod._click_test_ok("scripts/smoke_x.py::panic", "a.id"))
+
+    def test_smoke_activation_must_be_a_call_not_text(self):
+        for body in ('print("btn.emit(")  # panic\n', "s = 'x._on_go()'  # panic\n"):
+            self._smoke(body)
+            with self.subTest(body=body):
+                self.assertIsNotNone(self.mod._click_test_ok("scripts/smoke_x.py::panic", "a.id"))
+        for body in ("_try_activate(app, 'panic')  # panic\n", "win._on_go(None)  # panic\n"):
+            self._smoke(body)
+            with self.subTest(body=body):
+                self.assertIsNone(self.mod._click_test_ok("scripts/smoke_x.py::panic", "a.id"))
+
+    def test_unparsable_tagged_segment_is_not_an_activation(self):
+        self.assertFalse(self.mod._activates("btn.emit(", self.mod.GTK_CALLEES))
 
     def test_tag_on_closing_line_of_multiline_call_is_accepted(self):
         self._smoke("win._on_key_pressed(\n    None, 1, 0, 0\n)  # panic\n")
@@ -163,14 +178,31 @@ class TestSimpleInventoryParser(unittest.TestCase):
             "    # a comment: with a colon\n"
             "    source: 'clipvault/gui.py::_on_pin_clicked'\n"
             "    description: \"'quoted' inside\"\n"
-            "    surface: 'unbalanced\n"
         )
         (action,) = inv["actions"]
         self.assertEqual(action["id"], "row.pin")
         self.assertEqual(action["source"], "clipvault/gui.py::_on_pin_clicked")
         self.assertEqual(action["description"], "'quoted' inside")
-        self.assertEqual(action["surface"], "'unbalanced")
         self.assertNotIn("# a comment", action)
+
+    def test_unclosed_quote_is_rejected_with_and_without_pyyaml(self):
+        """Same answer whichever parser runs: an unclosed quote is invalid YAML."""
+        text = "actions:\n  - id: row.pin\n    surface: 'unbalanced\n"
+        with tempfile.TemporaryDirectory() as td:
+            inv = Path(td) / "ui_actions.yaml"
+            inv.write_text(text, encoding="utf-8")
+            with mock.patch.dict(sys.modules, {"yaml": None}):  # import yaml -> ImportError
+                with self.assertRaises(SystemExit):
+                    self.mod._load_yaml(inv)
+            try:
+                import yaml  # noqa: F401
+            except ImportError:
+                return
+            with self.assertRaises(SystemExit):
+                self.mod._load_yaml(inv)
+        for bad in ('"', "'x\"", '"x'):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit):
+                self.mod._scalar(bad)
 
 
 if __name__ == "__main__":

@@ -37,16 +37,31 @@ NOT_USER_ACTIONS = {
     "_on_thumb_hover_leave": "thumbnail hover styling; no user control",
 }
 
-# A tagged statement must contain one of these activation operations.
-ACTIVATION_RE = re.compile(
-    r"\.emit\(|\.activate\(|activate_action\(|\b_activate\(|\b_try_activate\("
-    r"|\._on_\w+\(|\.set_active\(|\.set_text\("
-)
-# Unittest click tests must go through the control's binding, never a direct
-# handler call.
-GTK_ACTIVATION_RE = re.compile(
-    r"\.emit\(|\.activate\(|activate_action\(|\.set_active\(|\.set_text\("
-)
+# A tagged statement must call one of these (matched on the callee's name, so
+# the same text inside a string literal does not count). Unittest click tests
+# must go through the control's binding, never a direct handler call.
+GTK_CALLEES = frozenset({"emit", "activate", "activate_action", "set_active", "set_text"})
+# Smoke scripts may also use their own activation helpers or call ``x._on_*()``.
+SMOKE_CALLEES = GTK_CALLEES | {"_activate", "_try_activate"}
+
+
+def _activates(stmt: str, callees: frozenset[str], handler_calls: bool = False) -> bool:
+    """True if the statement source calls a function or method named in ``callees``
+    (or, with ``handler_calls``, a ``something._on_*`` method)."""
+    try:
+        tree = ast.parse(stmt)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if name in callees:
+            return True
+        if handler_calls and isinstance(func, ast.Attribute) and name.startswith("_on_"):
+            return True
+    return False
 
 
 def bound_gui_handlers(source: str) -> set[str]:
@@ -117,7 +132,10 @@ def _load_yaml(path: Path) -> dict:
     except ImportError:
         # Minimal subset parser for our simple inventory (no nested structures).
         return _parse_simple_inventory(path.read_text(encoding="utf-8"))
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as e:
+        raise SystemExit(f"ui_actions.yaml is not valid YAML: {e}") from None
     if not isinstance(data, dict):
         raise SystemExit("ui_actions.yaml root must be a mapping")
     return data
@@ -143,9 +161,15 @@ def _parse_simple_inventory(text: str) -> dict:
 
 
 def _scalar(val: str) -> str:
-    """A plain YAML scalar: strip whitespace and one matching pair of quotes."""
+    """A plain YAML scalar: strip whitespace and one matching pair of quotes.
+
+    An opening quote without its closing quote is an error, as it is for
+    PyYAML, so the inventory means the same with or without PyYAML.
+    """
     val = val.strip()
-    if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
+    if val[:1] in ("'", '"'):
+        if len(val) < 2 or val[-1] != val[0]:
+            raise SystemExit(f"ui_actions.yaml is not valid YAML: unclosed quote in {val!r}")
         return val[1:-1]
     return val
 
@@ -175,7 +199,7 @@ def _unittest_id_ok(test_id: str, action_id: str) -> str | None:
     if method is None:
         return f"{test_id}: test method {parts[-1]} not found in class {parts[-2]}"
     statements = _tagged_statements(body, action_id, (method.lineno, method.end_lineno))
-    if not any(GTK_ACTIVATION_RE.search(stmt) for stmt in statements):
+    if not any(_activates(stmt, GTK_CALLEES) for stmt in statements):
         return (
             f"{test_id} has no GTK activation tagged '# {action_id}' "
             f"(emit/activate the control; calling its handler is not a click)"
@@ -217,7 +241,7 @@ def _click_test_ok(click_test: str, action_id: str) -> str | None:
     # docstring, a comment-only line or a non-activating statement such as
     # ``print("ready")  # marker`` is not click coverage.
     statements = _tagged_statements(body, marker)
-    if not any(ACTIVATION_RE.search(stmt) for stmt in statements):
+    if not any(_activates(stmt, SMOKE_CALLEES, handler_calls=True) for stmt in statements):
         return (
             f"{rel} has no activation statement tagged '# {marker}' "
             f"(tag the statement that clicks/activates the control)"
