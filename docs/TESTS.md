@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **706** tests.
+Total: **709** tests.
 
 | Test | Description |
 |------|-------------|
@@ -140,6 +140,9 @@ Total: **706** tests.
 | `tests.test_config.TestConfigSaveSafety.test_save_syncs_directory_after_replace` | test save syncs directory after replace |
 | `tests.test_config.TestConfigSaveSafety.test_reload_is_not_mistaken_for_a_local_edit` | A GUI reload must not later write Show everything back on. |
 | `tests.test_config.TestConfigSaveSafety.test_malformed_file_is_kept_before_replacement` | test malformed file is kept before replacement |
+| `tests.test_config.TestConfigSaveSafety.test_second_malformed_recovery_keeps_first_backup` | test second malformed recovery keeps first backup |
+| `tests.test_config.TestConfigSaveSafety.test_malformed_recovery_failure_keeps_active_file` | test malformed recovery failure keeps active file |
+| `tests.test_config.TestConfigSaveSafety.test_reload_after_failed_save_drops_pending_edit` | A failed save must not leave a stale pending edit that a reload keeps. |
 | `tests.test_config.TestConfigSaveSafety.test_folder_sync_failure_keeps_baseline_current` | After the file is replaced, a failed folder sync must not make the |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |

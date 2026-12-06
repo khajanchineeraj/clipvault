@@ -172,11 +172,43 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.path.write_text('{"auto_mask_secrets": false,', encoding="utf-8")
         cfg = Config(config_path=self.path)
         cfg.set("whats_new_seen_version", "9.9.9")
-        backup = self.dir / "config.json.corrupt"
-        self.assertEqual(backup.read_text(encoding="utf-8"), '{"auto_mask_secrets": false,')
+        backups = sorted(self.dir.glob("config.json.corrupt-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), '{"auto_mask_secrets": false,')
         self.assertEqual(
             json.loads(self.path.read_text(encoding="utf-8"))["whats_new_seen_version"], "9.9.9"
         )
+
+    def test_second_malformed_recovery_keeps_first_backup(self):
+        self.dir.mkdir(parents=True)
+        # Same timestamp for both: the second backup must get its own name.
+        with mock.patch("clipvault.config.time.strftime", return_value="20261206-100000"):
+            for text in ("{bad one", "{bad two"):
+                self.path.write_text(text, encoding="utf-8")
+                Config(config_path=self.path).set("whats_new_seen_version", "9.9.9")
+        kept = sorted(p.read_text(encoding="utf-8") for p in self.dir.glob("config.json.corrupt-*"))
+        self.assertEqual(kept, ["{bad one", "{bad two"])
+
+    def test_malformed_recovery_failure_keeps_active_file(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        with mock.patch("clipvault.config.os.replace", side_effect=OSError("busy")):
+            cfg.set("whats_new_seen_version", "9.9.9")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "{bad")
+
+    def test_reload_after_failed_save_drops_pending_edit(self):
+        """A failed save must not leave a stale pending edit that a reload keeps."""
+        gui = Config(config_path=self.path)
+        cli = Config(config_path=self.path)
+        cli.set("show_everything", True)
+        with mock.patch("clipvault.config.os.replace", side_effect=OSError("busy")):
+            gui.set("show_everything", True)
+        gui.load()
+        cli.set("show_everything", False)
+        gui.set("whats_new_seen_version", "9.9.9")
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertIs(on_disk["show_everything"], False)
 
     def test_folder_sync_failure_keeps_baseline_current(self):
         """After the file is replaced, a failed folder sync must not make the

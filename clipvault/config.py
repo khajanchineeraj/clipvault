@@ -5,7 +5,9 @@ import fcntl
 import json
 import logging
 import os
+import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from .whats_new import INSTALL_MARKER_NAME
@@ -105,6 +107,7 @@ class Config:
                         # A reload is not a local edit: a later save must not
                         # write these values back over a newer disk value.
                         self._baseline.update(coerced)
+                        self._explicit.difference_update(coerced)
                 else:
                     logger.error("Configuration root must be a JSON object; using defaults")
                 logger.info("Configuration loaded")
@@ -201,9 +204,17 @@ class Config:
                     logger.error("Failed to save config: existing file is unreadable")
                     return
                 if on_disk is _MALFORMED:
-                    # Keep the damaged file for recovery instead of discarding it.
-                    backup = self.config_path.with_name(f"{self.config_path.name}.corrupt")
-                    os.replace(self.config_path, backup)
+                    # Copy (not move) the damaged file, so the active file stays in
+                    # place until the replacement is ready; never overwrite a backup.
+                    stamp = time.strftime("%Y%m%d-%H%M%S")
+                    backup = self.config_path.with_name(f"{self.config_path.name}.corrupt-{stamp}")
+                    n = 1
+                    while backup.exists():
+                        backup = self.config_path.with_name(
+                            f"{self.config_path.name}.corrupt-{stamp}-{n}"
+                        )
+                        n += 1
+                    shutil.copy2(self.config_path, backup)
                     logger.error(f"Config file was not valid JSON; kept a copy at {backup}")
                 elif on_disk is not None:
                     merged = {**self.config, **on_disk, **changed}
