@@ -198,6 +198,13 @@ stage_ci_report_pair() {
   for extra in unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout; do
     stage_extra_ci_artifact "dist/$extra" "$extra" "$md_run"
   done
+  # Keep this run's manifest with its detail files, so a --skip-ci retry after
+  # the dist/ wipe below can still prove (and stage) them.
+  if [[ -f dist/ci-artifacts.manifest ]] \
+    && grep -qx "run_id=${md_run}" dist/ci-artifacts.manifest \
+    && grep -qx "commit=${HEAD_SHA}" dist/ci-artifacts.manifest; then
+    cp -a dist/ci-artifacts.manifest "$REPORT_STAGE/ci-artifacts.manifest"
+  fi
   echo "Staged CI report pair for $HEAD_SHA (run_id=$md_run, result=PASS, mutmut=PASS)"
   return 0
 }
@@ -270,7 +277,8 @@ if [[ "$(cat "$REPORT_STAGE/ci-report.md.sha")" != "$HEAD_SHA" \
 fi
 cp -a "$REPORT_STAGE/ci-report.md" "dist/ci-report.md"
 cp -a "$REPORT_STAGE/ci-report.junit.xml" "dist/ci-report.junit.xml"
-for extra in unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout; do
+for extra in unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout \
+  ci-artifacts.manifest; do
   if [[ -f "$REPORT_STAGE/$extra" ]]; then
     cp -a "$REPORT_STAGE/$extra" "dist/$extra"
   fi
@@ -443,6 +451,16 @@ if [[ ! -f dist/ci-report.md || ! -f dist/ci-report.junit.xml ]]; then
   exit 1
 fi
 
+stale_asset_proven() {
+  # True when dist/ holds this run's manifest and it does not list $1.
+  local name="$1" manifest=dist/ci-artifacts.manifest run_id
+  run_id="$(cat "$REPORT_STAGE/run_id" 2>/dev/null || true)"
+  [[ -n "$run_id" && -f "$manifest" ]] || return 1
+  grep -qx "run_id=${run_id}" "$manifest" || return 1
+  grep -qx "commit=${HEAD_SHA}" "$manifest" || return 1
+  ! awk -v f="$name" '$2 == f { found = 1 } END { exit !found }' "$manifest"
+}
+
 if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; then
   echo "Release $TAG exists; refreshing notes and uploading assets"
   # Hard-fail if asset inventory cannot be listed (do not treat failure as empty).
@@ -463,6 +481,13 @@ if gh_publish release view "$TAG" -R khajanchineeraj/clipvault >/dev/null 2>&1; 
       fi
     done
     if [[ "$want" -eq 0 ]]; then
+      # Delete only what this run's validated manifest proves it did not
+      # produce. Missing local proof (no manifest, or a listed file that was
+      # not staged) is never a reason to remove a published asset.
+      if ! stale_asset_proven "$stale"; then
+        echo "Keeping published $stale (no local proof that this run dropped it)"
+        continue
+      fi
       for existing in "${EXISTING_ASSETS[@]:-}"; do
         if [[ "$existing" == "$stale" ]]; then
           echo "Removing stale release asset $stale (not in this run)"
