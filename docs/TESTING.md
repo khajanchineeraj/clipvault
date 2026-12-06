@@ -64,6 +64,10 @@ were tested. It is still not a full content-addressed package input set — see
   unreadable, non-ignored file). The FAIL detail names the first checkpoint
   that saw it (`… (tree hash unavailable)` for the last case). The report then
   carries no **Tree** value.
+- **One run per checkout:** `ci_local.sh` refuses to start while another run
+  holds `<git dir>/clipvault-ci.lock` in the same checkout, because a second
+  run would delete the first run's `dist/` detail files before its manifest is
+  written. Separate git worktrees each have their own lock.
 - **Recovery:** do not edit, switch branches or commit in this checkout while
   CI runs (use a separate worktree for other work). Fix unreadable files
   (`git status`, check permissions), then rerun the whole suite. A partial

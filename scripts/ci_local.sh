@@ -40,6 +40,35 @@ if ! docker info >/dev/null 2>&1; then
   fi
 fi
 
+# One run per checkout: a second run would delete this run's dist/ detail
+# files before its manifest is written. The lock is held by a small helper
+# whose descriptor child processes do not inherit (a leftover background
+# process cannot keep it), and is released when this shell exits.
+CI_LOCK="$(git rev-parse --absolute-git-dir)/clipvault-ci.lock"
+exec {CI_LOCK_FD}< <(python3 -c '
+import fcntl, os, sys, time
+lock = open(sys.argv[1], "w")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    print("busy", flush=True)
+    sys.exit(0)
+print("locked", flush=True)
+while True:
+    try:
+        os.kill(int(sys.argv[2]), 0)
+    except ProcessLookupError:
+        break
+    time.sleep(1)
+' "$CI_LOCK" "$$")
+CI_LOCK_STATE=""
+read -r CI_LOCK_STATE <&"$CI_LOCK_FD" || CI_LOCK_STATE="" # helper died: treated as not locked
+if [[ "$CI_LOCK_STATE" != "locked" ]]; then
+  echo "ERROR: another ci_local.sh run is using this checkout ($CI_LOCK)." >&2
+  echo "Wait for it to finish, or run CI from a separate git worktree." >&2
+  exit 1
+fi
+
 declare -a STEP_NAMES=()
 declare -a STEP_STATUS=()
 declare -a STEP_NOTES=()
