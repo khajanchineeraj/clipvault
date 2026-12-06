@@ -13,7 +13,9 @@ All notable changes to ClipVault are documented in this file.
 - Docker CI: the repo-access token reaches its check container on stdin (no host temp file), HEAD is read before the check, and `ci_local` records PASS only from the proof file that container writes
 - Docker CI image works when the host GID belongs to an existing group (numeric ids in `chown`, `COPY --chown` and `setpriv`)
 - JUnit converter reports `setUpClass` / `tearDownClass` / `setUpModule` / `tearDownModule` errors and skips, and checks only test methods against unittest's count
-- UI action inventory: the fallback parser strips one pair of matching quotes and skips comments; local callbacks passed to `connect()` (pause-recording durations, Cancel, confirm dialogs) must be inventoried; unittest click tests need a tagged GTK activation, not a handler call
+- UI action inventory: the fallback parser strips one pair of matching quotes, rejects an unclosed quote as PyYAML does, and skips comments; local callbacks passed to `connect()` (pause-recording durations, Cancel, confirm dialogs) must be inventoried; click tests need a tagged call to a GTK activation (text that only looks like one, e.g. in a string, does not count), not a handler call
+- Settings: a huge number such as `1e309` in `config.json` no longer stops ClipVault from starting (that key falls back to its default); a restore without a backup copy resets every setting to its default; a normal start refreshes the backup copy under the settings lock, so it can never replace a newer save
+- Local CI: `tree-stable` fails when the tree cannot be hashed (for example an unreadable file) instead of comparing two empty hashes; the CI artifact manifest is written atomically and ends with `complete=1`, and `release_local` deletes a published report asset only on a complete manifest
 
 ## [0.3.8] — 2026-12-03
 

@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **731** tests.
+Total: **739** tests.
 
 | Test | Description |
 |------|-------------|
@@ -69,12 +69,15 @@ Total: **731** tests.
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_missing_method_is_rejected` | test dotted unittest id missing method is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_method_in_another_class_is_rejected` | test method in another class is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_non_activation_is_rejected` | test tagged non activation is rejected |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_smoke_activation_must_be_a_call_not_text` | test smoke activation must be a call not text |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_unparsable_tagged_segment_is_not_an_activation` | test unparsable tagged segment is not an activation |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_on_closing_line_of_multiline_call_is_accepted` | test tag on closing line of multiline call is accepted |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_bound_handlers_are_found_and_calls_ignored` | test bound handlers are found and calls ignored |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_source_match_is_exact` | A similarly named handler must not satisfy the inventory for another. |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_local_callbacks_passed_to_connect_are_found` | test local callbacks passed to connect are found |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_real_gui_bindings_are_all_inventoried` | test real gui bindings are all inventoried |
 | `tests.test_check_ui_action_inventory.TestSimpleInventoryParser.test_matching_quotes_are_stripped_once` | test matching quotes are stripped once |
+| `tests.test_check_ui_action_inventory.TestSimpleInventoryParser.test_unclosed_quote_is_rejected_with_and_without_pyyaml` | Same answer whichever parser runs: an unclosed quote is invalid YAML. |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_success` | test dbus activate success |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_failure` | test dbus activate failure |
 | `tests.test_cli.TestCliHelpers.test_systemd_is_active` | test systemd is active |
@@ -157,6 +160,10 @@ Total: **731** tests.
 | `tests.test_config.TestConfigSaveSafety.test_file_fixed_or_removed_while_waiting_for_the_lock` | test file fixed or removed while waiting for the lock |
 | `tests.test_config.TestConfigSaveSafety.test_recovery_lock_failure_keeps_defaults` | test recovery lock failure keeps defaults |
 | `tests.test_config.TestConfigSaveSafety.test_stale_copy_is_refreshed_and_write_failures_are_logged` | test stale copy is refreshed and write failures are logged |
+| `tests.test_config.TestConfigSaveSafety.test_overflowing_numbers_fall_back_per_key` | 1e309 parses as infinity; int() of it must not stop the config loading. |
+| `tests.test_config.TestConfigSaveSafety.test_clean_load_does_not_put_older_settings_in_the_copy` | A save between load's first read and the copy refresh must win. |
+| `tests.test_config.TestConfigSaveSafety.test_clean_load_refresh_skips_damage_and_lock_failure` | test clean load refresh skips damage and lock failure |
+| `tests.test_config.TestConfigSaveSafety.test_restore_without_copy_resets_a_running_instance` | Defaults mean every key: a running instance's own values do not survive. |
 | `tests.test_config.TestConfigSaveSafety.test_install_marker_write_failure_is_logged` | test install marker write failure is logged |
 | `tests.test_config.TestConfigSaveSafety.test_notice_message_ignores_bad_values` | test notice message ignores bad values |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
@@ -536,6 +543,7 @@ Total: **731** tests.
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_whats_new_button` | Return on the focused What's new button activates it, not paste. |
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_notice_dismiss_button` | Return on the notice's Dismiss button dismisses; it must not paste. |
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_extension_banner` | Return inside the extension banner is not a paste either. |
+| `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_restore_banner` | Return on the settings-restored banner's OK button is not a paste. |
 | `tests.test_sandbox.TestSandboxDetection.test_host_by_default` | test host by default |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_env` | test flatpak via env |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_info_file` | test flatpak via info file |
