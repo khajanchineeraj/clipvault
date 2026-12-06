@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -244,7 +245,9 @@ class Config:
             # No copy, or the copy is itself an earlier defaults restore.
             restored[RESTORED_DEFAULTS_KEY] = True
             logger.warning("No saved settings to restore; restored defaults")
-        restored[RESTORE_NOTICE_KEY] = {"restored_from": restored_from}
+        # A fresh id per restore: two restores with the same date (or both to
+        # defaults) are still different notices, so dismissing one keeps the other.
+        restored[RESTORE_NOTICE_KEY] = {"restored_from": restored_from, "id": uuid.uuid4().hex}
         return restored
 
     def _refresh_last_good_locked(self, settings: dict) -> dict:
@@ -366,13 +369,17 @@ class Config:
                 if out["keyboard_shortcut"] is not None
                 else defaults["keyboard_shortcut"]
             )
-        if RESTORED_DEFAULTS_KEY in out:
-            out[RESTORED_DEFAULTS_KEY] = out[RESTORED_DEFAULTS_KEY] is True
+        # Always a stored bool (absent means False), so a value read from disk
+        # replaces a stale True held by another running instance.
+        out[RESTORED_DEFAULTS_KEY] = out.get(RESTORED_DEFAULTS_KEY) is True
         if RESTORE_NOTICE_KEY in out:
             notice = out[RESTORE_NOTICE_KEY]
             if isinstance(notice, dict):
-                src = notice.get("restored_from")
-                out[RESTORE_NOTICE_KEY] = {"restored_from": str(src) if src else None}
+                src, nid = notice.get("restored_from"), notice.get("id")
+                out[RESTORE_NOTICE_KEY] = {
+                    "restored_from": str(src) if src else None,
+                    "id": str(nid) if nid else None,
+                }
             else:
                 out[RESTORE_NOTICE_KEY] = None
         return out
@@ -410,7 +417,8 @@ class Config:
                     merged = {**self.config, **on_disk, **changed}
                 if any(k not in _NOT_USER_SETTINGS for k in changed):
                     # The user chose settings: these are no longer bare defaults.
-                    merged.pop(RESTORED_DEFAULTS_KEY, None)
+                    # Written as False (not removed): other instances then read it.
+                    merged[RESTORED_DEFAULTS_KEY] = False
                 self._write_json(self.config_path, merged)
                 # The file now holds merged: record that before the folder sync,
                 # so a sync failure cannot leave a stale baseline behind.

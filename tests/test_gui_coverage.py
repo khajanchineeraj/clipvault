@@ -466,7 +466,7 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertEqual(banner.get_button_label(), "OK")
         # Another process restores again while this banner is up: OK keeps
         # that newer notice and shows it, instead of hiding it unseen.
-        newer = {"restored_from": "2026-12-06T10:00:00+05:30"}
+        newer = {"restored_from": "2026-12-06T10:00:00+05:30", "id": "later-restore"}
         on_disk = json.loads(self.config.config_path.read_text(encoding="utf-8"))
         on_disk[RESTORE_NOTICE_KEY] = newer
         self.config.config_path.write_text(json.dumps(on_disk), encoding="utf-8")

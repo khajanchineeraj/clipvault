@@ -268,7 +268,8 @@ class TestConfigSaveSafety(unittest.TestCase):
         cfg = Config(config_path=self.path)
         self.assertEqual(cfg.max_history, 1000)
         notice = json.loads(self.path.read_text(encoding="utf-8"))[config_mod.RESTORE_NOTICE_KEY]
-        self.assertEqual(notice, {"restored_from": None})
+        self.assertIsNone(notice["restored_from"])
+        self.assertTrue(notice["id"])
         self.assertIn("default settings", config_mod.restore_notice_message(notice))
 
     def test_damage_while_running_restores_copy_and_keeps_new_edit(self):
@@ -311,7 +312,8 @@ class TestConfigSaveSafety(unittest.TestCase):
         good.write_text("[1]", encoding="utf-8")
         self.path.write_text("{bad", encoding="utf-8")
         notice = Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY)
-        self.assertEqual(notice, {"restored_from": None})
+        self.assertIsNone(notice["restored_from"])
+        self.assertTrue(notice["id"])
 
     def test_file_fixed_or_removed_while_waiting_for_the_lock(self):
         self.dir.mkdir(parents=True)
@@ -418,7 +420,7 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.path.write_text("{bad", encoding="utf-8")
         cfg.load()
         self.assertEqual(cfg.auto_clear_seconds, 30)
-        self.assertEqual(cfg.get(config_mod.RESTORE_NOTICE_KEY), {"restored_from": None})
+        self.assertIsNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
 
     def test_too_deeply_nested_json_counts_as_damaged(self):
         """JSON nested too deep to decode raises RecursionError: treat it as damage."""
@@ -439,7 +441,7 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.path.write_text(deep, encoding="utf-8")
         cfg = Config(config_path=self.path)
         self.assertEqual(cfg.max_history, 1000)
-        self.assertEqual(cfg.get(config_mod.RESTORE_NOTICE_KEY), {"restored_from": None})
+        self.assertIsNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
 
     def test_dismissing_a_notice_keeps_a_newer_restore(self):
         """OK clears the notice the user saw, not a later restore by another process."""
@@ -447,7 +449,7 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.path.write_text("{bad", encoding="utf-8")
         gui = Config(config_path=self.path)
         seen = gui.get(config_mod.RESTORE_NOTICE_KEY)
-        newer = {"restored_from": "2026-12-06T10:00:00+05:30"}
+        newer = {"restored_from": "2026-12-06T10:00:00+05:30", "id": "later-restore"}
         on_disk = json.loads(self.path.read_text(encoding="utf-8"))
         on_disk[config_mod.RESTORE_NOTICE_KEY] = newer  # another process restored again
         self.path.write_text(json.dumps(on_disk), encoding="utf-8")
@@ -476,7 +478,7 @@ class TestConfigSaveSafety(unittest.TestCase):
 
         with mock.patch.object(Config, "_write_json", fail_active):
             gui.clear_restore_notice(seen)  # save fails; the edit stays pending
-        newer = {"restored_from": "2026-12-06T10:00:00+05:30"}
+        newer = {"restored_from": "2026-12-06T10:00:00+05:30", "id": "later-restore"}
         on_disk = json.loads(self.path.read_text(encoding="utf-8"))
         on_disk[config_mod.RESTORE_NOTICE_KEY] = newer  # another process restored again
         self.path.write_text(json.dumps(on_disk), encoding="utf-8")
@@ -499,7 +501,8 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.assertIs(good[config_mod.RESTORED_DEFAULTS_KEY], True)
         self.path.write_text("{bad again", encoding="utf-8")
         notice = Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY)
-        self.assertEqual(notice, {"restored_from": None})
+        self.assertIsNone(notice["restored_from"])
+        self.assertTrue(notice["id"])
         self.assertIn("default settings", config_mod.restore_notice_message(notice))
         self.assertNotIn("saved on", config_mod.restore_notice_message(notice))
 
@@ -509,8 +512,9 @@ class TestConfigSaveSafety(unittest.TestCase):
         cfg = Config(config_path=self.path)
         self.assertIs(cfg.get(config_mod.RESTORED_DEFAULTS_KEY), True)
         cfg.set("max_history", 5)  # the user's own choice
-        self.assertNotIn(
-            config_mod.RESTORED_DEFAULTS_KEY, json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertIs(
+            json.loads(self.path.read_text(encoding="utf-8"))[config_mod.RESTORED_DEFAULTS_KEY],
+            False,
         )
         self.path.write_text("{bad again", encoding="utf-8")
         cfg = Config(config_path=self.path)
@@ -521,6 +525,36 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.dir.mkdir(parents=True)
         self.path.write_text(f'{{"{config_mod.RESTORED_DEFAULTS_KEY}": "yes"}}', encoding="utf-8")
         self.assertIs(Config(config_path=self.path).get(config_mod.RESTORED_DEFAULTS_KEY), False)
+
+    def test_two_restores_to_defaults_are_different_notices(self):
+        """Dismissing the first defaults restore keeps a second one unseen."""
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        gui = Config(config_path=self.path)  # first restore: defaults
+        first = gui.get(config_mod.RESTORE_NOTICE_KEY)
+        self.path.write_text("{bad again", encoding="utf-8")
+        second = Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY)
+        self.assertIsNone(second["restored_from"])  # also defaults, same text
+        self.assertNotEqual(first, second)
+        gui.clear_restore_notice(first)
+        self.assertEqual(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY), second)
+
+    def test_stale_instance_does_not_bring_back_the_defaults_flag(self):
+        """B saves a real setting; A's later dismissal must not re-mark defaults."""
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        a = Config(config_path=self.path)  # restores defaults, flag set
+        b = Config(config_path=self.path)
+        self.assertIs(a.get(config_mod.RESTORED_DEFAULTS_KEY), True)
+        b.set("max_history", 5)  # the user's choice, in another process
+        a.clear_restore_notice(a.get(config_mod.RESTORE_NOTICE_KEY))  # bookkeeping save
+        for path in (self.path, self.dir / "config.json.last-good"):
+            on_disk = json.loads(path.read_text(encoding="utf-8"))
+            self.assertIs(on_disk[config_mod.RESTORED_DEFAULTS_KEY], False, path.name)
+        self.path.write_text("{bad again", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 5)
+        self.assertIsNotNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
 
     def test_install_marker_write_failure_is_logged(self):
         with (
