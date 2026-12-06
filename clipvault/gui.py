@@ -702,20 +702,20 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self._ext_banner.set_revealed(False)
 
     def _on_restore_banner_dismiss(self, *_args):
-        from .config import RESTORE_NOTICE_KEY
-
         self._restore_banner.set_revealed(False)
         if self.config:
-            self.config.set(RESTORE_NOTICE_KEY, None)
+            # Clears only the notice shown; a newer restore is shown next.
+            self.config.clear_restore_notice(getattr(self, "_restore_notice_shown", None))
+            self._update_restore_banner()
 
     def _update_restore_banner(self):
         if not hasattr(self, "_restore_banner"):
             return
         from .config import RESTORE_NOTICE_KEY, restore_notice_message
 
-        message = (
-            restore_notice_message(self.config.get(RESTORE_NOTICE_KEY)) if self.config else None
-        )
+        notice = self.config.get(RESTORE_NOTICE_KEY) if self.config else None
+        self._restore_notice_shown = notice
+        message = restore_notice_message(notice)
         if message:
             self._restore_banner.set_title(message)
         self._restore_banner.set_revealed(bool(message))

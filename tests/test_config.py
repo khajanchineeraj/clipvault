@@ -420,6 +420,47 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.assertEqual(cfg.auto_clear_seconds, 30)
         self.assertEqual(cfg.get(config_mod.RESTORE_NOTICE_KEY), {"restored_from": None})
 
+    def test_too_deeply_nested_json_counts_as_damaged(self):
+        """JSON nested too deep to decode raises RecursionError: treat it as damage."""
+        deep = '{"max_history": ' + "[" * 100000 + "]" * 100000 + "}"
+        good = self.dir / "config.json.last-good"
+        Config(config_path=self.path).set("max_history", 77)
+        # Damaged active file: restored from the copy, like any other damage.
+        self.path.write_text(deep, encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 77)
+        self.assertIsNotNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
+        # A clean active file refreshes a copy that is itself too deep.
+        good.write_text(deep, encoding="utf-8")
+        Config(config_path=self.path)
+        self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["max_history"], 77)
+        # Both too deep: back to defaults.
+        good.write_text(deep, encoding="utf-8")
+        self.path.write_text(deep, encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 1000)
+        self.assertEqual(cfg.get(config_mod.RESTORE_NOTICE_KEY), {"restored_from": None})
+
+    def test_dismissing_a_notice_keeps_a_newer_restore(self):
+        """OK clears the notice the user saw, not a later restore by another process."""
+        Config(config_path=self.path).set("max_history", 77)
+        self.path.write_text("{bad", encoding="utf-8")
+        gui = Config(config_path=self.path)
+        seen = gui.get(config_mod.RESTORE_NOTICE_KEY)
+        newer = {"restored_from": "2026-12-06T10:00:00+05:30"}
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        on_disk[config_mod.RESTORE_NOTICE_KEY] = newer  # another process restored again
+        self.path.write_text(json.dumps(on_disk), encoding="utf-8")
+        gui.clear_restore_notice(seen)
+        self.assertEqual(gui.get(config_mod.RESTORE_NOTICE_KEY), newer)
+        self.assertEqual(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY), newer)
+        gui.clear_restore_notice(newer)  # the user saw and dismissed that one too
+        self.assertIsNone(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY))
+        # Later saves are not conditional any more.
+        gui.set(config_mod.RESTORE_NOTICE_KEY, newer)
+        gui.set(config_mod.RESTORE_NOTICE_KEY, None)
+        self.assertIsNone(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY))
+
     def test_install_marker_write_failure_is_logged(self):
         with (
             mock.patch("pathlib.Path.write_text", side_effect=OSError("ro")),

@@ -127,6 +127,8 @@ class Config:
         # Keys passed to set() since the last save: they win over disk even
         # when the requested value equals the baseline.
         self._explicit: set[str] = set()
+        # Set by clear_restore_notice(): the notice the user dismissed.
+        self._dismissed_notice = None
 
     @property
     def last_good_path(self) -> Path:
@@ -215,7 +217,7 @@ class Config:
                 restored.update(loaded)
                 mtime = os.stat(self.last_good_path).st_mtime
                 restored_from = datetime.fromtimestamp(mtime).astimezone().isoformat()
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             pass
         if restored_from:
             logger.warning("Restored config from the last good copy")
@@ -249,7 +251,7 @@ class Config:
             with open(self.last_good_path, encoding="utf-8") as f:
                 if self._coerce_loaded(json.load(f)) == current:
                     return
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, ValueError, RecursionError, TypeError, AttributeError):
             pass
         try:
             self._write_json(self.last_good_path, current)
@@ -374,6 +376,14 @@ class Config:
                     merged = {**self.config, **restored, **changed}
                     merged[RESTORE_NOTICE_KEY] = restored[RESTORE_NOTICE_KEY]
                 elif on_disk is not None:
+                    newer = on_disk.get(RESTORE_NOTICE_KEY)
+                    if self._dismissed_notice is not None and newer not in (
+                        None,
+                        self._dismissed_notice,
+                    ):
+                        # Another process restored again after the user saw the
+                        # banner: keep that notice for the user to see.
+                        changed.pop(RESTORE_NOTICE_KEY, None)
                     merged = {**self.config, **on_disk, **changed}
                 self._write_json(self.config_path, merged)
                 # The file now holds merged: record that before the folder sync,
@@ -401,7 +411,7 @@ class Config:
             return None
         except OSError:
             return _UNREADABLE
-        except ValueError:
+        except (ValueError, RecursionError):  # bad JSON, or nested too deep to decode
             return _MALFORMED
         return self._coerce_loaded(loaded) if isinstance(loaded, dict) else _MALFORMED
 
@@ -412,6 +422,18 @@ class Config:
         self.config[key] = value
         self._explicit.add(key)
         self.save()
+
+    def clear_restore_notice(self, seen) -> None:
+        """Clear the settings-restored notice the user dismissed (``seen``).
+
+        A different notice already on disk (a later restore by another process)
+        is kept and loaded instead, so that restore is not hidden unseen.
+        """
+        self._dismissed_notice = seen
+        try:
+            self.set(RESTORE_NOTICE_KEY, None)
+        finally:
+            self._dismissed_notice = None
 
     @property
     def max_history(self) -> int:

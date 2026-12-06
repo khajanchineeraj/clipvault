@@ -7,6 +7,7 @@ X11. Mocks only D-Bus/daemon boundaries (FakeMonitor / FakeDaemon).
 from __future__ import annotations
 
 import base64
+import json
 import os
 import struct
 import tempfile
@@ -24,7 +25,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
 from clipvault.autoclear import AutoClearManager  # noqa: E402
-from clipvault.config import RESTORE_NOTICE_KEY, Config  # noqa: E402
+from clipvault.config import RESTORE_NOTICE_KEY, Config, restore_notice_message  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
 from clipvault.gui import (  # noqa: E402
     ClipboardHistoryRow,
@@ -463,7 +464,16 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertIn("restored the settings saved on", banner.get_title())
         # Press the banner's own OK button through GTK.
         self.assertEqual(banner.get_button_label(), "OK")
+        # Another process restores again while this banner is up: OK keeps
+        # that newer notice and shows it, instead of hiding it unseen.
+        newer = {"restored_from": "2026-12-06T10:00:00+05:30"}
+        on_disk = json.loads(self.config.config_path.read_text(encoding="utf-8"))
+        on_disk[RESTORE_NOTICE_KEY] = newer
+        self.config.config_path.write_text(json.dumps(on_disk), encoding="utf-8")
         _banner_button(banner).emit("clicked")  # banner.config_restore_ok
+        self.assertTrue(banner.get_revealed())
+        self.assertEqual(banner.get_title(), restore_notice_message(newer))
+        _banner_button(banner).emit("clicked")
         self.assertFalse(banner.get_revealed())
         self.assertIsNone(Config().get(RESTORE_NOTICE_KEY))
         self.win._update_restore_banner()
