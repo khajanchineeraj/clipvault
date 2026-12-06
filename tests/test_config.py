@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
+from clipvault import config as config_mod
 from clipvault import whats_new
 from clipvault.config import Config
 
@@ -147,14 +150,25 @@ class TestConfigSaveSafety(unittest.TestCase):
         with (
             mock.patch(
                 "clipvault.config.os.replace",
-                side_effect=lambda *a: (calls.append("replace"), real_replace(*a)),
+                side_effect=lambda *a: (
+                    calls.append(("replace", Path(a[1]).name)),
+                    real_replace(*a),
+                ),
             ),
             mock.patch(
                 "clipvault.config._fsync_dir", side_effect=lambda d: calls.append(("fsync", d))
             ),
         ):
             cfg.set("max_history", 5)
-        self.assertEqual(calls, ["replace", ("fsync", self.dir)])
+        # config.json first and durable, then the last good copy.
+        self.assertEqual(
+            calls,
+            [
+                ("replace", "config.json"),
+                ("fsync", self.dir),
+                ("replace", "config.json.last-good"),
+            ],
+        )
 
     def test_reload_is_not_mistaken_for_a_local_edit(self):
         """A GUI reload must not later write Show everything back on."""
@@ -192,10 +206,21 @@ class TestConfigSaveSafety(unittest.TestCase):
     def test_malformed_recovery_failure_keeps_active_file(self):
         self.dir.mkdir(parents=True)
         self.path.write_text("{bad", encoding="utf-8")
-        cfg = Config(config_path=self.path)
-        with mock.patch("clipvault.config.os.replace", side_effect=OSError("busy")):
+        real_replace = __import__("os").replace
+
+        def fail_final_replace(src, dst):
+            # Only the step that puts the new file in place fails; the backup
+            # copy and any temp files still behave normally.
+            if Path(dst) == self.path:
+                raise OSError("busy")
+            return real_replace(src, dst)
+
+        with mock.patch("clipvault.config.os.replace", side_effect=fail_final_replace):
+            cfg = Config(config_path=self.path)
             cfg.set("whats_new_seen_version", "9.9.9")
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{bad")
+        self.assertEqual(len(list(self.dir.glob("config.json.corrupt-*"))), 1)
+        self.assertEqual(self._leftover_tmp(), [])
 
     def test_reload_after_failed_save_drops_pending_edit(self):
         """A failed save must not leave a stale pending edit that a reload keeps."""
@@ -221,12 +246,152 @@ class TestConfigSaveSafety(unittest.TestCase):
         on_disk = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(on_disk["max_history"], 9)
 
+    def test_malformed_file_is_restored_from_last_good_copy(self):
+        Config(config_path=self.path).set("max_history", 77)
+        os.utime(self.dir / "config.json.last-good", (1796000000, 1796000000))
+        self.path.write_text('{"max_history": 5,', encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 77)
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["max_history"], 77)
+        notice = on_disk[config_mod.RESTORE_NOTICE_KEY]
+        expected = datetime.fromtimestamp(1796000000).astimezone()
+        self.assertEqual(datetime.fromisoformat(notice["restored_from"]), expected)
+        message = config_mod.restore_notice_message(cfg.get(config_mod.RESTORE_NOTICE_KEY))
+        self.assertIn(f"{expected.day} {expected.strftime('%b %Y, %H:%M')}", message)
+        self.assertNotIn("json", message.lower())
+        self.assertEqual(len(list(self.dir.glob("config.json.corrupt-*"))), 1)
+
+    def test_malformed_file_without_copy_goes_back_to_defaults(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text("[1, 2]", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 1000)
+        notice = json.loads(self.path.read_text(encoding="utf-8"))[config_mod.RESTORE_NOTICE_KEY]
+        self.assertEqual(notice, {"restored_from": None})
+        self.assertIn("default settings", config_mod.restore_notice_message(notice))
+
+    def test_damage_while_running_restores_copy_and_keeps_new_edit(self):
+        cfg = Config(config_path=self.path)
+        cfg.set("max_history", 77)
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg.set("auto_clear_seconds", 10)
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["max_history"], 77)
+        self.assertEqual(on_disk["auto_clear_seconds"], 10)
+        self.assertIsNotNone(on_disk[config_mod.RESTORE_NOTICE_KEY]["restored_from"])
+
+    def test_dismissed_notice_is_not_brought_back_by_the_copy(self):
+        Config(config_path=self.path).set("max_history", 77)
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        cfg.set(config_mod.RESTORE_NOTICE_KEY, None)
+        good = json.loads((self.dir / "config.json.last-good").read_text(encoding="utf-8"))
+        self.assertNotIn(config_mod.RESTORE_NOTICE_KEY, good)
+        self.assertIsNone(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY))
+
+    def test_clean_load_creates_missing_copy_dated_by_the_file(self):
+        """Upgrades from versions without the copy get one on the first read."""
+        self.dir.mkdir(parents=True)
+        self.path.write_text('{"max_history": 33}', encoding="utf-8")
+        os.utime(self.path, (1795000000, 1795000000))
+        Config(config_path=self.path)
+        good = self.dir / "config.json.last-good"
+        self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["max_history"], 33)
+        self.assertEqual(int(good.stat().st_mtime), 1795000000)
+
+    def test_recovery_edge_cases(self):
+        good = self.dir / "config.json.last-good"
+        # Unreadable config.json (a directory): left alone, defaults in memory.
+        self.dir.mkdir(parents=True)
+        self.path.mkdir()
+        self.assertEqual(Config(config_path=self.path).max_history, 1000)
+        self.path.rmdir()
+        # Last good copy that is JSON but not an object: back to defaults.
+        good.write_text("[1]", encoding="utf-8")
+        self.path.write_text("{bad", encoding="utf-8")
+        notice = Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY)
+        self.assertEqual(notice, {"restored_from": None})
+
+    def test_file_fixed_or_removed_while_waiting_for_the_lock(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        fixed = {"max_history": 3}
+        with mock.patch.object(Config, "_read_disk", side_effect=[config_mod._MALFORMED, fixed]):
+            self.assertEqual(Config(config_path=self.path).max_history, 3)
+        with mock.patch.object(Config, "_read_disk", side_effect=[config_mod._MALFORMED, None]):
+            self.assertEqual(Config(config_path=self.path).max_history, 1000)
+        self.assertEqual(list(self.dir.glob("config.json.corrupt-*")), [])
+
+    def test_recovery_lock_failure_keeps_defaults(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        with mock.patch("clipvault.config.fcntl.flock", side_effect=OSError("nolock")):
+            cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 1000)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "{bad")
+
+    def test_stale_copy_is_refreshed_and_write_failures_are_logged(self):
+        cfg = Config(config_path=self.path)
+        cfg.set("max_history", 77)
+        good = self.dir / "config.json.last-good"
+        good.write_text('{"max_history": 1}', encoding="utf-8")
+        Config(config_path=self.path)
+        self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["max_history"], 77)
+        good.write_text('{"max_history": 1}', encoding="utf-8")
+        real = Config._write_json
+
+        def fail_copy(self_, path, data):
+            if path.name.endswith(".last-good"):
+                raise OSError("disk full")
+            return real(self_, path, data)
+
+        with (
+            mock.patch.object(Config, "_write_json", fail_copy),
+            self.assertLogs("clipvault.config", "ERROR") as logs,
+        ):
+            Config(config_path=self.path)  # refresh on load fails
+            cfg.set("max_history", 78)  # copy after save fails; the save still lands
+        self.assertEqual(len(logs.records), 2)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["max_history"], 78)
+
+    def test_install_marker_write_failure_is_logged(self):
+        with (
+            mock.patch("pathlib.Path.write_text", side_effect=OSError("ro")),
+            self.assertLogs("clipvault.config", "ERROR"),
+        ):
+            Config(config_path=self.path)
+
+    def test_notice_message_ignores_bad_values(self):
+        self.assertIsNone(config_mod.restore_notice_message(None))
+        self.assertIn(
+            "default settings", config_mod.restore_notice_message({"restored_from": "nope"})
+        )
+
     def test_headless_first_launch_then_gui_shows_no_notice(self):
         """A fresh install whose first launch never opens the window is not an upgrade."""
         Config(config_path=self.path)  # e.g. `clipvault status` creates the dir
         cfg = Config(config_path=self.path)  # later GUI session
         self.assertTrue(cfg.config_dir_existed_on_load)
+        marker = whats_new.install_marker_path(cfg).read_text(encoding="utf-8").strip()
+        self.assertEqual(marker, whats_new.__version__)
         self.assertFalse(whats_new.should_show_notice(cfg))
+
+    def test_headless_first_launch_then_upgrade_shows_notice_once(self):
+        """Installed (headless) at one version, window first opened after an upgrade."""
+        with mock.patch("clipvault.config.__version__", "0.3.8"):
+            Config(config_path=self.path)  # daemon/CLI on the installed version
+        cfg = Config(config_path=self.path)
+        self.assertTrue(whats_new.should_show_notice(cfg, version="0.3.9"))
+        whats_new.mark_notice_seen(cfg, version="0.3.9")
+        self.assertFalse(whats_new.should_show_notice(cfg, version="0.3.9"))
+
+    def test_legacy_marker_without_version_stays_quiet(self):
+        """0.3.8 wrote "1": treat it as installed at the running version."""
+        self.dir.mkdir(parents=True)
+        (self.dir / whats_new.INSTALL_MARKER_NAME).write_text("1\n", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertFalse(whats_new.should_show_notice(cfg, version="0.3.9"))
 
 
 if __name__ == "__main__":

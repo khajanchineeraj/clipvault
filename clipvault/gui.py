@@ -526,6 +526,13 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self._ext_banner.connect("button-clicked", self._on_ext_banner_dismiss)
         self.main_box.append(self._ext_banner)
 
+        # Shown after a damaged settings file was replaced, until dismissed.
+        self._restore_banner = Adw.Banner()
+        self._restore_banner.set_button_label("OK")
+        self._restore_banner.set_revealed(False)
+        self._restore_banner.connect("button-clicked", self._on_restore_banner_dismiss)
+        self.main_box.append(self._restore_banner)
+
         # Search + Incognito row
         search_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         search_row.set_margin_start(12)
@@ -694,6 +701,25 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             return
         self._ext_banner.set_revealed(False)
 
+    def _on_restore_banner_dismiss(self, *_args):
+        from .config import RESTORE_NOTICE_KEY
+
+        self._restore_banner.set_revealed(False)
+        if self.config:
+            self.config.set(RESTORE_NOTICE_KEY, None)
+
+    def _update_restore_banner(self):
+        if not hasattr(self, "_restore_banner"):
+            return
+        from .config import RESTORE_NOTICE_KEY, restore_notice_message
+
+        message = (
+            restore_notice_message(self.config.get(RESTORE_NOTICE_KEY)) if self.config else None
+        )
+        if message:
+            self._restore_banner.set_title(message)
+        self._restore_banner.set_revealed(bool(message))
+
     def _on_whats_new_banner_dismiss(self, *_args):
         from .whats_new import mark_notice_seen
 
@@ -737,6 +763,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         else:
             self.refresh_history()
             self._update_whats_new_banner()
+            self._update_restore_banner()
             GLib.idle_add(self.search_entry.grab_focus)
 
     def _on_unlock_activate(self, *_):
@@ -1043,12 +1070,15 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
                 row._on_delete_clicked(None)
             return True
         # Enter paste — do not steal Return from notice buttons (What's new,
-        # its Dismiss, the extension banner); they handle Return themselves.
+        # its Dismiss, the extension and restore banners); they handle Return themselves.
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             focus = self.get_focus()
             if focus is not None:
                 wn = getattr(self, "_whats_new_open_btn", None)
-                areas = [getattr(self, n, None) for n in ("_whats_new_box", "_ext_banner")]
+                areas = [
+                    getattr(self, n, None)
+                    for n in ("_whats_new_box", "_ext_banner", "_restore_banner")
+                ]
                 if focus is wn or any(
                     a is not None and (focus is a or focus.is_ancestor(a)) for a in areas
                 ):

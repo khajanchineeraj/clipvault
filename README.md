@@ -201,6 +201,8 @@ clipvault panic          # destructive — confirmation via running daemon or lo
 | Path | Purpose |
 |------|---------|
 | `~/.config/clipvault/config.json` | Preferences |
+| `~/.config/clipvault/config.json.last-good` | Copy of the last preferences that saved or loaded cleanly; restores a damaged `config.json` (the window says when) |
+| `~/.config/clipvault/config.json.corrupt-<time>` | Copy of a damaged `config.json`, kept for inspection |
 | `~/.local/share/clipvault/` | Encrypted DB, logs, local install tree |
 | `$XDG_RUNTIME_DIR/clipvault.pid` | Daemon PID file (`0600`, atomic write) |
 | `~/.config/systemd/user/clipvault.service` | User unit (source install) |

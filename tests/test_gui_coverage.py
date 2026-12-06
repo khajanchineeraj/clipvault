@@ -24,7 +24,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
 from clipvault.autoclear import AutoClearManager  # noqa: E402
-from clipvault.config import Config  # noqa: E402
+from clipvault.config import RESTORE_NOTICE_KEY, Config  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
 from clipvault.gui import (  # noqa: E402
     ClipboardHistoryRow,
@@ -163,6 +163,35 @@ def _find_buttons(widget):
         found.extend(_find_buttons(child))
         child = child.get_next_sibling()
     return found
+
+
+def _banner_button(banner):
+    """The banner's own action button (Adw.Banner keeps it internal)."""
+    buttons = [b for b in _find_buttons(banner) if b.get_label() == banner.get_button_label()]
+    assert len(buttons) == 1, buttons
+    return buttons[0]
+
+
+def _find_widget(widget, match):
+    if match(widget):
+        return widget
+    child = widget.get_first_child() if hasattr(widget, "get_first_child") else None
+    while child is not None:
+        found = _find_widget(child, match)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
+
+
+def _click_gesture(widget):
+    """The Gtk.GestureClick attached to ``widget``."""
+    controllers = widget.observe_controllers()
+    for i in range(controllers.get_n_items()):
+        ctl = controllers.get_item(i)
+        if isinstance(ctl, Gtk.GestureClick):
+            return ctl
+    raise AssertionError(f"no GestureClick on {widget}")
 
 
 class TestGuiCoverage(unittest.TestCase):
@@ -316,7 +345,11 @@ class TestGuiCoverage(unittest.TestCase):
         )
         self.assertTrue(masked._image_should_mask())
         self.assertIsNone(masked.thumb_picture)
-        masked._on_image_reveal_clicked(None, 1, 0, 0)
+        placeholder = _find_widget(
+            masked, lambda w: isinstance(w, Gtk.Label) and w.get_label() == "••••"
+        )
+        gesture = _click_gesture(placeholder)
+        gesture.emit("pressed", 1, 0.0, 0.0)  # row.image_reveal
         self.assertTrue(masked.revealed)
         self.assertEqual(changed["n"], 1)
 
@@ -419,6 +452,29 @@ class TestGuiCoverage(unittest.TestCase):
         self.win.history_list.select_row(show_row)
         show_row._on_row_state_flags(show_row, 0)
 
+    def test_config_restore_banner(self):
+        """A damaged settings file is restored, the window says so, OK hides it."""
+        self.config.set("max_history", 42)
+        self.config.config_path.write_text("{damaged", encoding="utf-8")
+        self.win._update_lock_visibility()  # reloads config, as opening the popup does
+        self.assertEqual(self.config.max_history, 42)
+        banner = self.win._restore_banner
+        self.assertTrue(banner.get_revealed())
+        self.assertIn("restored the settings saved on", banner.get_title())
+        # Press the banner's own OK button through GTK.
+        self.assertEqual(banner.get_button_label(), "OK")
+        _banner_button(banner).emit("clicked")  # banner.config_restore_ok
+        self.assertFalse(banner.get_revealed())
+        self.assertIsNone(Config().get(RESTORE_NOTICE_KEY))
+        self.win._update_restore_banner()
+        self.assertFalse(banner.get_revealed())
+        # No config: stays hidden.
+        cfg, self.win.config = self.win.config, None
+        self.win._update_restore_banner()
+        self.win._on_restore_banner_dismiss()
+        self.win.config = cfg
+        self.assertFalse(banner.get_revealed())
+
     def test_extension_banner_and_incognito_popover(self):
         # Blocked banner + dismiss
         self.daemon._extension_status = {
@@ -428,7 +484,7 @@ class TestGuiCoverage(unittest.TestCase):
         }
         self.win._update_extension_banner()
         self.assertTrue(self.win._ext_banner.get_revealed())
-        self.win._on_ext_banner_dismiss()
+        _banner_button(self.win._ext_banner).emit("clicked")  # banner.extension_dismiss
         self.assertTrue(self.config.get("extensions_disabled_banner_dismissed"))
         self.win._update_extension_banner()
         self.assertFalse(self.win._ext_banner.get_revealed())
@@ -442,7 +498,7 @@ class TestGuiCoverage(unittest.TestCase):
         }
         self.win._update_extension_banner()
         self.assertTrue(self.win._ext_banner.get_revealed())
-        self.win._on_ext_banner_dismiss()
+        _banner_button(self.win._ext_banner).emit("clicked")
         self.assertTrue(self.config.get("relogin_banner_dismissed"))
         self.win._update_extension_banner()
         self.assertFalse(self.win._ext_banner.get_revealed())
@@ -485,7 +541,7 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertTrue(self._pops)
         pop = self._pops[-1]
         labels = {b.get_label(): b for b in _find_buttons(pop.get_child())}
-        labels["15 minutes"].emit("clicked")
+        labels["15 minutes"].emit("clicked")  # window.incognito_duration
         self.assertEqual(self.daemon.enabled_minutes[-1], 15)
 
         # Cancel path (no daemon → config/monitor)
@@ -493,7 +549,7 @@ class TestGuiCoverage(unittest.TestCase):
         self._pops.clear()
         self.win._choose_incognito_duration()
         labels = {b.get_label(): b for b in _find_buttons(self._pops[-1].get_child())}
-        labels["Cancel"].emit("clicked")
+        labels["Cancel"].emit("clicked")  # window.incognito_cancel
         self.assertFalse(self.win.incognito_switch.get_active())
 
         # Until-off without daemon
@@ -589,7 +645,7 @@ class TestGuiCoverage(unittest.TestCase):
         self._dialogs.clear()
         self.win._on_row_changed("pin-memory", {"id": mem_entry.id})
         self.assertTrue(self._dialogs)
-        self._dialogs[-1].emit("response", "pin")
+        self._dialogs[-1].emit("response", "pin")  # dialog.persist_sensitive_confirm
         self.assertIsNone(self.mem.get(mem_entry.id))
 
         # Pin confirm when entry already gone
@@ -600,7 +656,7 @@ class TestGuiCoverage(unittest.TestCase):
         # Clear history dialog confirm
         self._dialogs.clear()
         self.win._on_clear_clicked(None)
-        self._dialogs[-1].emit("response", "clear")
+        self._dialogs[-1].emit("response", "clear")  # dialog.clear_confirm
 
         # Escape action + Enter paste on selected row
         self.storage.add_text("paste-me-please")
@@ -745,7 +801,7 @@ class TestGuiCoverage(unittest.TestCase):
         self._dialogs.clear()
         self.app.activate_action("panic", None)
         self.assertTrue(self._dialogs)
-        self._dialogs[-1].emit("response", "wipe")
+        self._dialogs[-1].emit("response", "wipe")  # dialog.panic_confirm
         self.assertEqual(self.daemon.panicked, 1)
 
         # command_line show path

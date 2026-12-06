@@ -180,6 +180,12 @@ actions:
     click_test: tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover
     source: clipvault/gui.py::_on_ext_banner_dismiss
 
+  - id: banner.config_restore_ok
+    surface: history-window
+    description: Acknowledge the notice that damaged settings were restored
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner
+    source: clipvault/gui.py::_on_restore_banner_dismiss
+
   - id: shortcut.escape
     surface: keyboard
     description: Escape hides the popup (app keeps running)
@@ -191,3 +197,33 @@ actions:
     description: clipvault show / shortcut presents the history window
     click_test: scripts/smoke_ui.py::show
     source: clipvault/gui.py::_on_show
+
+  - id: window.incognito_duration
+    surface: incognito-popover
+    description: Pick how long to pause recording (5/15/30/60 min or until off)
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover
+    source: clipvault/gui.py::_choose_incognito_duration._pick
+
+  - id: window.incognito_cancel
+    surface: incognito-popover
+    description: Cancel the pause-recording popover without pausing
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover
+    source: clipvault/gui.py::_choose_incognito_duration._cancel
+
+  - id: dialog.persist_sensitive_confirm
+    surface: confirm-dialog
+    description: Confirm pinning a memory-only sensitive item to disk
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist
+    source: clipvault/gui.py::_confirm_persist_sensitive.on_resp
+
+  - id: dialog.clear_confirm
+    surface: confirm-dialog
+    description: Confirm clearing the history
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist
+    source: clipvault/gui.py::_on_clear_clicked.on_resp
+
+  - id: dialog.panic_confirm
+    surface: confirm-dialog
+    description: Confirm the panic wipe
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic
+    source: clipvault/gui.py::_on_panic.on_resp

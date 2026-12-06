@@ -8,8 +8,10 @@ import os
 import shutil
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
+from . import __version__
 from .whats_new import INSTALL_MARKER_NAME
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,31 @@ logger = logging.getLogger(__name__)
 # or was read but is not a JSON object.
 _UNREADABLE = object()
 _MALFORMED = object()
+
+# Set when a damaged config.json was replaced; the window shows it until dismissed.
+RESTORE_NOTICE_KEY = "config_restore_notice"
+
+
+def restore_notice_message(notice) -> str | None:
+    """Plain-language banner text for a config restore notice, or None."""
+    if not isinstance(notice, dict):
+        return None
+    restored_from = notice.get("restored_from")
+    if restored_from:
+        try:
+            when = datetime.fromisoformat(str(restored_from)).astimezone()
+        except ValueError:
+            when = None
+        if when is not None:
+            stamp = f"{when.day} {when.strftime('%b %Y, %H:%M')}"
+            return (
+                "Your settings could not be read, so ClipVault restored "
+                f"the settings saved on {stamp}."
+            )
+    return (
+        "Your settings could not be read and no earlier copy was found, "
+        "so ClipVault went back to the default settings."
+    )
 
 
 def _fsync_dir(path: Path) -> None:
@@ -59,6 +86,8 @@ class Config:
         "extensions_disabled_banner_dismissed": False,
         # Last ClipVault version for which the What's new notice was dismissed
         "whats_new_seen_version": "",
+        # {"restored_from": ISO time or None} after a damaged config.json was replaced
+        RESTORE_NOTICE_KEY: None,
     }
 
     def __init__(self, config_path: Path | None = None):
@@ -77,7 +106,11 @@ class Config:
             # the directory (CLI, daemon or GUI). A later launch then never
             # mistakes this install for an upgrade.
             try:
-                (config_path.parent / INSTALL_MARKER_NAME).write_text("1\n", encoding="utf-8")
+                # The version that created the directory: What's new compares it
+                # with the running version when the window first opens.
+                (config_path.parent / INSTALL_MARKER_NAME).write_text(
+                    f"{__version__}\n", encoding="utf-8"
+                )
             except OSError as e:
                 logger.error(f"Failed to write install marker: {e}")
         # True if the config directory already existed (prior ClipVault use).
@@ -95,26 +128,126 @@ class Config:
         # when the requested value equals the baseline.
         self._explicit: set[str] = set()
 
+    @property
+    def last_good_path(self) -> Path:
+        """Copy of the last config.json that was read or written successfully."""
+        return self.config_path.with_name(f"{self.config_path.name}.last-good")
+
     def load(self):
-        if self.config_path.exists():
-            try:
-                with open(self.config_path, encoding="utf-8", errors="replace") as f:
-                    loaded = json.load(f)
-                if isinstance(loaded, dict):
-                    coerced = self._coerce_loaded(loaded)
-                    self.config.update(coerced)
-                    if hasattr(self, "_baseline"):
-                        # A reload is not a local edit: a later save must not
-                        # write these values back over a newer disk value.
-                        self._baseline.update(coerced)
-                        self._explicit.difference_update(coerced)
-                else:
-                    logger.error("Configuration root must be a JSON object; using defaults")
-                logger.info("Configuration loaded")
-            except Exception as e:
-                logger.error(f"Failed to load config: {e}")
-        else:
+        on_disk = self._read_disk()
+        if on_disk is None:
             logger.info("Using default configuration")
+            return
+        if on_disk is _UNREADABLE:
+            logger.error("Failed to load config: file is unreadable")
+            return
+        if on_disk is _MALFORMED:
+            on_disk = self._recover_malformed()
+            if on_disk is None:
+                return
+        else:
+            self._refresh_last_good(on_disk)
+        self.config.update(on_disk)
+        if hasattr(self, "_baseline"):
+            # A reload is not a local edit: a later save must not
+            # write these values back over a newer disk value.
+            self._baseline.update(on_disk)
+            self._explicit.difference_update(on_disk)
+        logger.info("Configuration loaded")
+
+    def _recover_malformed(self) -> dict | None:
+        """Replace a damaged config.json with the last good copy (or defaults).
+
+        Returns the settings now in effect, or None if the file was fixed or
+        removed meanwhile and there is nothing to apply.
+        """
+        lock_path = self.config_path.with_name(f".{self.config_path.name}.lock")
+        try:
+            with open(lock_path, "a", encoding="utf-8") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                on_disk = self._read_disk()
+                if on_disk is not _MALFORMED:
+                    # Another writer fixed or removed it while we waited.
+                    return on_disk if isinstance(on_disk, dict) else None
+                self._backup_malformed()
+                restored = self._restore_data()
+                try:
+                    self._write_json(self.config_path, restored)
+                except OSError as e:
+                    logger.error(f"Failed to replace damaged config: {e}")
+                return self._coerce_loaded(restored)
+        except OSError as e:
+            logger.error(f"Failed to recover config: {e}")
+            return None
+
+    def _backup_malformed(self) -> None:
+        # Copy (not move) the damaged file, so the active file stays in
+        # place until the replacement is ready; never overwrite a backup.
+        damaged = self.config_path.read_bytes()
+        for existing in self.config_path.parent.glob(f"{self.config_path.name}.corrupt-*"):
+            # A failed replace is retried on every load: keep one copy, not one per try.
+            with contextlib.suppress(OSError):
+                if existing.read_bytes() == damaged:
+                    return
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        backup = self.config_path.with_name(f"{self.config_path.name}.corrupt-{stamp}")
+        n = 1
+        while backup.exists():
+            backup = self.config_path.with_name(f"{self.config_path.name}.corrupt-{stamp}-{n}")
+            n += 1
+        shutil.copy2(self.config_path, backup)
+        logger.error(f"Config file was not valid JSON; kept a copy at {backup}")
+
+    def _restore_data(self) -> dict:
+        """Settings to put in place of a damaged file, with the user notice."""
+        restored, restored_from = {}, None
+        try:
+            with open(self.last_good_path, encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                restored = loaded
+                mtime = os.stat(self.last_good_path).st_mtime
+                restored_from = datetime.fromtimestamp(mtime).astimezone().isoformat()
+        except (OSError, ValueError):
+            pass
+        if restored_from:
+            logger.warning("Restored config from the last good copy")
+        else:
+            logger.warning("No usable config copy; restored defaults")
+        restored[RESTORE_NOTICE_KEY] = {"restored_from": restored_from}
+        return restored
+
+    def _refresh_last_good(self, settings: dict) -> None:
+        """Keep the last good copy in step with a config.json that read cleanly."""
+        current = {k: v for k, v in settings.items() if k != RESTORE_NOTICE_KEY}
+        try:
+            with open(self.last_good_path, encoding="utf-8") as f:
+                if self._coerce_loaded(json.load(f)) == current:
+                    return
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        try:
+            self._write_json(self.last_good_path, current)
+            # Date the copy by when those settings were saved, not by now.
+            st = os.stat(self.config_path)
+            os.utime(self.last_good_path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        except OSError as e:
+            logger.error(f"Failed to update the config backup copy: {e}")
+
+    def _write_json(self, path: Path, data: dict) -> None:
+        """Atomically replace ``path`` with ``data``; the folder sync is the caller's job."""
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_name, path)
+            tmp_name = None
+        finally:
+            if tmp_name is not None:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_name)
 
     def _coerce_loaded(self, loaded: dict) -> dict:
         """Keep unknown keys but coerce known ones to safe types."""
@@ -185,13 +318,19 @@ class Config:
                 if out["keyboard_shortcut"] is not None
                 else defaults["keyboard_shortcut"]
             )
+        if RESTORE_NOTICE_KEY in out:
+            notice = out[RESTORE_NOTICE_KEY]
+            if isinstance(notice, dict):
+                src = notice.get("restored_from")
+                out[RESTORE_NOTICE_KEY] = {"restored_from": str(src) if src else None}
+            else:
+                out[RESTORE_NOTICE_KEY] = None
         return out
 
     def save(self):
         changed = {k: v for k, v in self.config.items() if self._baseline.get(k, object()) != v}
         changed.update({k: self.config[k] for k in self._explicit if k in self.config})
         lock_path = self.config_path.with_name(f".{self.config_path.name}.lock")
-        tmp_name = None
         try:
             self.config_path.parent.mkdir(parents=True, exist_ok=True)
             with open(lock_path, "a", encoding="utf-8") as lock:
@@ -204,42 +343,29 @@ class Config:
                     logger.error("Failed to save config: existing file is unreadable")
                     return
                 if on_disk is _MALFORMED:
-                    # Copy (not move) the damaged file, so the active file stays in
-                    # place until the replacement is ready; never overwrite a backup.
-                    stamp = time.strftime("%Y%m%d-%H%M%S")
-                    backup = self.config_path.with_name(f"{self.config_path.name}.corrupt-{stamp}")
-                    n = 1
-                    while backup.exists():
-                        backup = self.config_path.with_name(
-                            f"{self.config_path.name}.corrupt-{stamp}-{n}"
-                        )
-                        n += 1
-                    shutil.copy2(self.config_path, backup)
-                    logger.error(f"Config file was not valid JSON; kept a copy at {backup}")
+                    # Damaged since we last read it: start from the last good copy,
+                    # then apply this copy's own edits on top.
+                    self._backup_malformed()
+                    restored = self._coerce_loaded(self._restore_data())
+                    merged = {**self.config, **restored, **changed}
+                    merged[RESTORE_NOTICE_KEY] = restored[RESTORE_NOTICE_KEY]
                 elif on_disk is not None:
                     merged = {**self.config, **on_disk, **changed}
-                fd, tmp_name = tempfile.mkstemp(
-                    prefix=f".{self.config_path.name}.", suffix=".tmp", dir=self.config_path.parent
-                )
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(merged, f, indent=2)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.replace(tmp_name, self.config_path)
-                tmp_name = None
+                self._write_json(self.config_path, merged)
                 # The file now holds merged: record that before the folder sync,
                 # so a sync failure cannot leave a stale baseline behind.
                 self.config = merged
                 self._baseline = dict(merged)
                 self._explicit.clear()
                 _fsync_dir(self.config_path.parent)
+                try:
+                    good = {k: v for k, v in merged.items() if k != RESTORE_NOTICE_KEY}
+                    self._write_json(self.last_good_path, good)
+                except OSError as e:
+                    logger.error(f"Failed to update the config backup copy: {e}")
             logger.info("Configuration saved")
         except Exception as e:
             logger.error(f"Failed to save config: {e}")
-        finally:
-            if tmp_name is not None:
-                with contextlib.suppress(OSError):
-                    os.unlink(tmp_name)
 
     def _read_disk(self):
         """Current on-disk settings (coerced); None when absent, _MALFORMED when
