@@ -122,6 +122,40 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.assertEqual(on_disk["auto_clear_seconds"], 10)
         self.assertEqual(on_disk["whats_new_seen_version"], "9.9.9")
 
+    def test_explicit_set_to_baseline_value_wins_over_disk(self):
+        """Turning auto-mask back on must stick even if another writer turned it off."""
+        gui = Config(config_path=self.path)
+        Config(config_path=self.path).set("auto_mask_secrets", False)
+        gui.set("auto_mask_secrets", True)
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertIs(on_disk["auto_mask_secrets"], True)
+        self.assertIs(Config(config_path=self.path).auto_mask_secrets, True)
+
+    def test_unreadable_existing_file_is_not_replaced(self):
+        """A failed read must not let a save overwrite settings it never saw."""
+        before = self._existing()
+        cfg = Config(config_path=self.path)
+        with mock.patch("clipvault.config.json.load", side_effect=OSError("EIO")):
+            cfg.set("whats_new_seen_version", "9.9.9")
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self._leftover_tmp(), [])
+
+    def test_save_syncs_directory_after_replace(self):
+        cfg = Config(config_path=self.path)
+        calls = []
+        real_replace = __import__("os").replace
+        with (
+            mock.patch(
+                "clipvault.config.os.replace",
+                side_effect=lambda *a: (calls.append("replace"), real_replace(*a)),
+            ),
+            mock.patch(
+                "clipvault.config._fsync_dir", side_effect=lambda d: calls.append(("fsync", d))
+            ),
+        ):
+            cfg.set("max_history", 5)
+        self.assertEqual(calls, ["replace", ("fsync", self.dir)])
+
     def test_headless_first_launch_then_gui_shows_no_notice(self):
         """A fresh install whose first launch never opens the window is not an upgrade."""
         Config(config_path=self.path)  # e.g. `clipvault status` creates the dir

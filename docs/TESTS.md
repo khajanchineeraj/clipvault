@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **699** tests.
+Total: **703** tests.
 
 | Test | Description |
 |------|-------------|
@@ -135,6 +135,9 @@ Total: **699** tests.
 | `tests.test_config.TestConfigSaveSafety.test_fsync_failure_keeps_original_and_removes_tmp` | test fsync failure keeps original and removes tmp |
 | `tests.test_config.TestConfigSaveSafety.test_replace_failure_keeps_original_and_removes_tmp` | test replace failure keeps original and removes tmp |
 | `tests.test_config.TestConfigSaveSafety.test_two_writers_keep_each_others_keys` | Daemon and CLI each hold a Config; neither save drops the other's key. |
+| `tests.test_config.TestConfigSaveSafety.test_explicit_set_to_baseline_value_wins_over_disk` | Turning auto-mask back on must stick even if another writer turned it off. |
+| `tests.test_config.TestConfigSaveSafety.test_unreadable_existing_file_is_not_replaced` | A failed read must not let a save overwrite settings it never saw. |
+| `tests.test_config.TestConfigSaveSafety.test_save_syncs_directory_after_replace` | test save syncs directory after replace |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_start_at_login_default_true` | test start at login default true |
@@ -321,6 +324,7 @@ Total: **699** tests.
 | `tests.test_lock.TestLockManager.test_auto_lock_disabled` | Test that auto-lock can be disabled. |
 | `tests.test_lock.TestLockManager.test_update_activity` | Test that activity updates reset auto-lock timer. |
 | `tests.test_lock.TestLockManager.test_config_persistence` | Test that configuration persists across instances. |
+| `tests.test_lock.TestLockManager.test_system_auth_persists_across_instances` | A restart must keep the system-password lock, not fall back to PIN mode. |
 | `tests.test_lock.TestLockManager.test_get_lock_status` | Test lock status reporting. |
 | `tests.test_lock.TestLockManager.test_pin_hashing_deterministic` | Test that same PIN doesn't produce same hash (salt). |
 | `tests.test_lock.TestLockManager.test_pin_verification_timing_safe` | Test that PIN verification is timing-safe (constant time). |

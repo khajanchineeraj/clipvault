@@ -12,6 +12,18 @@ from .whats_new import INSTALL_MARKER_NAME
 
 logger = logging.getLogger(__name__)
 
+# _read_disk() result for a config file that exists but could not be read.
+_UNREADABLE = object()
+
+
+def _fsync_dir(path: Path) -> None:
+    """Make a rename inside ``path`` durable across a crash."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
 
 class Config:
     """Manages application configuration."""
@@ -75,6 +87,9 @@ class Config:
         # Values as last read from / written to disk; save() writes only keys
         # that differ, so concurrent writers (daemon, CLI) keep each other's keys.
         self._baseline = dict(self.config)
+        # Keys passed to set() since the last save: they win over disk even
+        # when the requested value equals the baseline.
+        self._explicit: set[str] = set()
 
     def load(self):
         if self.config_path.exists():
@@ -164,6 +179,7 @@ class Config:
 
     def save(self):
         changed = {k: v for k, v in self.config.items() if self._baseline.get(k, object()) != v}
+        changed.update({k: self.config[k] for k in self._explicit if k in self.config})
         lock_path = self.config_path.with_name(f".{self.config_path.name}.lock")
         tmp_name = None
         try:
@@ -172,6 +188,11 @@ class Config:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 merged = dict(self.config)
                 on_disk = self._read_disk()
+                if on_disk is _UNREADABLE:
+                    # The file is there but could not be read: replacing it would
+                    # overwrite settings we never saw with this copy's values.
+                    logger.error("Failed to save config: existing file is unreadable")
+                    return
                 if on_disk is not None:
                     merged = {**self.config, **on_disk, **changed}
                 fd, tmp_name = tempfile.mkstemp(
@@ -183,8 +204,10 @@ class Config:
                     os.fsync(f.fileno())
                 os.replace(tmp_name, self.config_path)
                 tmp_name = None
+                _fsync_dir(self.config_path.parent)
             self.config = merged
             self._baseline = dict(merged)
+            self._explicit.clear()
             logger.info("Configuration saved")
         except Exception as e:
             logger.error(f"Failed to save config: {e}")
@@ -193,12 +216,17 @@ class Config:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp_name)
 
-    def _read_disk(self) -> dict | None:
-        """Current on-disk settings (coerced), or None when absent or unreadable."""
+    def _read_disk(self):
+        """Current on-disk settings (coerced); None when absent or not valid JSON,
+        _UNREADABLE when the file exists but reading it failed."""
         try:
             with open(self.config_path, encoding="utf-8", errors="replace") as f:
                 loaded = json.load(f)
-        except (OSError, ValueError):
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return _UNREADABLE
+        except ValueError:
             return None
         return self._coerce_loaded(loaded) if isinstance(loaded, dict) else None
 
@@ -207,6 +235,7 @@ class Config:
 
     def set(self, key: str, value):
         self.config[key] = value
+        self._explicit.add(key)
         self.save()
 
     @property
