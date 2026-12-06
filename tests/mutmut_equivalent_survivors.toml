@@ -38,7 +38,6 @@ version = 3
 543 = "clipvault/lock.py:78:0 — config key XX-wrap; missing key defaults False"
 552 = "clipvault/lock.py:86:0 — log message text only; no behavioural assert on log strings"
 553 = "clipvault/lock.py:90:0 — log message text only; no behavioural assert on log strings"
-555 = "clipvault/lock.py:97:0 — save key XX-wrap; load uses .get default"
 559 = "clipvault/lock.py:103:0 — JSON dump whitespace indent only; loader ignores indent"
 561 = "clipvault/lock.py:109:0 — log message text only; no behavioural assert on log strings"
 567 = "clipvault/lock.py:124:0 — cleared pin_hash None→\"\"; both falsy"
