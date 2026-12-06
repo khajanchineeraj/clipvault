@@ -461,6 +461,33 @@ class TestConfigSaveSafety(unittest.TestCase):
         gui.set(config_mod.RESTORE_NOTICE_KEY, None)
         self.assertIsNone(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY))
 
+    def test_failed_dismissal_still_keeps_a_newer_restore(self):
+        """A dismissal whose save failed stays conditional until it is written."""
+        Config(config_path=self.path).set("max_history", 77)
+        self.path.write_text("{bad", encoding="utf-8")
+        gui = Config(config_path=self.path)
+        seen = gui.get(config_mod.RESTORE_NOTICE_KEY)
+        real = Config._write_json
+
+        def fail_active(self_, path, data):
+            if path == self.path:
+                raise OSError("disk full")
+            return real(self_, path, data)
+
+        with mock.patch.object(Config, "_write_json", fail_active):
+            gui.clear_restore_notice(seen)  # save fails; the edit stays pending
+        newer = {"restored_from": "2026-12-06T10:00:00+05:30"}
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        on_disk[config_mod.RESTORE_NOTICE_KEY] = newer  # another process restored again
+        self.path.write_text(json.dumps(on_disk), encoding="utf-8")
+        gui.set("max_history", 5)  # unrelated save retries the pending edit
+        on_disk = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk[config_mod.RESTORE_NOTICE_KEY], newer)
+        self.assertEqual(on_disk["max_history"], 5)
+        # An explicit, unconditional change still applies as before.
+        gui.set(config_mod.RESTORE_NOTICE_KEY, None)
+        self.assertIsNone(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY))
+
     def test_install_marker_write_failure_is_logged(self):
         with (
             mock.patch("pathlib.Path.write_text", side_effect=OSError("ro")),

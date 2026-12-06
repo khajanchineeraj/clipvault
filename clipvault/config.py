@@ -127,7 +127,9 @@ class Config:
         # Keys passed to set() since the last save: they win over disk even
         # when the requested value equals the baseline.
         self._explicit: set[str] = set()
-        # Set by clear_restore_notice(): the notice the user dismissed.
+        # Set by clear_restore_notice(): the notice the user dismissed. Kept
+        # until that clearing is saved (or dropped by a reload), so a retry
+        # after a failed save still keeps a newer restore notice.
         self._dismissed_notice = None
 
     @property
@@ -159,6 +161,9 @@ class Config:
             # write these values back over a newer disk value.
             self._baseline.update(on_disk)
             self._explicit.difference_update(on_disk)
+            if RESTORE_NOTICE_KEY in on_disk:
+                # A pending dismissal was dropped in favour of the file.
+                self._dismissed_notice = None
         logger.info("Configuration loaded")
 
     def _recover_malformed(self) -> dict | None:
@@ -391,6 +396,7 @@ class Config:
                 self.config = merged
                 self._baseline = dict(merged)
                 self._explicit.clear()
+                self._dismissed_notice = None
                 _fsync_dir(self.config_path.parent)
                 try:
                     good = {k: v for k, v in merged.items() if k != RESTORE_NOTICE_KEY}
@@ -419,6 +425,8 @@ class Config:
         return self.config.get(key, default)
 
     def set(self, key: str, value):
+        if key == RESTORE_NOTICE_KEY:
+            self._dismissed_notice = None  # an explicit change is unconditional
         self.config[key] = value
         self._explicit.add(key)
         self.save()
@@ -429,11 +437,10 @@ class Config:
         A different notice already on disk (a later restore by another process)
         is kept and loaded instead, so that restore is not hidden unseen.
         """
+        self.config[RESTORE_NOTICE_KEY] = None
+        self._explicit.add(RESTORE_NOTICE_KEY)
         self._dismissed_notice = seen
-        try:
-            self.set(RESTORE_NOTICE_KEY, None)
-        finally:
-            self._dismissed_notice = None
+        self.save()
 
     @property
     def max_history(self) -> int:
