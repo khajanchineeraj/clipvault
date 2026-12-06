@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **742** tests.
+Total: **746** tests.
 
 | Test | Description |
 |------|-------------|
@@ -167,6 +167,9 @@ Total: **742** tests.
 | `tests.test_config.TestConfigSaveSafety.test_too_deeply_nested_json_counts_as_damaged` | JSON nested too deep to decode raises RecursionError: treat it as damage. |
 | `tests.test_config.TestConfigSaveSafety.test_dismissing_a_notice_keeps_a_newer_restore` | OK clears the notice the user saw, not a later restore by another process. |
 | `tests.test_config.TestConfigSaveSafety.test_failed_dismissal_still_keeps_a_newer_restore` | A dismissal whose save failed stays conditional until it is written. |
+| `tests.test_config.TestConfigSaveSafety.test_restored_defaults_are_not_reported_as_saved_settings` | A copy that holds an earlier defaults restore is reported as defaults. |
+| `tests.test_config.TestConfigSaveSafety.test_choosing_a_setting_after_a_defaults_restore_dates_the_copy` | test choosing a setting after a defaults restore dates the copy |
+| `tests.test_config.TestConfigSaveSafety.test_restored_defaults_flag_is_a_strict_bool` | test restored defaults flag is a strict bool |
 | `tests.test_config.TestConfigSaveSafety.test_install_marker_write_failure_is_logged` | test install marker write failure is logged |
 | `tests.test_config.TestConfigSaveSafety.test_notice_message_ignores_bad_values` | test notice message ignores bad values |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
@@ -308,6 +311,7 @@ Total: **742** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
 | `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_restore_banner_appears_on_background_refreshes` | A history or tray refresh that restores damaged settings shows the |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
