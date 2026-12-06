@@ -452,12 +452,14 @@ if [[ ! -f dist/ci-report.md || ! -f dist/ci-report.junit.xml ]]; then
 fi
 
 stale_asset_proven() {
-  # True when dist/ holds this run's manifest and it does not list $1.
+  # True when dist/ holds this run's finished manifest and it does not list $1.
+  # Absence only counts in a manifest that reached its "complete=1" line.
   local name="$1" manifest=dist/ci-artifacts.manifest run_id
   run_id="$(cat "$REPORT_STAGE/run_id" 2>/dev/null || true)"
   [[ -n "$run_id" && -f "$manifest" ]] || return 1
   grep -qx "run_id=${run_id}" "$manifest" || return 1
   grep -qx "commit=${HEAD_SHA}" "$manifest" || return 1
+  grep -qx "complete=1" "$manifest" || return 1
   ! awk -v f="$name" '$2 == f { found = 1 } END { exit !found }' "$manifest"
 }
 

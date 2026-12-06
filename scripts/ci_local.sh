@@ -53,7 +53,7 @@ trap 'rm -f "$RESULTS_TSV"; rm -rf "$DETAIL_DIR"' EXIT
 DETAIL_ARTIFACTS=(unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout)
 # Never let a previous run's detail files attach to this run's report.
 mkdir -p dist
-for f in "${DETAIL_ARTIFACTS[@]}" ci-artifacts.manifest; do
+for f in "${DETAIL_ARTIFACTS[@]}" ci-artifacts.manifest ci-artifacts.manifest.tmp; do
   rm -f "dist/$f"
 done
 
@@ -92,10 +92,13 @@ worktree_tree() {
     # Isolate from the real index so we do not stage developer changes.
     if GIT_INDEX_FILE="$tmp_index" git read-tree HEAD >/dev/null 2>&1 \
       && GIT_INDEX_FILE="$tmp_index" git add -A >/dev/null 2>&1; then
-      tree="$(GIT_INDEX_FILE="$tmp_index" git write-tree 2>/dev/null || true)"
+      tree="$(GIT_INDEX_FILE="$tmp_index" git write-tree 2>/dev/null)" || tree=""
     fi
     rm -f "$tmp_index"
   fi
+  # No hash (unreadable file, git error): fail, so the caller cannot compare
+  # two empty results and call the tree unchanged.
+  [[ -n "$tree" ]] || return 1
   printf '%s' "$tree"
 }
 
@@ -103,11 +106,15 @@ worktree_tree() {
 # before any step runs, and require them unchanged after the steps that
 # produce release evidence (unit tests, mutation testing) and at report time.
 HEAD_SHA="$(git rev-parse HEAD)"
-TREE_AT_START="$(worktree_tree)"
+TREE_AT_START="$(worktree_tree)" || TREE_AT_START=""
 TREE_DRIFT=""
+# A missing hash (now or at the start) counts as drift: tree-stable then FAILs.
 check_tree_unchanged() {
-  if [[ -z "$TREE_DRIFT" ]] \
-    && { [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]] || [[ "$(worktree_tree)" != "$TREE_AT_START" ]]; }; then
+  local now
+  [[ -z "$TREE_DRIFT" ]] || return 0
+  if [[ -z "$TREE_AT_START" ]] || ! now="$(worktree_tree)"; then
+    TREE_DRIFT="$1 (tree hash unavailable)"
+  elif [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" || "$now" != "$TREE_AT_START" ]]; then
     TREE_DRIFT="$1"
   fi
 }
@@ -349,6 +356,8 @@ python3 ./scripts/write_ci_report.py \
   --ubuntu "$UBUNTU_IMAGES"
 # Bind this run's detail artifacts to its report: release_local.sh publishes
 # only files listed here with a matching run id, commit and hash.
+# Written to a temp file and renamed only after the closing "complete=1" line,
+# so an interrupted run never leaves a manifest that looks like a full list.
 RUN_ID="$(sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' dist/ci-report.md | head -1)"
 {
   echo "run_id=${RUN_ID}"
@@ -358,7 +367,9 @@ RUN_ID="$(sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' dist/ci-report.md | h
       (cd dist && sha256sum "$f")
     fi
   done
-} >dist/ci-artifacts.manifest
+  echo "complete=1"
+} >dist/ci-artifacts.manifest.tmp
+mv -f dist/ci-artifacts.manifest.tmp dist/ci-artifacts.manifest
 # Attach per-test detail + coverage artifacts when unit step produced them.
 if [[ -f dist/unit-tests.junit.xml ]]; then
   echo "Unit JUnit detail: dist/unit-tests.junit.xml"
