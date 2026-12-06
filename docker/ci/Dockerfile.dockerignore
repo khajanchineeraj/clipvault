@@ -1,0 +1,5 @@
+# Build context is the repo root; send only what the image needs.
+*
+!requirements.txt
+!requirements-dev.txt
+!docker/ci/entrypoint.sh

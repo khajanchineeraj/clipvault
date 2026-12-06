@@ -1,10 +1,32 @@
 """Configuration management for ClipVault."""
 
+import contextlib
+import fcntl
 import json
 import logging
+import os
+import shutil
+import tempfile
+import time
 from pathlib import Path
 
+from .whats_new import INSTALL_MARKER_NAME
+
 logger = logging.getLogger(__name__)
+
+# _read_disk() results for a config file that exists but could not be read,
+# or was read but is not a JSON object.
+_UNREADABLE = object()
+_MALFORMED = object()
+
+
+def _fsync_dir(path: Path) -> None:
+    """Make a rename inside ``path`` durable across a crash."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 class Config:
@@ -35,17 +57,43 @@ class Config:
         # One-time GNOME Wayland re-login banner after enabling the Shell extension
         "relogin_banner_dismissed": False,
         "extensions_disabled_banner_dismissed": False,
+        # Last ClipVault version for which the What's new notice was dismissed
+        "whats_new_seen_version": "",
     }
 
     def __init__(self, config_path: Path | None = None):
         if config_path is None:
             config_dir = Path.home() / ".config" / "clipvault"
+            config_dir_existed = config_dir.exists()
             config_dir.mkdir(parents=True, exist_ok=True)
             config_path = config_dir / "config.json"
+        else:
+            config_dir_existed = config_path.parent.exists()
+            config_path.parent.mkdir(parents=True, exist_ok=True)
 
         self.config_path = config_path
+        if not config_dir_existed:
+            # Fresh install: record it now, from whichever entry point created
+            # the directory (CLI, daemon or GUI). A later launch then never
+            # mistakes this install for an upgrade.
+            try:
+                (config_path.parent / INSTALL_MARKER_NAME).write_text("1\n", encoding="utf-8")
+            except OSError as e:
+                logger.error(f"Failed to write install marker: {e}")
+        # True if the config directory already existed (prior ClipVault use).
+        # What's new uses this with a marker file — not config.json existence —
+        # because upgrades may never have written config.json.
+        self.config_dir_existed_on_load = config_dir_existed
+        # Kept for compatibility; prefer config_dir_existed_on_load / install marker.
+        self.config_existed_on_load = config_path.exists()
         self.config = self.DEFAULT_CONFIG.copy()
         self.load()
+        # Values as last read from / written to disk; save() writes only keys
+        # that differ, so concurrent writers (daemon, CLI) keep each other's keys.
+        self._baseline = dict(self.config)
+        # Keys passed to set() since the last save: they win over disk even
+        # when the requested value equals the baseline.
+        self._explicit: set[str] = set()
 
     def load(self):
         if self.config_path.exists():
@@ -53,7 +101,13 @@ class Config:
                 with open(self.config_path, encoding="utf-8", errors="replace") as f:
                     loaded = json.load(f)
                 if isinstance(loaded, dict):
-                    self.config.update(self._coerce_loaded(loaded))
+                    coerced = self._coerce_loaded(loaded)
+                    self.config.update(coerced)
+                    if hasattr(self, "_baseline"):
+                        # A reload is not a local edit: a later save must not
+                        # write these values back over a newer disk value.
+                        self._baseline.update(coerced)
+                        self._explicit.difference_update(coerced)
                 else:
                     logger.error("Configuration root must be a JSON object; using defaults")
                 logger.info("Configuration loaded")
@@ -108,6 +162,8 @@ class Config:
         ):
             if key in out:
                 out[key] = as_bool(out[key], defaults[key])
+        if "whats_new_seen_version" in out and out["whats_new_seen_version"] is not None:
+            out["whats_new_seen_version"] = str(out["whats_new_seen_version"])
         if "incognito_duration_minutes" in out and out["incognito_duration_minutes"] is not None:
             try:
                 out["incognito_duration_minutes"] = int(out["incognito_duration_minutes"])
@@ -132,18 +188,79 @@ class Config:
         return out
 
     def save(self):
+        changed = {k: v for k, v in self.config.items() if self._baseline.get(k, object()) != v}
+        changed.update({k: self.config[k] for k in self._explicit if k in self.config})
+        lock_path = self.config_path.with_name(f".{self.config_path.name}.lock")
+        tmp_name = None
         try:
-            with open(self.config_path, "w") as f:
-                json.dump(self.config, f, indent=2)
+            self.config_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(lock_path, "a", encoding="utf-8") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                merged = dict(self.config)
+                on_disk = self._read_disk()
+                if on_disk is _UNREADABLE:
+                    # The file is there but could not be read: replacing it would
+                    # overwrite settings we never saw with this copy's values.
+                    logger.error("Failed to save config: existing file is unreadable")
+                    return
+                if on_disk is _MALFORMED:
+                    # Copy (not move) the damaged file, so the active file stays in
+                    # place until the replacement is ready; never overwrite a backup.
+                    stamp = time.strftime("%Y%m%d-%H%M%S")
+                    backup = self.config_path.with_name(f"{self.config_path.name}.corrupt-{stamp}")
+                    n = 1
+                    while backup.exists():
+                        backup = self.config_path.with_name(
+                            f"{self.config_path.name}.corrupt-{stamp}-{n}"
+                        )
+                        n += 1
+                    shutil.copy2(self.config_path, backup)
+                    logger.error(f"Config file was not valid JSON; kept a copy at {backup}")
+                elif on_disk is not None:
+                    merged = {**self.config, **on_disk, **changed}
+                fd, tmp_name = tempfile.mkstemp(
+                    prefix=f".{self.config_path.name}.", suffix=".tmp", dir=self.config_path.parent
+                )
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(merged, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_name, self.config_path)
+                tmp_name = None
+                # The file now holds merged: record that before the folder sync,
+                # so a sync failure cannot leave a stale baseline behind.
+                self.config = merged
+                self._baseline = dict(merged)
+                self._explicit.clear()
+                _fsync_dir(self.config_path.parent)
             logger.info("Configuration saved")
         except Exception as e:
             logger.error(f"Failed to save config: {e}")
+        finally:
+            if tmp_name is not None:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_name)
+
+    def _read_disk(self):
+        """Current on-disk settings (coerced); None when absent, _MALFORMED when
+        not a JSON object, _UNREADABLE when the file exists but reading it failed."""
+        try:
+            with open(self.config_path, encoding="utf-8", errors="replace") as f:
+                loaded = json.load(f)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return _UNREADABLE
+        except ValueError:
+            return _MALFORMED
+        return self._coerce_loaded(loaded) if isinstance(loaded, dict) else _MALFORMED
 
     def get(self, key: str, default=None):
         return self.config.get(key, default)
 
     def set(self, key: str, value):
         self.config[key] = value
+        self._explicit.add(key)
         self.save()
 
     @property

@@ -101,6 +101,26 @@ tracebacks in smoke logs. The Release workflow `needs:` the reusable test suite
 so a release cannot publish if tests fail. Only build-provenance attestation may
 stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTING.md).
 
+**Safeguards (required for PRs):**
+
+1. **Every fix needs a test.** `fix:` commits must include a regression that
+   fails on the parent tree (`scripts/check_fix_has_regression.py`). Opt out
+   only with `Regression-Test: not-applicable` + reason, or PR label
+   `skip-fix-regression` for non-behavioural work.
+2. **UI actions.** New buttons / menus / shortcuts / tray items → update
+   `tests/ui_actions.yaml` and add a real GUI click smoke marker.
+3. **Test plans.** Features get a short file under `docs/test-plans/` with
+   cases mapped to tests; CI checks the mapping.
+4. **Coverage floors.** Floors only ratchet up: never lower `.coveragerc`
+   `fail_under` or any entry in `tests/coverage_floors.toml`. Raise them with
+   `scripts/ratchet_coverage_floors.py`.
+5. **Mutation testing.** Security-critical modules run under mutmut in
+   **full** `ci_local` / `release_local` and a weekly GHA job — not on every
+   PR or `CLIPVAULT_CI_QUICK=1`. Survivors ≤ `tests/mutmut_threshold.txt`;
+   every survivor must be listed in `tests/mutmut_equivalent_survivors.toml`
+   with a reason or killed by a **behavioural** test (no source-literal
+   freezes).
+
 - Add unit tests for new features (same PR as the feature when practical)
 - Ensure all tests pass before submitting: `./scripts/run_unit_tests.sh`
 - Run static analysis locally: `ruff check` / `ruff format` and `bandit -r clipvault -ll`
@@ -211,11 +231,12 @@ python3 -m unittest tests.test_storage -v
 ./scripts/smoke_installed_deb.sh    # needs Docker
 ```
 
-**Coverage:** gated in CI via `.coveragerc` `fail_under` (see
-[docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept honest
-by `scripts/check_coverage_readme.py`. GTK widget trees (`gui.py`,
-`preferences.py`) are omitted from the floor and covered by smoke; everything
-else counts. Do not lower the floor without documenting why.
+**Coverage:** gated in CI via `.coveragerc` `fail_under` and per-file floors
+(see [docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept
+honest by `scripts/check_coverage_readme.py`. `gui.py`, `preferences.py`, and
+`tray_helper.py` are measured under Xvfb GUI smokes (not omitted). Security
+modules require 100% line+branch; other modules ≥85%; overall ≥90%. Floors
+are never lowered.
 
 #### Static analysis and warnings
 

@@ -38,6 +38,7 @@ def write_markdown(
     ubuntu: str,
     rows: list[tuple[str, str, str]],
     run_id: str,
+    tree: str = "",
 ) -> None:
     passed = sum(1 for _, s, _ in rows if s == "PASS")
     failed = sum(1 for _, s, _ in rows if s == "FAIL")
@@ -48,6 +49,7 @@ def write_markdown(
         "# ClipVault local CI report",
         "",
         f"- **Commit:** `{sha}`",
+        f"- **Tree:** `{tree or 'n/a'}`",
         f"- **Run ID:** `{run_id}`",
         f"- **Result:** `{result}`",
         f"- **Generated:** {now}",
@@ -72,6 +74,7 @@ def write_junit(
     sha: str,
     rows: list[tuple[str, str, str]],
     run_id: str,
+    tree: str = "",
 ) -> None:
     failures = sum(1 for _, s, _ in rows if s == "FAIL")
     suite = Element(
@@ -82,6 +85,7 @@ def write_junit(
         skipped=str(sum(1 for _, s, _ in rows if s == "SKIP")),
     )
     suite.set("commit", sha)
+    suite.set("tree", tree or "")
     suite.set("run_id", run_id)
     suite.set("result", "PASS" if failures == 0 else "FAIL")
     for name, status, note in rows:
@@ -101,6 +105,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--md", type=Path, required=True)
     p.add_argument("--junit", type=Path, required=True)
     p.add_argument("--sha", required=True)
+    p.add_argument(
+        "--tree",
+        default="",
+        help="git write-tree hash of the tested index (binds report to tree contents)",
+    )
     p.add_argument("--coverage", default="n/a")
     p.add_argument("--ubuntu", default="n/a")
     args = p.parse_args(argv)
@@ -114,8 +123,15 @@ def main(argv: list[str] | None = None) -> int:
         ubuntu=args.ubuntu,
         rows=rows,
         run_id=run_id,
+        tree=args.tree,
     )
-    write_junit(args.junit, sha=args.sha, rows=rows, run_id=run_id)
+    write_junit(
+        args.junit,
+        sha=args.sha,
+        rows=rows,
+        run_id=run_id,
+        tree=args.tree,
+    )
     print(f"Wrote {args.md} and {args.junit} (run_id={run_id})")
     return 0
 

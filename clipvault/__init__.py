@@ -1,6 +1,6 @@
 """ClipVault — secure offline clipboard history for Ubuntu/GNOME."""
 
-__version__ = "0.3.7"
+__version__ = "0.3.8"
 __author__ = "ClipVault Contributors"
 __description__ = "Secure, offline clipboard history manager for Ubuntu/GNOME"
 

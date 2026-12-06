@@ -1,0 +1,37 @@
+# CodeRabbit review guidance for ClipVault.
+# Offline / encrypted / no-AI product — flag regressions against those hard rules.
+
+language: en-US
+reviews:
+  profile: assertive
+  request_changes_workflow: true
+  high_level_summary: true
+  path_filters:
+    - "!dist/**"
+    - "!**/*.deb"
+    - "!docs/screenshots/**"
+  path_instructions:
+    - path: "clipvault/**/*.py"
+      instructions: |
+        Flag any behaviour change that lacks a corresponding unit test under tests/
+        or a real GUI smoke under scripts/smoke_*.py. Require updates to
+        tests/ui_actions.yaml when adding buttons, menu items, shortcuts, or tray
+        actions. Reject network, telemetry, or AI/ML code paths. Preserve encrypted
+        storage and memory-only sensitive handling.
+    - path: "tests/**"
+      instructions: |
+        Prefer hard-fail assertions. Do not suggest retries or flaky waits.
+        New regression tests for fix: commits must fail on the parent tree.
+    - path: "scripts/**"
+      instructions: |
+        CI scripts must hard-fail (no continue-on-error). Document new gates in
+        docs/TESTING.md and CONTRIBUTING.md.
+    - path: "docs/test-plans/**"
+      instructions: |
+        Every case: line must map to an existing test: or smoke: entry; CI enforces this.
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+      - "^cursor/.*$"

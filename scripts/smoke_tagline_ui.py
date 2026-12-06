@@ -3,12 +3,21 @@
 
 from __future__ import annotations
 
+# ACTION_MARKERS claimed only for controls this smoke actually activates.
+# Inventory: tests/ui_actions.yaml → prefs.show_everything / prefs.panic
+ACTION_MARKERS = (
+    "show_everything",
+    "panic",
+)
+
+
 import os
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 
 def main() -> int:
@@ -161,6 +170,68 @@ def main() -> int:
                 errors.append("Preferences missing show_everything row")
             else:
                 print("preferences show_everything row OK", flush=True)
+                # Exercise show_everything control (enable → confirm dialog → accept).
+                prefs.config.set("show_everything", False)
+                prefs._show_everything_row.set_active(False)
+                _pump(10)
+                prefs._show_everything_row.set_active(True)  # show_everything
+                _pump(30)
+                confirmed = False
+                for w in list(Gtk.Window.list_toplevels()):
+                    if isinstance(w, Adw.MessageDialog):
+                        w.emit("response", "enable")
+                        confirmed = True
+                        break
+                _pump(20)
+                if not confirmed:
+                    errors.append("show_everything confirm dialog did not appear")
+                if not prefs.config.show_everything:
+                    errors.append("show_everything remained off after enable")
+                else:
+                    print("show_everything activated OK", flush=True)
+                    # Restore default for later assertions / screenshots.
+                    prefs._show_everything_row.set_active(False)
+                    _pump(10)
+
+                # Exercise Panic Wipe button (daemon is None → handler is a no-op).
+                panic_btn = None
+
+                def _find_panic(widget):
+                    nonlocal panic_btn
+                    if panic_btn is not None:
+                        return
+                    if (
+                        isinstance(widget, Gtk.Button)
+                        and (widget.get_label() or "") == "Panic Wipe"
+                    ):
+                        panic_btn = widget
+                        return
+                    child = widget.get_first_child() if hasattr(widget, "get_first_child") else None
+                    while child is not None:
+                        _find_panic(child)
+                        child = (
+                            child.get_next_sibling() if hasattr(child, "get_next_sibling") else None
+                        )
+
+                _find_panic(prefs)
+                if panic_btn is None:
+                    errors.append("Preferences missing Panic Wipe button")
+                else:
+                    # Record the app action the button requests instead of
+                    # wiping anything: the handler forwards to daemon.app.
+                    requested = []
+                    prefs.daemon = SimpleNamespace(
+                        app=SimpleNamespace(
+                            activate_action=lambda name, param: requested.append((name, param))
+                        )
+                    )
+                    panic_btn.emit("clicked")  # panic
+                    _pump(10)
+                    prefs.daemon = None
+                    if requested != [("panic", None)]:
+                        errors.append(f"Panic Wipe requested {requested!r}, want panic action")
+                    else:
+                        print("panic clicked OK (panic action requested)", flush=True)
 
             about = Adw.AboutWindow(
                 application_name="ClipVault",

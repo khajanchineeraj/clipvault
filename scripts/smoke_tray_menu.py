@@ -8,6 +8,21 @@ paste-recent copies back; show_everything unmasks.
 
 from __future__ import annotations
 
+# ACTION_MARKERS claimed only for tray controls this smoke actually activates.
+# Inventory: tests/ui_actions.yaml → tray.open/pause/paste_recent/clear/panic/
+# preferences/quit (show_everything exercised via local payload builder).
+ACTION_MARKERS = (
+    "open",
+    "pause",
+    "paste_recent",
+    "clear",
+    "panic",
+    "preferences",
+    "quit",
+    "show_everything",
+)
+
+
 import json
 import os
 import struct
@@ -95,6 +110,35 @@ def _activate(action: str, param: str | None = None) -> None:
     else:
         params = GLib.Variant("(sava{sv})", (action, [GLib.Variant("s", param)], {}))
     bus.call_sync(APP_ID, APP_PATH, "org.gtk.Actions", "Activate", params, None, 0, 5000, None)
+
+
+def _app_on_bus() -> bool:
+    """True while the ClipVault application still owns its bus name."""
+    from gi.repository import GLib
+
+    from clipvault import APP_ID
+
+    reply = _bus().call_sync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameHasOwner",
+        GLib.Variant("(s)", (APP_ID,)),
+        GLib.VariantType("(b)"),
+        0,
+        5000,
+        None,
+    )
+    return bool(reply.unpack()[0])
+
+
+def _wait_app_gone(timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _app_on_bus():
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def _find_sni_menu() -> tuple[str, str] | None:
@@ -353,11 +397,24 @@ def main() -> int:
     payload = _describe_tray_recent()
     text_item = next((i for i in payload.get("items") or [] if i.get("kind") == "text"), None)
     if text_item and text_item.get("id"):
-        _activate("paste-recent", text_item["id"])
+        _activate("paste-recent", text_item["id"])  # paste_recent
         time.sleep(0.5)
         print("paste-recent activated for", text_item["id"], flush=True)
     else:
         errors.append("no text item to paste-recent")
+
+    # Activate non-destructive tray-mapped actions before SNI inspection.
+    def _try_activate(action: str, marker: str) -> None:
+        try:
+            _activate(action)
+            print(f"{marker} activated via {action} OK", flush=True)
+        except Exception as e:
+            errors.append(f"{marker} activate ({action}) failed: {e}")
+
+    _try_activate("toggle", "open")  # open
+    _try_activate("toggle-incognito", "pause")  # pause
+    _try_activate("preferences", "preferences")  # preferences
+    _try_activate("clear-history", "clear")  # clear
 
     # dbusmenu labels (if SNI menu discoverable)
     found = _find_sni_menu()
@@ -380,6 +437,27 @@ def main() -> int:
             "tray-recent action assertions still apply",
             flush=True,
         )
+
+    # Destructive tray actions last so earlier probes still see a live daemon.
+    try:
+        _activate("panic")  # panic
+        print("panic activated OK", flush=True)
+    except Exception as e:
+        errors.append(f"panic activate failed: {e}")
+    quit_error = None
+    try:
+        _activate("quit")  # quit
+    except Exception as e:
+        # The reply can be lost when the daemon exits mid-call; accept that
+        # only if the daemon really left the bus below.
+        quit_error = e
+    if _wait_app_gone():
+        print("quit activated OK (daemon left the bus)", flush=True)
+    elif quit_error is not None:
+        errors.append(f"quit activate failed: {quit_error}")
+    else:
+        errors.append("quit activated but the daemon is still on the bus")
+    _ = ACTION_MARKERS
 
     if errors:
         print("TRAY MENU SMOKE FAILED:", file=sys.stderr)

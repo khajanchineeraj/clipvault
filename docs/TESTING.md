@@ -1,4 +1,4 @@
-# Testing ClipVault (0.3.7)
+# Testing ClipVault (0.3.8)
 
 How ClipVault is tested, what each gate proves, and how to run everything.
 
@@ -8,16 +8,53 @@ fail CI. No `continue-on-error`, no “warn and proceed,” no retries-until-gre
 ## Run everything
 
 ```bash
-./scripts/ci_local.sh
+./scripts/ci_local.sh                 # full suite (includes mutmut)
+CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh   # PR-style: skips mutmut
 ```
 
-That is the single command that exercises the full local matrix (same intent as
-the reusable GitHub Actions test suite). Exit 0 only when every **required**
+Full `ci_local` is the release gate (same intent as the reusable GitHub Actions
+test suite **plus** mutation testing). Exit 0 only when every **required**
 step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
+`CLIPVAULT_CI_QUICK=1` skips mutmut for day-to-day / PR-style checks; mutation
+testing is release/full-ci + weekly only (see below).
 
-After a green run, `dist/ci-report.md` and `dist/ci-report.junit.xml` summarize
-pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
-`scripts/release_local.sh` attaches those reports to the GitHub Release.
+### Run everything in Docker (no host packages)
+
+```bash
+./scripts/ci_docker.sh                         # full suite (includes mutmut)
+CLIPVAULT_CI_QUICK=1 ./scripts/ci_docker.sh    # PR-style: skips mutmut
+```
+
+Builds `docker/ci/Dockerfile` (Ubuntu 24.04 pinned by digest, same apt set as
+the GitHub test suite plus GNOME Shell, sway and Debian build tools) and runs
+`ci_local.sh` in it as an unprivileged `ci` user with your uid. The host needs
+only Docker: no apt installs, no sudo, no pip. Steps that use `sudo` (GNOME
+Wayland smoke installs the `.deb`) do so inside the throwaway container.
+
+The container is `--privileged` and mounts the host Docker socket (nested
+installed-`.deb`, debian-sid and network-isolation steps run sibling
+containers), so it is host-root equivalent — dev machines only. The repo,
+its git common dir and `/tmp` are mounted at their host paths so nested
+`docker run -v` paths resolve. `CLIPVAULT_CI_QUICK`,
+`CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS`, `CLIPVAULT_FUZZ_SECONDS`, `CLIPVAULT_UPGRADE_FROM` and
+`CLIPVAULT_REPO_ACCESS_TOKEN` are forwarded by name only.
+
+After a green run, release-oriented artifacts under `dist/` include:
+
+| Artifact | Role |
+|----------|------|
+| `ci-report.md` / `ci-report.junit.xml` | High-level step summary (commit + **git tree** hash, run id, PASS/FAIL) |
+| `unit-tests.junit.xml` | Per-test unittest detail |
+| `coverage.xml` / `coverage.txt` | Coverage measurement used for the floor |
+
+`scripts/release_local.sh` attaches these to the GitHub Release when present.
+The high-level report’s **Tree** field is `git write-tree` at report time so a
+PASS pair is tied to the indexed tree that was tested (still not a full
+content-addressed package input set — see “Known limits” below).
+
+`docs/TESTS.md` is generated from test docstrings
+(`python3 scripts/generate_tests_md.py`). CI runs `--check` and **fails** if
+stale.
 
 ## Test groups (what each proves)
 
@@ -83,7 +120,22 @@ pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
 - **Command:** `./scripts/smoke_installed_deb.sh ubuntu:24.04` (also `25.10`, `26.04`)
 - **Proves:** The built package installs and smokes as a **non-root** user under
   Xvfb + `dbus-run-session` in clean Ubuntu containers. All three images are
-  required; none may be skipped when Docker is available.
+  required; none may be skipped when Docker is available. Destructive tray /
+  Preferences actions (panic, quit) run last, and tray quit must stop the daemon.
+
+### Upgrade matrix (previous release → HEAD, real GNOME Keyring)
+
+- **Command:** `./scripts/smoke_upgrade_deb.sh ubuntu:24.04` (also `25.10`, `26.04`;
+  optional second arg = previous tag, default: the highest `vX.Y.Z` tag older
+  than the current version; the Debian versions must compare as an upgrade)
+- **Proves:** The previous release `.deb` (built from its own tag) installs and
+  captures clips as a non-root user with an unlocked GNOME Keyring and **no**
+  `CLIPVAULT_FORCE_FILE_KEYRING`; `apt install` of the HEAD `.deb` upgrades in
+  place; afterwards the key still comes from the keyring (no `.keyfile`),
+  pre-upgrade history decrypts, the password-like clip is still detected for
+  masking, and the What's new notice is pending once and gone after dismiss.
+- **Not covered:** a real logged-in desktop — see the manual check in
+  [RELEASING.md](RELEASING.md).
 
 ### Debian sid (lintian + autopkgtest)
 
@@ -155,12 +207,132 @@ pass/fail counts, coverage %, Ubuntu images tested, and the commit SHA.
   ruleset visibility for GitHub to **return** `bypass_actors` (missing field →
   fail closed). Prefer Administration: **Read and write** on this repo.
 - **CI tooling only.** The ClipVault app itself must not use the network.
+- **Known limits (v0.3.7 CodeRabbit advisories — addressed or documented):**
+  1. **Reports vs immutable package inputs:** reports now record commit + 
+     `git write-tree`. They still do not hash every file that `build_deb.sh`
+     may copy from an unclean tree; `release_local.sh` already refuses dirty
+     trees. Concurrent writers in the same checkout remain out of scope.
+  2. **Early-probe token exposure:** `ci_local.sh` / `release_local.sh` capture
+     then **unset** policy tokens **before** docker probes and pip installs;
+     publication uses a separate `PUBLISH_TOKEN` only inside `gh_publish`.
+  3. **Release notes/assets atomicity:** new releases use one `gh release create`
+     with notes+assets. Existing-tag refresh **uploads assets first**, then
+     edits notes (checksums). GitHub has no transactional notes+assets API;
+     mid-failure requires a retry — never delete the release/tag.
+  4. **App grants outside the gate:** no PAT can inventory installed GitHub Apps
+     on a repo. The gate’s guarantee is **empty `bypass_actors` on
+     `protect-main`** plus deletion / non_fast_forward / pull_request rules —
+     not a full App-grant census. Documented here deliberately.
 
 ## Coverage floor
 
-- Tool: `coverage.py` via `scripts/run_unit_tests.sh`
-- Config: `.coveragerc` (`fail_under` — do not lower without updating this doc)
+- Tool: `coverage.py` via `scripts/run_unit_tests.sh` (unit discover **plus**
+  Xvfb GUI smokes so `gui.py` / `preferences.py` / `tray_helper.py` are
+  measured — they are **not** omitted).
+- Config: `.coveragerc` (`fail_under` — ratchet **up** only; never lowered).
+  Overall release target **≥90%**.
 - README shows the measured integer percent and a sync marker
+  (`<!-- COVERAGE_PCT:NN -->`).
+- **Per-file floors:** `tests/coverage_floors.toml` enforced by
+  `scripts/check_coverage_floors.py` (CI fails if any listed file or TOTAL
+  drops, and if a `clipvault/` module without an entry is below 85%). Raise
+  floors after improvements with `python3 scripts/ratchet_coverage_floors.py`
+  (never lowers; truncates so a floor never exceeds its measurement). Floors
+  are never lowered, and no listed floor may be below the tier minimum.
+- **Security-critical (100% line + branch):** `secrets`, `crypto`, `storage`,
+  `lock`, `memory_store`, `sandbox` — gated by
+  `scripts/check_security_coverage.py`.
+- **All other modules:** ≥85% each (gui/preferences/tray_helper included).
+- **Pragma exclusions:** every `# pragma: no cover` must have an inline reason
+  and an entry in `tests/coverage_exclusions.toml`
+  (`scripts/check_coverage_exclusions.py`).
+
+## UI action inventory
+
+- **File:** `tests/ui_actions.yaml` — every user-facing control (buttons, menu
+  items, shortcuts, tray items) with a mapped real GUI click test.
+- **Check:** `python3 scripts/check_ui_action_inventory.py`
+- **Fails when:** an inventory entry lacks a click test; any `self._on_*`
+  handler bound in `clipvault/gui.py` (signal `connect()`, action tables,
+  controllers) is not named **exactly** by an inventory `source`
+  (`path::handler`) and is not in the script's `NOT_USER_ACTIONS` list with a
+  reason; the statement tagged `# <marker>` in the smoke does not perform an
+  activation (`emit`, `activate_action`, `set_active`, a handler call, …) — a
+  name in `ACTION_MARKERS`, a docstring, a comment-only line or e.g.
+  `print("ready")  # marker` does not count. A `click_test` may also be a
+  dotted unittest id (`tests.test_mod.Class.test_x`) whose method is defined in
+  that class. Adding a button without an inventory row (or without a smoke)
+  fails CI.
+
+## Fix-commit regression gate
+
+- **Check:** `python3 scripts/check_fix_has_regression.py`
+- For each `fix:` / `fix(scope):` commit since the PR base (or merge-base with
+  `main`), CI runs the new/changed tests against the **parent** tree’s
+  `clipvault/` package and requires **at least one failing test method**
+  (`FAIL:`/`ERROR: test_…`). Import errors, `setUpClass`/`setUpModule` errors,
+  crashes and timeouts are harness errors, not proof.
+- **Opt-out (explicit only):**
+  - Commit body: `Regression-Test: not-applicable` plus a reason (prefer
+    relabeling as `docs:` / `chore:` instead), or
+  - PR label `skip-fix-regression` (non-behavioural fixes only), or
+  - `CLIPVAULT_SKIP_FIX_REGRESSION=1` for local emergencies.
+- Smoke-only fixes still need a unit regression when practical (smoke-only →
+  fail the gate so authors add a unit case).
+
+## Test plans (test-plan-first)
+
+- **Convention:** `docs/test-plans/<feature>.md` — short list of behaviours and
+  failure cases, each mapped to `test:` (unittest id) or `smoke:`
+  (`scripts/….py::marker`).
+- **Check:** `python3 scripts/check_test_plans.py`
+- Plans exist for eye/mask override, memory-only actions, and (on the What’s
+  new branch) What’s new.
+
+## Mutation testing
+
+Mutation testing is **not** on the PR / shared test-suite path. It runs only:
+
+| When | How |
+|------|-----|
+| Full local CI / release | `./scripts/ci_local.sh` (default) → `scripts/run_mutmut.sh`; `release_local.sh` always uses this |
+| Quick / PR-style local | `CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh` — **skips** mutmut |
+| Weekly scheduled GHA | `.github/workflows/mutmut.yml` (Mondays) + `workflow_dispatch` |
+| GHA release | `release.yml` calls `mutmut.yml` as a required job (separate from `test-suite.yml`) |
+
+- **Command:** `bash scripts/run_mutmut.sh`
+- **Isolation:** runs in a throwaway copy of the checkout (tracked + untracked,
+  not ignored) with an **empty** `.mutmut-cache` and freshly generated coverage,
+  so release and weekly evidence comes only from the current tests. The
+  developer checkout is never mutated, restored or cleaned. Timeout or
+  suspicious mutants fail the gate. This run's cache is kept as
+  `dist/mutmut-cache.sqlite`.
+- **Targets (default = all security-critical):** `secrets`, `crypto`,
+  `storage`, `lock`, `memory_store`, `sandbox`
+- **Kill rule:** survivors must be killed by **behavioural** assertions
+  (inputs→outputs, errors, boundaries, side effects) — not by reading the
+  module source and asserting exact lines/literals.
+- **Survivors:** every survivor must be killed **or** listed in
+  `tests/mutmut_equivalent_survivors.toml` under **`[equivalent]`** (truly no
+  observable behaviour change — e.g. log-message text) or
+  **`[accepted_untested]`** (behaviour can differ but is impractical to test
+  here — reason required per mutant). Each entry names one exact mutant as
+  `clipvault/file.py:LINE:INDEX — reason` (INDEX = mutmut's per-line mutation
+  index), so a new mutant on an allowlisted line is never allowed implicitly.
+  The gate fails on any unlisted survivor.
+  There is no residual/baseline allowlist.
+- **Threshold:** `tests/mutmut_threshold.txt` — surviving mutant count may only
+  go **down** within a methodology. After the v0.3.8 switch to behavioural-only
+  kills (no source-literal freezes), the floor was re-baselined to the
+  survivors of that run; further runs must ratchet down from there. Survivors
+  are written to `dist/mutmut-survivors.txt` and appended to `dist/ci-report.md`.
+
+## GUI click smoke
+
+- **Command:** `./scripts/smoke_gui_clicks.sh` (Xvfb)
+- **Proves:** real GTK clicks for eye/mask (disk + memory-only persistence),
+  search, pin, delete, filters, unlock, shortcuts, and related inventory
+  markers.
 
 ## Feature matrix notes
 

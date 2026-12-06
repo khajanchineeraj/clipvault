@@ -50,7 +50,11 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
         mask_row = Adw.SwitchRow()
         mask_row.set_title("Auto-mask passwords and secrets")
-        mask_row.set_subtitle("Hide passwords and secrets in clipboard previews")
+        mask_row.set_subtitle(
+            "When on (default), ClipVault hides text that looks like a password or "
+            "secret in the window and tray. Per-item Always mask / Always show still apply. "
+            "Show everything overrides this entirely."
+        )
         mask_row.set_active(self.config.auto_mask_secrets)
         mask_row.connect(
             "notify::active", lambda r, _: self.config.set("auto_mask_secrets", r.get_active())
@@ -60,8 +64,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
         show_all_row = Adw.SwitchRow()
         show_all_row.set_title("Show everything (no masking)")
         show_all_row.set_subtitle(
-            "Personal/home use: nothing is masked in the window, tray, or previews "
-            "(including items marked Always mask). Off by default."
+            "Personal/home use only. When on, nothing is masked anywhere — window, tray, "
+            "and previews — including items set to Always mask. Does not change how items "
+            "are stored. Off by default; asks for confirmation once."
         )
         show_all_row.set_active(self.config.show_everything)
         show_all_row.connect("notify::active", self._on_show_everything_changed)
