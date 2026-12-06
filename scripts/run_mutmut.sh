@@ -94,7 +94,13 @@ mutmut run \
 MUT_RC=${PIPESTATUS[0]}
 set -e
 # Keep this run's cache beside the report (the work copy is deleted on exit).
-cp -f .mutmut-cache "$ROOT/dist/mutmut-cache.sqlite" 2>/dev/null || true
+# If the archive copy fails, keep the work copy and fail: it is the only evidence.
+mkdir -p "$ROOT/dist"
+if ! cp -f .mutmut-cache "$ROOT/dist/mutmut-cache.sqlite"; then
+  trap - EXIT INT TERM
+  echo "ERROR: could not archive the mutmut cache to dist/; kept it in $WORK" >&2
+  exit 1
+fi
 
 # Bind the gate to this run: mutmut 2 sets bit 1 of its exit code on a fatal
 # error (bits 2/4/8 = survived/timeout/suspicious), and a completed run ends
