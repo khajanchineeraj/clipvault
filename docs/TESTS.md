@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **739** tests.
+Total: **741** tests.
 
 | Test | Description |
 |------|-------------|
@@ -164,6 +164,8 @@ Total: **739** tests.
 | `tests.test_config.TestConfigSaveSafety.test_clean_load_does_not_put_older_settings_in_the_copy` | A save between load's first read and the copy refresh must win. |
 | `tests.test_config.TestConfigSaveSafety.test_clean_load_refresh_skips_damage_and_lock_failure` | test clean load refresh skips damage and lock failure |
 | `tests.test_config.TestConfigSaveSafety.test_restore_without_copy_resets_a_running_instance` | Defaults mean every key: a running instance's own values do not survive. |
+| `tests.test_config.TestConfigSaveSafety.test_too_deeply_nested_json_counts_as_damaged` | JSON nested too deep to decode raises RecursionError: treat it as damage. |
+| `tests.test_config.TestConfigSaveSafety.test_dismissing_a_notice_keeps_a_newer_restore` | OK clears the notice the user saw, not a later restore by another process. |
 | `tests.test_config.TestConfigSaveSafety.test_install_marker_write_failure_is_logged` | test install marker write failure is logged |
 | `tests.test_config.TestConfigSaveSafety.test_notice_message_ignores_bad_values` | test notice message ignores bad values |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
