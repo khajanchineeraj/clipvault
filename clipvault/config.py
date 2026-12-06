@@ -23,6 +23,22 @@ _MALFORMED = object()
 
 # Set when a damaged config.json was replaced; the window shows it until dismissed.
 RESTORE_NOTICE_KEY = "config_restore_notice"
+# True while the settings in effect are defaults put in place by a restore
+# (no usable copy). Kept in the backup copy, so restoring that copy later is
+# reported as defaults, not as settings the user saved. Cleared by the first
+# save that changes a real setting.
+RESTORED_DEFAULTS_KEY = "restored_defaults"
+# Bookkeeping keys: saving them is not the user choosing settings.
+_NOT_USER_SETTINGS = frozenset(
+    {
+        RESTORE_NOTICE_KEY,
+        RESTORED_DEFAULTS_KEY,
+        "whats_new_seen_version",
+        "whats_new_last_running_version",
+        "relogin_banner_dismissed",
+        "extensions_disabled_banner_dismissed",
+    }
+)
 
 
 def restore_notice_message(notice) -> str | None:
@@ -41,10 +57,7 @@ def restore_notice_message(notice) -> str | None:
                 "Your settings could not be read, so ClipVault restored "
                 f"the settings saved on {stamp}."
             )
-    return (
-        "Your settings could not be read and no earlier copy was found, "
-        "so ClipVault went back to the default settings."
-    )
+    return "Your settings could not be read, so ClipVault went back to the default settings."
 
 
 def _fsync_dir(path: Path) -> None:
@@ -220,14 +233,17 @@ class Config:
                 loaded = json.load(f)
             if isinstance(loaded, dict):
                 restored.update(loaded)
-                mtime = os.stat(self.last_good_path).st_mtime
-                restored_from = datetime.fromtimestamp(mtime).astimezone().isoformat()
+                if loaded.get(RESTORED_DEFAULTS_KEY) is not True:
+                    mtime = os.stat(self.last_good_path).st_mtime
+                    restored_from = datetime.fromtimestamp(mtime).astimezone().isoformat()
         except (OSError, ValueError, RecursionError):
             pass
         if restored_from:
             logger.warning("Restored config from the last good copy")
         else:
-            logger.warning("No usable config copy; restored defaults")
+            # No copy, or the copy is itself an earlier defaults restore.
+            restored[RESTORED_DEFAULTS_KEY] = True
+            logger.warning("No saved settings to restore; restored defaults")
         restored[RESTORE_NOTICE_KEY] = {"restored_from": restored_from}
         return restored
 
@@ -350,6 +366,8 @@ class Config:
                 if out["keyboard_shortcut"] is not None
                 else defaults["keyboard_shortcut"]
             )
+        if RESTORED_DEFAULTS_KEY in out:
+            out[RESTORED_DEFAULTS_KEY] = out[RESTORED_DEFAULTS_KEY] is True
         if RESTORE_NOTICE_KEY in out:
             notice = out[RESTORE_NOTICE_KEY]
             if isinstance(notice, dict):
@@ -390,6 +408,9 @@ class Config:
                         # banner: keep that notice for the user to see.
                         changed.pop(RESTORE_NOTICE_KEY, None)
                     merged = {**self.config, **on_disk, **changed}
+                if any(k not in _NOT_USER_SETTINGS for k in changed):
+                    # The user chose settings: these are no longer bare defaults.
+                    merged.pop(RESTORED_DEFAULTS_KEY, None)
                 self._write_json(self.config_path, merged)
                 # The file now holds merged: record that before the folder sync,
                 # so a sync failure cannot leave a stale baseline behind.

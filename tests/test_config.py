@@ -488,6 +488,40 @@ class TestConfigSaveSafety(unittest.TestCase):
         gui.set(config_mod.RESTORE_NOTICE_KEY, None)
         self.assertIsNone(Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY))
 
+    def test_restored_defaults_are_not_reported_as_saved_settings(self):
+        """A copy that holds an earlier defaults restore is reported as defaults."""
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg = Config(config_path=self.path)  # no copy: defaults
+        cfg.set("whats_new_seen_version", "9.9.9")  # bookkeeping, not a user choice
+        Config(config_path=self.path)  # clean load: the copy now holds those defaults
+        good = json.loads((self.dir / "config.json.last-good").read_text(encoding="utf-8"))
+        self.assertIs(good[config_mod.RESTORED_DEFAULTS_KEY], True)
+        self.path.write_text("{bad again", encoding="utf-8")
+        notice = Config(config_path=self.path).get(config_mod.RESTORE_NOTICE_KEY)
+        self.assertEqual(notice, {"restored_from": None})
+        self.assertIn("default settings", config_mod.restore_notice_message(notice))
+        self.assertNotIn("saved on", config_mod.restore_notice_message(notice))
+
+    def test_choosing_a_setting_after_a_defaults_restore_dates_the_copy(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertIs(cfg.get(config_mod.RESTORED_DEFAULTS_KEY), True)
+        cfg.set("max_history", 5)  # the user's own choice
+        self.assertNotIn(
+            config_mod.RESTORED_DEFAULTS_KEY, json.loads(self.path.read_text(encoding="utf-8"))
+        )
+        self.path.write_text("{bad again", encoding="utf-8")
+        cfg = Config(config_path=self.path)
+        self.assertEqual(cfg.max_history, 5)
+        self.assertIsNotNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
+
+    def test_restored_defaults_flag_is_a_strict_bool(self):
+        self.dir.mkdir(parents=True)
+        self.path.write_text(f'{{"{config_mod.RESTORED_DEFAULTS_KEY}": "yes"}}', encoding="utf-8")
+        self.assertIs(Config(config_path=self.path).get(config_mod.RESTORED_DEFAULTS_KEY), False)
+
     def test_install_marker_write_failure_is_logged(self):
         with (
             mock.patch("pathlib.Path.write_text", side_effect=OSError("ro")),
