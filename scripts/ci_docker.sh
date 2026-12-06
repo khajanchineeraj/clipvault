@@ -58,33 +58,33 @@ case "$GIT_COMMON" in
   *) MOUNTS+=(-v "$GIT_COMMON:$GIT_COMMON") ;;
 esac
 
-# Live repo-access check in its own container: the token goes in through a
-# 0600 read-only file mount (not -e) and is read only by the check process.
+# Live repo-access check in its own container: the token goes in on stdin
+# (never -e, never a host file) and is read only by the check process.
+# HEAD is read before the check runs; ci_local.sh records PASS only from the
+# proof file this container writes after the check itself succeeded.
+PROOF_DIR=""
 if [[ -n "$REPO_ACCESS_TOKEN" && "${CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS:-}" != "1" ]]; then
-  TOKEN_FILE="$(mktemp)"
-  trap 'rm -f "$TOKEN_FILE"' EXIT
-  chmod 600 "$TOKEN_FILE"
-  printf '%s' "$REPO_ACCESS_TOKEN" >"$TOKEN_FILE"
-  unset REPO_ACCESS_TOKEN
+  CHECKED_HEAD="$(git rev-parse HEAD)"
+  PROOF_DIR="$(mktemp -d /tmp/clipvault-repo-access.XXXXXX)"
+  trap 'rm -rf "$PROOF_DIR"' EXIT
   echo "========== repo-access (separate container) =========="
-  if ! docker run --rm --privileged "${MOUNTS[@]}" \
-    -v "$TOKEN_FILE:/run/clipvault-secrets/repo_access_token:ro" \
+  # printf is a shell builtin: the token never appears in a process listing.
+  if ! printf '%s' "$REPO_ACCESS_TOKEN" | docker run --rm -i --privileged "${MOUNTS[@]}" \
     -w "$ROOT" "$IMAGE" \
-    bash -c 'CLIPVAULT_REPO_ACCESS_TOKEN="$(cat /run/clipvault-secrets/repo_access_token)" python3 ./scripts/check_repo_access.py'; then
+    bash -c 'CLIPVAULT_REPO_ACCESS_TOKEN="$(cat)" python3 ./scripts/check_repo_access.py \
+      && printf "result=PASS\nhead=%s\n" "$1" >"$2/proof"' _ "$CHECKED_HEAD" "$PROOF_DIR"; then
     echo "ERROR: live repo-access check failed" >&2
     exit 1
   fi
-  rm -f "$TOKEN_FILE"
-  # Tells ci_local.sh this exact commit passed; it records PASS only on a match.
-  CLIPVAULT_REPO_ACCESS_PRECHECKED="$(git rev-parse HEAD)"
-  export CLIPVAULT_REPO_ACCESS_PRECHECKED
+  CLIPVAULT_REPO_ACCESS_PROOF="$PROOF_DIR/proof"
+  export CLIPVAULT_REPO_ACCESS_PROOF
 fi
 unset REPO_ACCESS_TOKEN
 
 # Pass by name only (`-e VAR`) so values never appear in the docker command line.
 declare -a ENVS=()
 for var in CLIPVAULT_CI_QUICK CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS CLIPVAULT_FUZZ_SECONDS \
-  CLIPVAULT_UPGRADE_FROM CLIPVAULT_REPO_ACCESS_PRECHECKED; do
+  CLIPVAULT_UPGRADE_FROM CLIPVAULT_REPO_ACCESS_PROOF; do
   if [[ -n "${!var:-}" ]]; then
     ENVS+=(-e "$var")
   fi
@@ -95,7 +95,10 @@ if [[ -t 0 && -t 1 ]]; then
   TTY=(-it)
 fi
 
-exec docker run --rm "${TTY[@]}" --privileged \
+# Not exec: the EXIT trap must still remove the proof directory afterwards.
+rc=0
+docker run --rm "${TTY[@]}" --privileged \
   "${MOUNTS[@]}" "${ENVS[@]}" \
   -w "$ROOT" \
-  "$IMAGE" "$@"
+  "$IMAGE" "$@" || rc=$?
+exit "$rc"

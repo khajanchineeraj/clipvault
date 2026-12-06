@@ -85,8 +85,42 @@ run_required() {
   fi
 }
 
-echo "ClipVault local CI — HEAD=$(git rev-parse --short HEAD)"
-echo "Full SHA: $(git rev-parse HEAD)"
+# Hash of the worktree as it is now (tracked + untracked, not ignored).
+worktree_tree() {
+  local tmp_index tree=""
+  if tmp_index="$(mktemp 2>/dev/null)"; then
+    # Isolate from the real index so we do not stage developer changes.
+    if GIT_INDEX_FILE="$tmp_index" git read-tree HEAD >/dev/null 2>&1 \
+      && GIT_INDEX_FILE="$tmp_index" git add -A >/dev/null 2>&1; then
+      tree="$(GIT_INDEX_FILE="$tmp_index" git write-tree 2>/dev/null || true)"
+    fi
+    rm -f "$tmp_index"
+  fi
+  printf '%s' "$tree"
+}
+
+# The report describes the files the suite ran on: take HEAD and the tree now,
+# before any step runs, and require them unchanged after the steps that
+# produce release evidence (unit tests, mutation testing) and at report time.
+HEAD_SHA="$(git rev-parse HEAD)"
+TREE_AT_START="$(worktree_tree)"
+TREE_DRIFT=""
+check_tree_unchanged() {
+  if [[ -z "$TREE_DRIFT" ]] \
+    && { [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]] || [[ "$(worktree_tree)" != "$TREE_AT_START" ]]; }; then
+    TREE_DRIFT="$1"
+  fi
+}
+
+# PASS only with the proof file ci_docker.sh's check container wrote for this HEAD.
+repo_access_proven() {
+  local proof="${CLIPVAULT_REPO_ACCESS_PROOF:-}"
+  [[ -n "$proof" && -f "$proof" ]] || return 1
+  grep -qx "result=PASS" "$proof" && grep -qx "head=${HEAD_SHA}" "$proof"
+}
+
+echo "ClipVault local CI — HEAD=$(git rev-parse --short "$HEAD_SHA")"
+echo "Full SHA: $HEAD_SHA"
 echo "Repo: $ROOT"
 echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
 
@@ -101,7 +135,7 @@ chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/nul
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
 run_required "commitlint" ./scripts/check_commitlint.sh
-if [[ -n "${CLIPVAULT_REPO_ACCESS_PRECHECKED:-}" && "${CLIPVAULT_REPO_ACCESS_PRECHECKED}" == "$(git rev-parse HEAD)" ]]; then
+if repo_access_proven; then
   echo ""
   echo "========== repo-access =========="
   echo "Live repo-access passed for this commit in ci_docker.sh's separate check container."
@@ -120,6 +154,7 @@ run_required "ruff-check" ruff check clipvault tests scripts fuzz
 run_required "ruff-format" ruff format --check clipvault tests scripts fuzz
 run_required "bandit" bandit -r clipvault -ll
 run_required "unit+coverage" ./scripts/run_unit_tests.sh
+check_tree_unchanged "unit+coverage"
 # README coverage figure must match the measurement from unit+coverage
 if [[ -f .coverage ]]; then
   COVERAGE_PCT="$(python3 -m coverage report --format=total 2>/dev/null | tr -dc '0-9' || echo n/a)"
@@ -144,6 +179,7 @@ if [[ "${CLIPVAULT_CI_QUICK:-0}" == "1" ]]; then
 else
   # Surviving-mutant threshold ratchet; every survivor listed with a reason
   run_required "mutmut" bash ./scripts/run_mutmut.sh
+  check_tree_unchanged "mutmut"
 fi
 
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
@@ -268,6 +304,13 @@ else
   record "snapcraft-pack" "SKIP" "snapcraft not installed on host"
 fi
 
+check_tree_unchanged "report"
+if [[ -n "$TREE_DRIFT" ]]; then
+  record "tree-stable" "FAIL" "files or HEAD changed during the run (seen after $TREE_DRIFT)"
+else
+  record "tree-stable" "PASS" ""
+fi
+
 echo ""
 echo "==================== LOCAL CI SUMMARY ===================="
 printf "%-32s %-6s %s\n" "STEP" "STATUS" "NOTE"
@@ -276,7 +319,6 @@ for i in "${!STEP_NAMES[@]}"; do
   printf "%-32s %-6s %s\n" "${STEP_NAMES[$i]}" "${STEP_STATUS[$i]}" "${STEP_NOTES[$i]}"
 done
 echo "=========================================================="
-HEAD_SHA="$(git rev-parse HEAD)"
 echo "HEAD=${HEAD_SHA}"
 echo "Required FAIL count: $FAILURES"
 
@@ -288,25 +330,14 @@ for f in "${DETAIL_ARTIFACTS[@]}"; do
   fi
 done
 UBUNTU_IMAGES="24.04,25.10,26.04"
-# Bind the high-level report to a tree that matches the files under test
-# (worktree contents), not merely the index — unstaged edits are what the
-# suite actually executed.
+# Bind the report to the tree hashed before the run (worktree contents, not
+# merely the index); a run whose files changed meanwhile gets no tree.
 TREE_SHA=""
-if TMP_INDEX="$(mktemp 2>/dev/null)"; then
-  # Isolate from the real index so we do not stage developer changes.
-  if GIT_INDEX_FILE="$TMP_INDEX" git read-tree HEAD >/dev/null 2>&1 \
-    && GIT_INDEX_FILE="$TMP_INDEX" git add -A >/dev/null 2>&1; then
-    TREE_SHA="$(GIT_INDEX_FILE="$TMP_INDEX" git write-tree 2>/dev/null || true)"
-  fi
-  rm -f "$TMP_INDEX"
+if [[ -z "$TREE_DRIFT" ]]; then
+  TREE_SHA="$TREE_AT_START"
 fi
-if [[ -z "${TREE_SHA}" ]]; then
-  # Fallback: refuse a misleading index-only hash when the worktree differs.
-  if git diff --quiet HEAD -- 2>/dev/null; then
-    TREE_SHA="$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)"
-  else
-    echo "WARNING: could not hash worktree for Tree=; leaving empty (dirty tree)" >&2
-  fi
+if [[ -z "$TREE_SHA" ]]; then
+  echo "WARNING: no stable worktree hash for Tree=; leaving it empty" >&2
 fi
 python3 ./scripts/write_ci_report.py \
   --results "$RESULTS_TSV" \
