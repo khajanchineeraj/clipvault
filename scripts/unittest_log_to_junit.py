@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Convert unittest -v log lines into a JUnit XML file for release artifacts.
 
-Exits 1 (after writing the XML) when the number of parsed testcases does not
-match unittest's "Ran N tests" summary, so a dropped result cannot go unnoticed.
+Class and module fixtures (setUpClass, tearDownModule, ...) that error or skip
+get their own testcase, so their errors reach the report. Exits 1 (after
+writing the XML) when the number of parsed test methods does not match
+unittest's "Ran N tests" summary, so a dropped result cannot go unnoticed;
+fixture records are not part of that count, as in unittest's own summary.
 """
 
 from __future__ import annotations
@@ -21,7 +24,14 @@ from xml.etree.ElementTree import Element, ElementTree, SubElement
 #   test_foo (module.Class.test_foo)
 #   docstring here ... ok
 # Python 3.10 prints the class only: test_foo (module.Class) ... ok
-START_RE = re.compile(r"^(?P<label>test\w*) \((?P<id>[^)\s]+)\)(?: \.\.\.(?: (?P<rest>.*))?)?$")
+# A failing or skipped fixture is reported the same way, without a method:
+#   setUpClass (module.Class) ... ERROR
+#   tearDownModule (module) ... ERROR
+FIXTURES = ("setUpClass", "tearDownClass", "setUpModule", "tearDownModule")
+START_RE = re.compile(
+    rf"^(?P<label>test\w*|{'|'.join(FIXTURES)}) \((?P<id>[^)\s]+)\)"
+    r"(?: \.\.\.(?: (?P<rest>.*))?)?$"
+)
 STATUS = r"ok|FAIL|ERROR|skipped(?: '.*')?|expected failure|unexpected success"
 STATUS_RE = re.compile(rf"^(?P<status>{STATUS})$")
 DOC_STATUS_RE = re.compile(rf"^(?P<doc>.*) \.\.\. (?P<status>{STATUS})$")
@@ -49,6 +59,11 @@ def _test_id(raw_id: str, label: str) -> str:
     if raw_id.rpartition(".")[2] == label:
         return raw_id
     return f"{raw_id}.{label}"
+
+
+def is_fixture(row: tuple[str, str, str, str]) -> bool:
+    """True for a class/module fixture record rather than a test method."""
+    return row[0].rpartition(".")[2] in FIXTURES
 
 
 def parse_log(text: str) -> list[tuple[str, str, str, str]]:
@@ -145,9 +160,10 @@ def main(argv: list[str] | None = None) -> int:
     write_junit(args.out, sha=args.sha, rows=rows)
     print(f"Wrote {args.out} ({len(rows)} testcases)")
     ran = ran_total(text)
-    if ran is not None and ran != len(rows):
+    methods = sum(1 for r in rows if not is_fixture(r))
+    if ran is not None and ran != methods:
         print(
-            f"ERROR: parsed {len(rows)} testcases but unittest ran {ran}; "
+            f"ERROR: parsed {methods} test methods but unittest ran {ran}; "
             f"the JUnit report would be incomplete",
             flush=True,
         )
