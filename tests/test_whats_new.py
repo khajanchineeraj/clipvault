@@ -129,6 +129,17 @@ class TestWhatsNewEdges(unittest.TestCase):
             self.assertFalse(whats_new.should_show_notice(cfg, "1.2.3"))
             self.assertTrue(whats_new.install_marker_path(cfg).is_file())
             self.assertEqual(store["whats_new_seen_version"], "1.2.3")
+            marker = whats_new.install_marker_path(cfg)
+            self.assertEqual(marker.read_text(encoding="utf-8"), "1.2.3\n")
+
+    def test_unreadable_marker_counts_as_the_running_version(self):
+        with tempfile.TemporaryDirectory() as td:
+            marker = Path(td) / whats_new.INSTALL_MARKER_NAME
+            marker.write_bytes(b"\xff\xfe")
+            self.assertIsNone(whats_new._installed_version(marker))
+            self.assertIsNone(whats_new._installed_version(Path(td) / "missing"))
+            marker.write_text("0.3.8\n", encoding="utf-8")
+            self.assertEqual(whats_new._installed_version(marker), "0.3.8")
 
 
 if __name__ == "__main__":
