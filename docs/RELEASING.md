@@ -93,6 +93,8 @@ weekly schedule (`workflow_dispatch` available for ad-hoc runs).
 
 Do this **after** the full CI run and **before** `release.sh` /
 `release_local.sh`: both create the tag, and `release_local.sh` also publishes.
+Run full CI in the Docker runner (`scripts/ci_docker.sh`) or on another
+machine, so the desktop keeps the previous release installed until this check.
 
 CI covers headless sessions (Xvfb, sway, headless GNOME Shell) and the
 `upgrade-deb` matrix (previous tag → HEAD with a real GNOME Keyring in a
@@ -110,8 +112,9 @@ desktop with the previous release installed (~10 minutes):
       default settings sensitive items are memory-only, so one copied before
       the logout is gone by design.
 - [ ] That entry is masked (`••••••••  Hidden secret`)
-- [ ] Eye button reveals it in the window only; the tray "recent" menu still
-      shows it masked
+- [ ] Eye button: from Auto, the first click selects **Always mask** (still
+      hidden) and the second selects **Always show**, which reveals it in the
+      window only; the tray "recent" menu still shows it masked
 - [ ] Dark mode: text and icons stay readable
 
 ## Verification after publish
