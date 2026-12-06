@@ -70,8 +70,13 @@ Preferred when Actions minutes are limited:
 ```bash
 ./scripts/ci_local.sh                 # 1. full suite including mutmut
 # 2. Manual desktop check (section below) — release_local.sh tags and publishes
-./scripts/release_local.sh 0.3.8      # 3. tag + GitHub release
+./scripts/release_local.sh 0.3.8 --skip-ci   # 3. tag + GitHub release
 ```
+
+`--skip-ci` reuses the reports from step 1 instead of rerunning CI on the host.
+Use it only when full CI passed on the exact HEAD you release and its matching
+reports are still in `dist/`; the script refuses reports for any other commit
+or tree. Without the flag it reruns full CI on the host first.
 
 `release_local.sh` requires full `ci_local.sh` green on the exact HEAD (local
 `repo-access` may SKIP), requires GitHub check-run **`repo access (live)`**
