@@ -108,6 +108,26 @@ class TestClickTestOk(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertIsNone(self.mod._click_test_ok("scripts/smoke_x.py::panic", "a.id"))
 
+    def test_unittest_activation_only_in_a_string_is_rejected(self):
+        """A tagged statement whose only 'activation' is text in a string literal
+        is not a click, whatever the quoting."""
+        bodies = (
+            '        print("btn.activate()")  # row.pin\n',
+            "        log = f\"{btn}.emit('clicked')\"  # row.pin\n",
+            '        """btn.activate_action(\'pin\')"""  # row.pin\n',
+        )
+        for body in bodies:
+            (self.root / "tests" / "test_y.py").write_text(
+                f"class TestY:\n    def test_click(self):\n{body}", encoding="utf-8"
+            )
+            with self.subTest(body=body):
+                self.assertIsNotNone(
+                    self.mod._click_test_ok("tests.test_y.TestY.test_click", "row.pin")
+                )
+        for stmt in ('print("btn.activate()")', "s = 'x.emit(\"clicked\")'"):
+            with self.subTest(stmt=stmt):
+                self.assertFalse(self.mod._activates(stmt, self.mod.GTK_CALLEES))
+
     def test_unparsable_tagged_segment_is_not_an_activation(self):
         self.assertFalse(self.mod._activates("btn.emit(", self.mod.GTK_CALLEES))
 
