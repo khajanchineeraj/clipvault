@@ -10,6 +10,7 @@ reviews:
     - "!dist/**"
     - "!**/*.deb"
     - "!docs/screenshots/**"
+    - "!**/*.lock"
   path_instructions:
     - path: "clipvault/**/*.py"
       instructions: |
