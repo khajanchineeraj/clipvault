@@ -10,6 +10,7 @@ reviews:
     - "!dist/**"
     - "!**/*.deb"
     - "!docs/screenshots/**"
+    - "!**/*.lock"
   path_instructions:
     - path: "clipvault/**/*.py"
       instructions: |
@@ -32,6 +33,7 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    ignore_usernames: ["dependabot[bot]"]
     base_branches:
       - main
       - "^cursor/.*$"
