@@ -64,6 +64,11 @@ were tested. It is still not a full content-addressed package input set — see
   unreadable, non-ignored file). The FAIL detail names the first checkpoint
   that saw it (`… (tree hash unavailable)` for the last case). The report then
   carries no **Tree** value.
+- **Scope:** the gate compares snapshots, so it only sees a change that is
+  still there at a checkpoint. An edit made and reverted between two
+  checkpoints is not detected, even if a step in that window (mutmut, the
+  `.deb` build) read it. It is a guard against accidental edits, not proof
+  that no file changed during the run.
 - **One run per checkout:** `ci_local.sh` refuses to start while another run
   holds `<git dir>/clipvault-ci.lock` in the same checkout, because a second
   run would delete the first run's `dist/` detail files before its manifest is
@@ -244,8 +249,8 @@ stale.
   1. **Reports vs immutable package inputs:** reports now record commit + 
      `git write-tree`. They still do not hash every file that `build_deb.sh`
      may copy from an unclean tree; `release_local.sh` already refuses dirty
-     trees. Edits by concurrent writers in the same checkout during a run now
-     fail `tree-stable` (above).
+     trees. Edits by concurrent writers in the same checkout fail
+     `tree-stable` (above) only if they are still present at a checkpoint.
   2. **Early-probe token exposure:** `ci_local.sh` / `release_local.sh` capture
      then **unset** policy tokens **before** docker probes and pip installs;
      publication uses a separate `PUBLISH_TOKEN` only inside `gh_publish`.
