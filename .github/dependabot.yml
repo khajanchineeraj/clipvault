@@ -11,6 +11,9 @@ updates:
     labels:
       - dependencies
       - github-actions
+    groups:
+      github-actions:
+        patterns: ["*"]
 
   - package-ecosystem: pip
     directory: /
@@ -20,3 +23,6 @@ updates:
     labels:
       - dependencies
       - python
+    groups:
+      pip:
+        patterns: ["*"]
