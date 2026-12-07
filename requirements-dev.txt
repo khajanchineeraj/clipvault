@@ -1,4 +1,4 @@
 # Dev / CI only — never installed by the .deb or install.sh.
 -r requirements.txt
-atheris>=2.3.0
+atheris>=3.1.0
 pip-audit>=2.7.0
