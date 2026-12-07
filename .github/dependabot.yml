@@ -5,6 +5,11 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    # Conventional Commit messages and PR titles ("chore(deps): bump ..."),
+    # so commitlint and the PR-title check pass.
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
@@ -17,6 +22,11 @@ updates:
 
   - package-ecosystem: pip
     directory: /
+    # Conventional Commit messages and PR titles ("chore(deps): bump ..."),
+    # so commitlint and the PR-title check pass.
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
