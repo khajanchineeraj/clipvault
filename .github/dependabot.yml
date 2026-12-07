@@ -23,6 +23,13 @@ updates:
     labels:
       - dependencies
       - python
+    # Runtime deps come from Ubuntu apt (the .deb depends on them unversioned);
+    # these minimums only need to be what ClipVault works with. cryptography
+    # stays tracked: its minimum follows requirements.lock (scripts/check_dep_vulns.sh).
+    ignore:
+      - dependency-name: "PyGObject"
+      - dependency-name: "SecretStorage"
+      - dependency-name: "argon2-cffi"
     groups:
       pip:
         patterns: ["*"]
