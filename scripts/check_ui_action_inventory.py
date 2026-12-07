@@ -2,7 +2,7 @@
 """Fail if UI actions lack inventory entries or mapped click tests.
 
 Checks:
-1. tests/ui_actions.yaml is valid and every action has id/surface/click_test.
+1. tests/ui_actions.yaml is valid YAML (PyYAML required) and every action has id/surface/click_test.
 2. Every click_test target exists: ``script.py::marker`` whose ``# marker`` tag
    sits on a statement that performs an activation, or a dotted unittest id
    whose method (inside the named class) has a statement tagged ``# <action id>``
@@ -127,11 +127,16 @@ def source_symbols(actions: list[dict]) -> set[str]:
 
 
 def _load_yaml(path: Path) -> dict:
+    # PyYAML is required: a hand-rolled fallback parser could read a malformed
+    # value differently from PyYAML, so the check could pass on one machine
+    # and fail on another.
     try:
         import yaml  # type: ignore
     except ImportError:
-        # Minimal subset parser for our simple inventory (no nested structures).
-        return _parse_simple_inventory(path.read_text(encoding="utf-8"))
+        raise SystemExit(
+            "PyYAML is required to read tests/ui_actions.yaml: "
+            "sudo apt install python3-yaml (or pip install pyyaml)"
+        ) from None
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
@@ -139,39 +144,6 @@ def _load_yaml(path: Path) -> dict:
     if not isinstance(data, dict):
         raise SystemExit("ui_actions.yaml root must be a mapping")
     return data
-
-
-def _parse_simple_inventory(text: str) -> dict:
-    """Fallback parser when PyYAML is unavailable."""
-    actions: list[dict] = []
-    cur: dict | None = None
-    for line in text.splitlines():
-        if line.strip().startswith("#"):
-            continue
-        if line.strip().startswith("- id:"):
-            if cur:
-                actions.append(cur)
-            cur = {"id": _scalar(line.split(":", 1)[1])}
-        elif cur is not None and ":" in line and line.startswith("    "):
-            key, _, val = line.strip().partition(":")
-            cur[key.strip()] = _scalar(val)
-    if cur:
-        actions.append(cur)
-    return {"version": 1, "actions": actions}
-
-
-def _scalar(val: str) -> str:
-    """A plain YAML scalar: strip whitespace and one matching pair of quotes.
-
-    An opening quote without its closing quote is an error, as it is for
-    PyYAML, so the inventory means the same with or without PyYAML.
-    """
-    val = val.strip()
-    if val[:1] in ("'", '"'):
-        if len(val) < 2 or val[-1] != val[0]:
-            raise SystemExit(f"ui_actions.yaml is not valid YAML: unclosed quote in {val!r}")
-        return val[1:-1]
-    return val
 
 
 def _unittest_id_ok(test_id: str, action_id: str) -> str | None:

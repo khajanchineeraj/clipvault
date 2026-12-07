@@ -65,6 +65,9 @@ sudo apt install python3 python3-gi python3-gi-cairo python3-cryptography \
                  gir1.2-ayatanaappindicator3-0.1 adwaita-icon-theme \
                  librsvg2-common wl-clipboard
 
+# Dev/CI only: PyYAML for scripts/check_ui_action_inventory.py
+sudo apt install python3-yaml
+
 # Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip)
 pip3 install --user -r requirements.txt
 

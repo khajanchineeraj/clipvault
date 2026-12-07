@@ -167,42 +167,53 @@ class TestBoundHandlers(unittest.TestCase):
         self.assertEqual(missing, set())
 
 
-class TestSimpleInventoryParser(unittest.TestCase):
+class TestLoadYaml(unittest.TestCase):
     def setUp(self):
         self.mod = _load()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.inv = Path(tmp.name) / "ui_actions.yaml"
 
-    def test_matching_quotes_are_stripped_once(self):
-        inv = self.mod._parse_simple_inventory(
+    def test_missing_pyyaml_fails_with_install_hint(self):
+        """No fallback parser: without PyYAML the check fails instead of reading
+        the inventory a different way."""
+        self.inv.write_text("actions:\n  - id: row.pin\n", encoding="utf-8")
+        with mock.patch.dict(sys.modules, {"yaml": None}):  # import yaml -> ImportError
+            with self.assertRaises(SystemExit) as cm:
+                self.mod._load_yaml(self.inv)
+        self.assertIn("PyYAML is required", str(cm.exception.code))
+        self.assertFalse(hasattr(self.mod, "_parse_simple_inventory"))
+
+    def test_malformed_values_are_rejected(self):
+        for text in (
+            "actions:\n  - id: row.pin\n    surface: 'unbalanced\n",
+            'actions:\n  - id: "row.pin\n',
+            "actions: [\n",
+        ):
+            self.inv.write_text(text, encoding="utf-8")
+            with self.subTest(text=text), self.assertRaises(SystemExit) as cm:
+                self.mod._load_yaml(self.inv)
+            self.assertIn("not valid YAML", str(cm.exception.code))
+
+    def test_quotes_are_stripped_and_comments_skipped(self):
+        self.inv.write_text(
             "actions:\n"
             '  - id: "row.pin"\n'
             "    # a comment: with a colon\n"
             "    source: 'clipvault/gui.py::_on_pin_clicked'\n"
-            "    description: \"'quoted' inside\"\n"
+            "    description: \"'quoted' inside\"\n",
+            encoding="utf-8",
         )
-        (action,) = inv["actions"]
+        (action,) = self.mod._load_yaml(self.inv)["actions"]
         self.assertEqual(action["id"], "row.pin")
         self.assertEqual(action["source"], "clipvault/gui.py::_on_pin_clicked")
         self.assertEqual(action["description"], "'quoted' inside")
-        self.assertNotIn("# a comment", action)
 
-    def test_unclosed_quote_is_rejected_with_and_without_pyyaml(self):
-        """Same answer whichever parser runs: an unclosed quote is invalid YAML."""
-        text = "actions:\n  - id: row.pin\n    surface: 'unbalanced\n"
-        with tempfile.TemporaryDirectory() as td:
-            inv = Path(td) / "ui_actions.yaml"
-            inv.write_text(text, encoding="utf-8")
-            with mock.patch.dict(sys.modules, {"yaml": None}):  # import yaml -> ImportError
-                with self.assertRaises(SystemExit):
-                    self.mod._load_yaml(inv)
-            try:
-                import yaml  # noqa: F401
-            except ImportError:
-                return
-            with self.assertRaises(SystemExit):
-                self.mod._load_yaml(inv)
-        for bad in ('"', "'x\"", '"x'):
-            with self.subTest(bad=bad), self.assertRaises(SystemExit):
-                self.mod._scalar(bad)
+    def test_root_must_be_a_mapping(self):
+        self.inv.write_text("- id: row.pin\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as cm:
+            self.mod._load_yaml(self.inv)
+        self.assertIn("root must be a mapping", str(cm.exception.code))
 
 
 if __name__ == "__main__":

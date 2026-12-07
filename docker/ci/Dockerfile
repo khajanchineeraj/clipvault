@@ -23,7 +23,7 @@ RUN apt-get update \
       ca-certificates git sudo \
       python3 python3-venv python3-pip python3-dev build-essential \
       python3-gi python3-gi-cairo \
-      python3-cryptography python3-secretstorage python3-argon2 \
+      python3-cryptography python3-secretstorage python3-argon2 python3-yaml \
       gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
       gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 gir1.2-secret-1 \
       libgirepository1.0-dev \
