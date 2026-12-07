@@ -8,6 +8,6 @@
 #
 # Floor for pip installs is the latest OSV-clean cryptography (see requirements.lock).
 PyGObject>=3.42.0
-cryptography>=50.0.2
+cryptography>=51.0.1
 SecretStorage>=3.3.0
 argon2-cffi>=21.3.0
