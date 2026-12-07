@@ -301,6 +301,24 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["max_history"], 33)
         self.assertEqual(int(good.stat().st_mtime), 1795000000)
 
+    def test_partial_reload_keeps_running_settings_in_the_copy(self):
+        """A clean reload of a file that omits a setting must not drop it from
+        the copy: if the file is damaged later, the running value comes back,
+        not the default."""
+        cfg = Config(config_path=self.path)
+        cfg.set("skip_password_managers", True)
+        self.path.write_text('{"max_history": 50}', encoding="utf-8")
+        cfg.load()
+        self.assertTrue(cfg.skip_password_managers)
+        good = json.loads((self.dir / "config.json.last-good").read_text(encoding="utf-8"))
+        self.assertTrue(good["skip_password_managers"])
+        self.assertEqual(good["max_history"], 50)
+        self.assertNotIn(config_mod.RESTORE_NOTICE_KEY, good)
+        self.path.write_text("{bad", encoding="utf-8")
+        cfg.load()
+        self.assertTrue(cfg.skip_password_managers)
+        self.assertEqual(cfg.max_history, 50)
+
     def test_recovery_edge_cases(self):
         good = self.dir / "config.json.last-good"
         # Unreadable config.json (a directory): left alone, defaults in memory.

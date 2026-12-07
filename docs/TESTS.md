@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **748** tests.
+Total: **749** tests.
 
 | Test | Description |
 |------|-------------|
@@ -156,6 +156,7 @@ Total: **748** tests.
 | `tests.test_config.TestConfigSaveSafety.test_damage_while_running_restores_copy_and_keeps_new_edit` | test damage while running restores copy and keeps new edit |
 | `tests.test_config.TestConfigSaveSafety.test_dismissed_notice_is_not_brought_back_by_the_copy` | test dismissed notice is not brought back by the copy |
 | `tests.test_config.TestConfigSaveSafety.test_clean_load_creates_missing_copy_dated_by_the_file` | Upgrades from versions without the copy get one on the first read. |
+| `tests.test_config.TestConfigSaveSafety.test_partial_reload_keeps_running_settings_in_the_copy` | A clean reload of a file that omits a setting must not drop it from |
 | `tests.test_config.TestConfigSaveSafety.test_recovery_edge_cases` | test recovery edge cases |
 | `tests.test_config.TestConfigSaveSafety.test_file_fixed_or_removed_while_waiting_for_the_lock` | test file fixed or removed while waiting for the lock |
 | `tests.test_config.TestConfigSaveSafety.test_recovery_lock_failure_keeps_defaults` | test recovery lock failure keeps defaults |
