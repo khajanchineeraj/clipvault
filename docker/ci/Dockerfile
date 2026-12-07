@@ -42,7 +42,8 @@ RUN apt-get update \
 # Image ships a uid-1000 "ubuntu" user; replace it with one matching the host
 # so files written to the bind-mounted repo keep the caller's ownership.
 # The host GID may already exist in the base image (e.g. 20 on macOS hosts);
-# reuse that group instead of failing the build.
+# reuse that group instead of failing the build. The group may then not be
+# named "ci", so everything below refers to it by number.
 RUN userdel -r ubuntu 2>/dev/null || true \
  && { getent group "${CI_GID}" >/dev/null || groupadd -g "${CI_GID}" ci; } \
  && useradd -m -u "${CI_UID}" -g "${CI_GID}" -s /bin/bash ci \
@@ -52,11 +53,11 @@ RUN userdel -r ubuntu 2>/dev/null || true \
 # Python tooling in a venv (Ubuntu's system pip is externally managed).
 # --system-site-packages keeps the apt PyGObject / cryptography bindings.
 RUN python3 -m venv --system-site-packages /opt/ci-venv \
- && chown -R ci:ci /opt/ci-venv
+ && chown -R "${CI_UID}:${CI_GID}" /opt/ci-venv
 ENV PATH=/opt/ci-venv/bin:$PATH
 
 # Build context is the repo root, filtered by Dockerfile.dockerignore.
-COPY --chown=ci:ci requirements.txt requirements-dev.txt /opt/ci-req/
+COPY --chown=${CI_UID}:${CI_GID} requirements.txt requirements-dev.txt /opt/ci-req/
 USER ci
 RUN python3 -m pip install -q --upgrade pip \
  && python3 -m pip install -q ruff bandit coverage 'mutmut>=2.4,<3' \

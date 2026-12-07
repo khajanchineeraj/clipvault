@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **709** tests.
+Total: **749** tests.
 
 | Test | Description |
 |------|-------------|
@@ -64,13 +64,20 @@ Total: **709** tests.
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_activation_line_is_accepted` | test tagged activation line is accepted |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_must_match_whole_marker` | test tag must match whole marker |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_is_accepted` | test dotted unittest id is accepted |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_needs_tagged_gtk_activation` | test dotted unittest id needs tagged gtk activation |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_outside_the_named_method_does_not_count` | test tag outside the named method does not count |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_dotted_unittest_id_missing_method_is_rejected` | test dotted unittest id missing method is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_method_in_another_class_is_rejected` | test method in another class is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_non_activation_is_rejected` | test tagged non activation is rejected |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_smoke_activation_must_be_a_call_not_text` | test smoke activation must be a call not text |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_unparsable_tagged_segment_is_not_an_activation` | test unparsable tagged segment is not an activation |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_on_closing_line_of_multiline_call_is_accepted` | test tag on closing line of multiline call is accepted |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_bound_handlers_are_found_and_calls_ignored` | test bound handlers are found and calls ignored |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_source_match_is_exact` | A similarly named handler must not satisfy the inventory for another. |
+| `tests.test_check_ui_action_inventory.TestBoundHandlers.test_local_callbacks_passed_to_connect_are_found` | test local callbacks passed to connect are found |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_real_gui_bindings_are_all_inventoried` | test real gui bindings are all inventoried |
+| `tests.test_check_ui_action_inventory.TestSimpleInventoryParser.test_matching_quotes_are_stripped_once` | test matching quotes are stripped once |
+| `tests.test_check_ui_action_inventory.TestSimpleInventoryParser.test_unclosed_quote_is_rejected_with_and_without_pyyaml` | Same answer whichever parser runs: an unclosed quote is invalid YAML. |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_success` | test dbus activate success |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_failure` | test dbus activate failure |
 | `tests.test_cli.TestCliHelpers.test_systemd_is_active` | test systemd is active |
@@ -144,7 +151,33 @@ Total: **709** tests.
 | `tests.test_config.TestConfigSaveSafety.test_malformed_recovery_failure_keeps_active_file` | test malformed recovery failure keeps active file |
 | `tests.test_config.TestConfigSaveSafety.test_reload_after_failed_save_drops_pending_edit` | A failed save must not leave a stale pending edit that a reload keeps. |
 | `tests.test_config.TestConfigSaveSafety.test_folder_sync_failure_keeps_baseline_current` | After the file is replaced, a failed folder sync must not make the |
+| `tests.test_config.TestConfigSaveSafety.test_malformed_file_is_restored_from_last_good_copy` | test malformed file is restored from last good copy |
+| `tests.test_config.TestConfigSaveSafety.test_malformed_file_without_copy_goes_back_to_defaults` | test malformed file without copy goes back to defaults |
+| `tests.test_config.TestConfigSaveSafety.test_damage_while_running_restores_copy_and_keeps_new_edit` | test damage while running restores copy and keeps new edit |
+| `tests.test_config.TestConfigSaveSafety.test_dismissed_notice_is_not_brought_back_by_the_copy` | test dismissed notice is not brought back by the copy |
+| `tests.test_config.TestConfigSaveSafety.test_clean_load_creates_missing_copy_dated_by_the_file` | Upgrades from versions without the copy get one on the first read. |
+| `tests.test_config.TestConfigSaveSafety.test_partial_reload_keeps_running_settings_in_the_copy` | A clean reload of a file that omits a setting must not drop it from |
+| `tests.test_config.TestConfigSaveSafety.test_recovery_edge_cases` | test recovery edge cases |
+| `tests.test_config.TestConfigSaveSafety.test_file_fixed_or_removed_while_waiting_for_the_lock` | test file fixed or removed while waiting for the lock |
+| `tests.test_config.TestConfigSaveSafety.test_recovery_lock_failure_keeps_defaults` | test recovery lock failure keeps defaults |
+| `tests.test_config.TestConfigSaveSafety.test_stale_copy_is_refreshed_and_write_failures_are_logged` | test stale copy is refreshed and write failures are logged |
+| `tests.test_config.TestConfigSaveSafety.test_overflowing_numbers_fall_back_per_key` | 1e309 parses as infinity; int() of it must not stop the config loading. |
+| `tests.test_config.TestConfigSaveSafety.test_clean_load_does_not_put_older_settings_in_the_copy` | A save between load's first read and the copy refresh must win. |
+| `tests.test_config.TestConfigSaveSafety.test_clean_load_refresh_skips_damage_and_lock_failure` | test clean load refresh skips damage and lock failure |
+| `tests.test_config.TestConfigSaveSafety.test_restore_without_copy_resets_a_running_instance` | Defaults mean every key: a running instance's own values do not survive. |
+| `tests.test_config.TestConfigSaveSafety.test_too_deeply_nested_json_counts_as_damaged` | JSON nested too deep to decode raises RecursionError: treat it as damage. |
+| `tests.test_config.TestConfigSaveSafety.test_dismissing_a_notice_keeps_a_newer_restore` | OK clears the notice the user saw, not a later restore by another process. |
+| `tests.test_config.TestConfigSaveSafety.test_failed_dismissal_still_keeps_a_newer_restore` | A dismissal whose save failed stays conditional until it is written. |
+| `tests.test_config.TestConfigSaveSafety.test_restored_defaults_are_not_reported_as_saved_settings` | A copy that holds an earlier defaults restore is reported as defaults. |
+| `tests.test_config.TestConfigSaveSafety.test_choosing_a_setting_after_a_defaults_restore_dates_the_copy` | test choosing a setting after a defaults restore dates the copy |
+| `tests.test_config.TestConfigSaveSafety.test_restored_defaults_flag_is_a_strict_bool` | test restored defaults flag is a strict bool |
+| `tests.test_config.TestConfigSaveSafety.test_two_restores_to_defaults_are_different_notices` | Dismissing the first defaults restore keeps a second one unseen. |
+| `tests.test_config.TestConfigSaveSafety.test_stale_instance_does_not_bring_back_the_defaults_flag` | B saves a real setting; A's later dismissal must not re-mark defaults. |
+| `tests.test_config.TestConfigSaveSafety.test_install_marker_write_failure_is_logged` | test install marker write failure is logged |
+| `tests.test_config.TestConfigSaveSafety.test_notice_message_ignores_bad_values` | test notice message ignores bad values |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
+| `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_upgrade_shows_notice_once` | Installed (headless) at one version, window first opened after an upgrade. |
+| `tests.test_config.TestConfigSaveSafety.test_legacy_marker_without_version_stays_quiet` | 0.3.8 wrote "1": treat it as installed at the running version. |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_start_at_login_default_true` | test start at login default true |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_auto_clear_seconds_coercion` | test auto clear seconds coercion |
@@ -280,6 +313,8 @@ Total: **709** tests.
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_image_success_and_fail` | test set clipboard image success and fail |
 | `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
+| `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_restore_banner_appears_on_background_refreshes` | A history or tray refresh that restores damaged settings shows the |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
@@ -518,6 +553,7 @@ Total: **709** tests.
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_whats_new_button` | Return on the focused What's new button activates it, not paste. |
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_notice_dismiss_button` | Return on the notice's Dismiss button dismisses; it must not paste. |
 | `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_extension_banner` | Return inside the extension banner is not a paste either. |
+| `tests.test_return_to_paste.TestReturnToPasteButtons.test_return_left_to_focused_restore_banner` | Return on the settings-restored banner's OK button is not a paste. |
 | `tests.test_sandbox.TestSandboxDetection.test_host_by_default` | test host by default |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_env` | test flatpak via env |
 | `tests.test_sandbox.TestSandboxDetection.test_flatpak_via_info_file` | test flatpak via info file |
@@ -692,6 +728,9 @@ Total: **709** tests.
 | `tests.test_unittest_log_to_junit.TestParseLog.test_error_is_distinct_from_failure` | test error is distinct from failure |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_interrupted_test_is_recorded_as_error` | test interrupted test is recorded as error |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_count_mismatch_with_summary_fails` | test count mismatch with summary fails |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_fixture_errors_and_skips_are_reported` | test fixture errors and skips are reported |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_fixture_records_are_not_counted_as_test_methods` | test fixture records are not counted as test methods |
+| `tests.test_unittest_log_to_junit.TestParseLog.test_fixture_status_after_diagnostics` | test fixture status after diagnostics |
 | `tests.test_wayland_monitor.TestIsWayland.test_wayland_display` | test wayland display |
 | `tests.test_wayland_monitor.TestIsWayland.test_xdg_session_type` | test xdg session type |
 | `tests.test_wayland_monitor.TestIsWayland.test_x11_session` | test x11 session |
@@ -715,3 +754,4 @@ Total: **709** tests.
 | `tests.test_whats_new.TestWhatsNewEdges.test_markdown_headings_and_plain_lines` | test markdown headings and plain lines |
 | `tests.test_whats_new.TestWhatsNewEdges.test_none_config_is_quiet` | test none config is quiet |
 | `tests.test_whats_new.TestWhatsNewEdges.test_new_dir_without_marker_writes_marker_and_stays_quiet` | If Config could not write the marker, the notice path still treats a |
+| `tests.test_whats_new.TestWhatsNewEdges.test_unreadable_marker_counts_as_the_running_version` | test unreadable marker counts as the running version |

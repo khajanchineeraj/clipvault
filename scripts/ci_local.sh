@@ -40,6 +40,35 @@ if ! docker info >/dev/null 2>&1; then
   fi
 fi
 
+# One run per checkout: a second run would delete this run's dist/ detail
+# files before its manifest is written. The lock is held by a small helper
+# whose descriptor child processes do not inherit (a leftover background
+# process cannot keep it), and is released when this shell exits.
+CI_LOCK="$(git rev-parse --absolute-git-dir)/clipvault-ci.lock"
+exec {CI_LOCK_FD}< <(python3 -c '
+import fcntl, os, sys, time
+lock = open(sys.argv[1], "w")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    print("busy", flush=True)
+    sys.exit(0)
+print("locked", flush=True)
+while True:
+    try:
+        os.kill(int(sys.argv[2]), 0)
+    except ProcessLookupError:
+        break
+    time.sleep(1)
+' "$CI_LOCK" "$$")
+CI_LOCK_STATE=""
+read -r CI_LOCK_STATE <&"$CI_LOCK_FD" || CI_LOCK_STATE="" # helper died: treated as not locked
+if [[ "$CI_LOCK_STATE" != "locked" ]]; then
+  echo "ERROR: another ci_local.sh run is using this checkout ($CI_LOCK)." >&2
+  echo "Wait for it to finish, or run CI from a separate git worktree." >&2
+  exit 1
+fi
+
 declare -a STEP_NAMES=()
 declare -a STEP_STATUS=()
 declare -a STEP_NOTES=()
@@ -53,7 +82,7 @@ trap 'rm -f "$RESULTS_TSV"; rm -rf "$DETAIL_DIR"' EXIT
 DETAIL_ARTIFACTS=(unit-tests.junit.xml coverage.xml coverage.txt mutmut-survivors.txt mutmut.stdout)
 # Never let a previous run's detail files attach to this run's report.
 mkdir -p dist
-for f in "${DETAIL_ARTIFACTS[@]}" ci-artifacts.manifest; do
+for f in "${DETAIL_ARTIFACTS[@]}" ci-artifacts.manifest ci-artifacts.manifest.tmp; do
   rm -f "dist/$f"
 done
 
@@ -85,8 +114,49 @@ run_required() {
   fi
 }
 
-echo "ClipVault local CI — HEAD=$(git rev-parse --short HEAD)"
-echo "Full SHA: $(git rev-parse HEAD)"
+# Hash of the worktree as it is now (tracked + untracked, not ignored).
+worktree_tree() {
+  local tmp_index tree=""
+  if tmp_index="$(mktemp 2>/dev/null)"; then
+    # Isolate from the real index so we do not stage developer changes.
+    if GIT_INDEX_FILE="$tmp_index" git read-tree HEAD >/dev/null 2>&1 \
+      && GIT_INDEX_FILE="$tmp_index" git add -A >/dev/null 2>&1; then
+      tree="$(GIT_INDEX_FILE="$tmp_index" git write-tree 2>/dev/null)" || tree=""
+    fi
+    rm -f "$tmp_index"
+  fi
+  # No hash (unreadable file, git error): fail, so the caller cannot compare
+  # two empty results and call the tree unchanged.
+  [[ -n "$tree" ]] || return 1
+  printf '%s' "$tree"
+}
+
+# The report describes the files the suite ran on: take HEAD and the tree now,
+# before any step runs, and require them unchanged after the steps that
+# produce release evidence (unit tests, mutation testing) and at report time.
+HEAD_SHA="$(git rev-parse HEAD)"
+TREE_AT_START="$(worktree_tree)" || TREE_AT_START=""
+TREE_DRIFT=""
+# A missing hash (now or at the start) counts as drift: tree-stable then FAILs.
+check_tree_unchanged() {
+  local now
+  [[ -z "$TREE_DRIFT" ]] || return 0
+  if [[ -z "$TREE_AT_START" ]] || ! now="$(worktree_tree)"; then
+    TREE_DRIFT="$1 (tree hash unavailable)"
+  elif [[ "$(git rev-parse HEAD)" != "$HEAD_SHA" || "$now" != "$TREE_AT_START" ]]; then
+    TREE_DRIFT="$1"
+  fi
+}
+
+# PASS only with the proof file ci_docker.sh's check container wrote for this HEAD.
+repo_access_proven() {
+  local proof="${CLIPVAULT_REPO_ACCESS_PROOF:-}"
+  [[ -n "$proof" && -f "$proof" ]] || return 1
+  grep -qx "result=PASS" "$proof" && grep -qx "head=${HEAD_SHA}" "$proof"
+}
+
+echo "ClipVault local CI — HEAD=$(git rev-parse --short "$HEAD_SHA")"
+echo "Full SHA: $HEAD_SHA"
 echo "Repo: $ROOT"
 echo "Docker: ${DOCKER[*]:-UNAVAILABLE}"
 
@@ -101,7 +171,7 @@ chmod +x scripts/*.sh scripts/smoke_ui.py scripts/build_icon_theme.py 2>/dev/nul
 
 run_required "version-sync" python3 ./scripts/check_version_sync.py
 run_required "commitlint" ./scripts/check_commitlint.sh
-if [[ -n "${CLIPVAULT_REPO_ACCESS_PRECHECKED:-}" && "${CLIPVAULT_REPO_ACCESS_PRECHECKED}" == "$(git rev-parse HEAD)" ]]; then
+if repo_access_proven; then
   echo ""
   echo "========== repo-access =========="
   echo "Live repo-access passed for this commit in ci_docker.sh's separate check container."
@@ -120,6 +190,7 @@ run_required "ruff-check" ruff check clipvault tests scripts fuzz
 run_required "ruff-format" ruff format --check clipvault tests scripts fuzz
 run_required "bandit" bandit -r clipvault -ll
 run_required "unit+coverage" ./scripts/run_unit_tests.sh
+check_tree_unchanged "unit+coverage"
 # README coverage figure must match the measurement from unit+coverage
 if [[ -f .coverage ]]; then
   COVERAGE_PCT="$(python3 -m coverage report --format=total 2>/dev/null | tr -dc '0-9' || echo n/a)"
@@ -144,6 +215,7 @@ if [[ "${CLIPVAULT_CI_QUICK:-0}" == "1" ]]; then
 else
   # Surviving-mutant threshold ratchet; every survivor listed with a reason
   run_required "mutmut" bash ./scripts/run_mutmut.sh
+  check_tree_unchanged "mutmut"
 fi
 
 # Atheris fuzz targets (dev-only); time-boxed; fail on crash
@@ -254,9 +326,14 @@ fi
 # Flatpak: full builder often needs flathub SDKs + lots of disk; assert manifest only if builder missing
 run_required "flatpak-manifest-exists" test -f packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
 if command -v flatpak-builder >/dev/null 2>&1; then
+  # --state-dir outside the repo: the default .flatpak-builder/ in the checkout
+  # would change the tree and fail tree-stable.
+  FLATPAK_STATE="$(mktemp -d /tmp/clipvault-flatpak-state.XXXXXX)"
   run_required "flatpak-builder" flatpak-builder --user --force-clean \
+    --state-dir="$FLATPAK_STATE" \
     /tmp/clipvault-flatpak-build \
     packaging/flatpak/io.github.khajanchineeraj.ClipVault.yml
+  rm -rf "$FLATPAK_STATE"
 else
   record "flatpak-builder" "SKIP" "flatpak-builder not installed on host"
 fi
@@ -268,6 +345,13 @@ else
   record "snapcraft-pack" "SKIP" "snapcraft not installed on host"
 fi
 
+check_tree_unchanged "report"
+if [[ -n "$TREE_DRIFT" ]]; then
+  record "tree-stable" "FAIL" "files or HEAD changed during the run (seen after $TREE_DRIFT)"
+else
+  record "tree-stable" "PASS" ""
+fi
+
 echo ""
 echo "==================== LOCAL CI SUMMARY ===================="
 printf "%-32s %-6s %s\n" "STEP" "STATUS" "NOTE"
@@ -276,7 +360,6 @@ for i in "${!STEP_NAMES[@]}"; do
   printf "%-32s %-6s %s\n" "${STEP_NAMES[$i]}" "${STEP_STATUS[$i]}" "${STEP_NOTES[$i]}"
 done
 echo "=========================================================="
-HEAD_SHA="$(git rev-parse HEAD)"
 echo "HEAD=${HEAD_SHA}"
 echo "Required FAIL count: $FAILURES"
 
@@ -288,25 +371,14 @@ for f in "${DETAIL_ARTIFACTS[@]}"; do
   fi
 done
 UBUNTU_IMAGES="24.04,25.10,26.04"
-# Bind the high-level report to a tree that matches the files under test
-# (worktree contents), not merely the index — unstaged edits are what the
-# suite actually executed.
+# Bind the report to the tree hashed before the run (worktree contents, not
+# merely the index); a run whose files changed meanwhile gets no tree.
 TREE_SHA=""
-if TMP_INDEX="$(mktemp 2>/dev/null)"; then
-  # Isolate from the real index so we do not stage developer changes.
-  if GIT_INDEX_FILE="$TMP_INDEX" git read-tree HEAD >/dev/null 2>&1 \
-    && GIT_INDEX_FILE="$TMP_INDEX" git add -A >/dev/null 2>&1; then
-    TREE_SHA="$(GIT_INDEX_FILE="$TMP_INDEX" git write-tree 2>/dev/null || true)"
-  fi
-  rm -f "$TMP_INDEX"
+if [[ -z "$TREE_DRIFT" ]]; then
+  TREE_SHA="$TREE_AT_START"
 fi
-if [[ -z "${TREE_SHA}" ]]; then
-  # Fallback: refuse a misleading index-only hash when the worktree differs.
-  if git diff --quiet HEAD -- 2>/dev/null; then
-    TREE_SHA="$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)"
-  else
-    echo "WARNING: could not hash worktree for Tree=; leaving empty (dirty tree)" >&2
-  fi
+if [[ -z "$TREE_SHA" ]]; then
+  echo "WARNING: no stable worktree hash for Tree=; leaving it empty" >&2
 fi
 python3 ./scripts/write_ci_report.py \
   --results "$RESULTS_TSV" \
@@ -318,6 +390,8 @@ python3 ./scripts/write_ci_report.py \
   --ubuntu "$UBUNTU_IMAGES"
 # Bind this run's detail artifacts to its report: release_local.sh publishes
 # only files listed here with a matching run id, commit and hash.
+# Written to a temp file and renamed only after the closing "complete=1" line,
+# so an interrupted run never leaves a manifest that looks like a full list.
 RUN_ID="$(sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' dist/ci-report.md | head -1)"
 {
   echo "run_id=${RUN_ID}"
@@ -327,7 +401,9 @@ RUN_ID="$(sed -n 's/^- \*\*Run ID:\*\* `\([^`]*\)`.*/\1/p' dist/ci-report.md | h
       (cd dist && sha256sum "$f")
     fi
   done
-} >dist/ci-artifacts.manifest
+  echo "complete=1"
+} >dist/ci-artifacts.manifest.tmp
+mv -f dist/ci-artifacts.manifest.tmp dist/ci-artifacts.manifest
 # Attach per-test detail + coverage artifacts when unit step produced them.
 if [[ -f dist/unit-tests.junit.xml ]]; then
   echo "Unit JUnit detail: dist/unit-tests.junit.xml"

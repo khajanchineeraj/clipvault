@@ -211,6 +211,17 @@ linter).
 Plain-language overview of every `ci_local.sh` gate:
 [docs/TESTING.md](docs/TESTING.md).
 
+Two gates guard the evidence a run produces (details in TESTING.md):
+
+- **`tree-stable`:** the working tree and `HEAD` must not change from the start
+  of `ci_local.sh` until its report (checked after unit tests, after mutmut and
+  at report time; an edit reverted between checkpoints is not caught). Don't
+  edit or switch branches in that checkout while CI runs.
+  If it fails, fix the cause and rerun the whole suite.
+- **Release asset cleanup:** `release_local.sh` removes an already published
+  CI evidence asset (report, JUnit, coverage, mutmut files) only when this run's CI manifest proves it was dropped. Otherwise it
+  keeps the asset and logs `Keeping published …`.
+
 #### Running Tests
 
 ```bash

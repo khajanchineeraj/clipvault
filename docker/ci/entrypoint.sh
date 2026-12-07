@@ -25,5 +25,6 @@ dbus-daemon --system --fork
 if [[ "$#" -eq 0 ]]; then
   set -- ./scripts/ci_local.sh
 fi
-exec setpriv --reuid=ci --regid=ci --init-groups \
+# Numeric ids: the image may reuse a host GID whose group is not named "ci".
+exec setpriv --reuid="$(id -u ci)" --regid="$(id -g ci)" --init-groups \
   env HOME=/home/ci USER=ci LOGNAME=ci PATH="$PATH" "$@"

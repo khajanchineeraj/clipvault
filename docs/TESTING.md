@@ -1,4 +1,4 @@
-# Testing ClipVault (0.3.8)
+# Testing ClipVault (0.3.9)
 
 How ClipVault is tested, what each gate proves, and how to run everything.
 
@@ -48,9 +48,35 @@ After a green run, release-oriented artifacts under `dist/` include:
 | `coverage.xml` / `coverage.txt` | Coverage measurement used for the floor |
 
 `scripts/release_local.sh` attaches these to the GitHub Release when present.
-The high-level report’s **Tree** field is `git write-tree` at report time so a
-PASS pair is tied to the indexed tree that was tested (still not a full
-content-addressed package input set — see “Known limits” below).
+The high-level report’s **Tree** field is the working tree hashed when the run
+**starts** (a temporary index: tracked changes plus untracked, non-ignored
+files; the real index is not touched), so a PASS pair is tied to the files that
+were tested. It is still not a full content-addressed package input set — see
+“Known limits” below.
+
+### `tree-stable` gate
+
+- **Checkpoints:** `ci_local.sh` re-hashes the working tree and re-reads
+  `HEAD` after unit tests + coverage, after mutation testing (full runs only),
+  and at report time.
+- **Fails when:** `HEAD` moved, any file changed, was added or removed, or a
+  hash could not be computed at the start or at a checkpoint (for example an
+  unreadable, non-ignored file). The FAIL detail names the first checkpoint
+  that saw it (`… (tree hash unavailable)` for the last case). The report then
+  carries no **Tree** value.
+- **Scope:** the gate compares snapshots, so it only sees a change that is
+  still there at a checkpoint. An edit made and reverted between two
+  checkpoints is not detected, even if a step in that window (mutmut, the
+  `.deb` build) read it. It is a guard against accidental edits, not proof
+  that no file changed during the run.
+- **One run per checkout:** `ci_local.sh` refuses to start while another run
+  holds `<git dir>/clipvault-ci.lock` in the same checkout, because a second
+  run would delete the first run's `dist/` detail files before its manifest is
+  written. Separate git worktrees each have their own lock.
+- **Recovery:** do not edit, switch branches or commit in this checkout while
+  CI runs (use a separate worktree for other work). Fix unreadable files
+  (`git status`, check permissions), then rerun the whole suite. A partial
+  rerun cannot turn a drifted run into evidence.
 
 `docs/TESTS.md` is generated from test docstrings
 (`python3 scripts/generate_tests_md.py`). CI runs `--check` and **fails** if
@@ -203,6 +229,18 @@ stale.
   missing / pending / non-success → fail closed). The check-run id and URL are
   written into the CI report attached to the release
   (`scripts/require_repo_access_check.py`).
+- **Release asset cleanup:** when a tag's release already exists,
+  `release_local.sh` deletes a published CI evidence asset (`ci-report.*`,
+  `unit-tests.junit.xml`, `coverage.*`, `mutmut-survivors.txt`,
+  `mutmut.stdout`) only if this run's `ci-artifacts.manifest` (the private
+  copy staged with the CI report, read once, with matching run id and commit
+  and ending with `complete=1`) does not list the file. A failed read is never
+  taken as proof. `ci_local.sh` writes the manifest to a temp file and renames it only
+  after that last line, so an interrupted run never counts as proof. With no such manifest,
+  or when the manifest still lists the file, the asset is kept and the log says
+  `Keeping published <name> (no local proof that this run dropped it)`, even if
+  this upload set leaves it out. On a release retry, a kept asset is therefore
+  normal. Delete it by hand only after checking it is really obsolete.
 - **Credential (Actions):** owner fine-grained PAT with enough Administration /
   ruleset visibility for GitHub to **return** `bypass_actors` (missing field →
   fail closed). Prefer Administration: **Read and write** on this repo.
@@ -211,7 +249,8 @@ stale.
   1. **Reports vs immutable package inputs:** reports now record commit + 
      `git write-tree`. They still do not hash every file that `build_deb.sh`
      may copy from an unclean tree; `release_local.sh` already refuses dirty
-     trees. Concurrent writers in the same checkout remain out of scope.
+     trees. Edits by concurrent writers in the same checkout fail
+     `tree-stable` (above) only if they are still present at a checkpoint.
   2. **Early-probe token exposure:** `ci_local.sh` / `release_local.sh` capture
      then **unset** policy tokens **before** docker probes and pip installs;
      publication uses a separate `PUBLISH_TOKEN` only inside `gh_publish`.

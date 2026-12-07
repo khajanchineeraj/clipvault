@@ -67,6 +67,48 @@ class TestParseLog(unittest.TestCase):
                 rc = self.mod.main(["--log", str(src), "--out", str(Path(td) / "j.xml")])
         self.assertEqual(rc, 1)
 
+    # Real `python3 -m unittest -v` output for failing / skipped fixtures.
+    FIXTURE_LOG = (
+        "setUpClass (pkg.A) ... ERROR\n"
+        "test_c (pkg.B.test_c) ... ok\n"
+        "tearDownClass (pkg.B) ... ERROR\n"
+        "setUpClass (pkg.C) ... skipped 'no display'\n"
+        "tearDownModule (pkg) ... ERROR\n"
+        "\n"
+        "Ran 1 test in 0.001s\n"
+        "FAILED (errors=3, skipped=1)\n"
+    )
+
+    def test_fixture_errors_and_skips_are_reported(self):
+        rows = self.mod.parse_log(self.FIXTURE_LOG)
+        by_id = {r[0]: r[2] for r in rows}
+        self.assertEqual(
+            by_id,
+            {
+                "pkg.A.setUpClass": "ERROR",
+                "pkg.B.test_c": "PASS",
+                "pkg.B.tearDownClass": "ERROR",
+                "pkg.C.setUpClass": "SKIP",
+                "pkg.tearDownModule": "ERROR",
+            },
+        )
+
+    def test_fixture_records_are_not_counted_as_test_methods(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "u.log"
+            out = Path(td) / "j.xml"
+            src.write_text(self.FIXTURE_LOG, encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                rc = self.mod.main(["--log", str(src), "--out", str(out)])
+            suite = ElementTree.parse(out).getroot()
+        self.assertEqual(rc, 0)
+        self.assertEqual(suite.get("errors"), "3")
+        self.assertEqual(suite.get("skipped"), "1")
+
+    def test_fixture_status_after_diagnostics(self):
+        rows = self.mod.parse_log("setUpModule (pkg) ... \nWARNING:x:slow\nERROR\n")
+        self.assertEqual(rows, [("pkg.setUpModule", "setUpModule", "ERROR", "")])
+
 
 if __name__ == "__main__":
     unittest.main()
