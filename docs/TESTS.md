@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **749** tests.
+Total: **753** tests.
 
 | Test | Description |
 |------|-------------|
@@ -70,14 +70,17 @@ Total: **749** tests.
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_method_in_another_class_is_rejected` | test method in another class is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tagged_non_activation_is_rejected` | test tagged non activation is rejected |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_smoke_activation_must_be_a_call_not_text` | test smoke activation must be a call not text |
+| `tests.test_check_ui_action_inventory.TestClickTestOk.test_unittest_activation_only_in_a_string_is_rejected` | A tagged statement whose only 'activation' is text in a string literal |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_unparsable_tagged_segment_is_not_an_activation` | test unparsable tagged segment is not an activation |
 | `tests.test_check_ui_action_inventory.TestClickTestOk.test_tag_on_closing_line_of_multiline_call_is_accepted` | test tag on closing line of multiline call is accepted |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_bound_handlers_are_found_and_calls_ignored` | test bound handlers are found and calls ignored |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_source_match_is_exact` | A similarly named handler must not satisfy the inventory for another. |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_local_callbacks_passed_to_connect_are_found` | test local callbacks passed to connect are found |
 | `tests.test_check_ui_action_inventory.TestBoundHandlers.test_real_gui_bindings_are_all_inventoried` | test real gui bindings are all inventoried |
-| `tests.test_check_ui_action_inventory.TestSimpleInventoryParser.test_matching_quotes_are_stripped_once` | test matching quotes are stripped once |
-| `tests.test_check_ui_action_inventory.TestSimpleInventoryParser.test_unclosed_quote_is_rejected_with_and_without_pyyaml` | Same answer whichever parser runs: an unclosed quote is invalid YAML. |
+| `tests.test_check_ui_action_inventory.TestLoadYaml.test_missing_pyyaml_fails_with_install_hint` | No fallback parser: without PyYAML the check fails instead of reading |
+| `tests.test_check_ui_action_inventory.TestLoadYaml.test_malformed_values_are_rejected` | test malformed values are rejected |
+| `tests.test_check_ui_action_inventory.TestLoadYaml.test_quotes_are_stripped_and_comments_skipped` | test quotes are stripped and comments skipped |
+| `tests.test_check_ui_action_inventory.TestLoadYaml.test_root_must_be_a_mapping` | test root must be a mapping |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_success` | test dbus activate success |
 | `tests.test_cli.TestCliHelpers.test_dbus_activate_failure` | test dbus activate failure |
 | `tests.test_cli.TestCliHelpers.test_systemd_is_active` | test systemd is active |
@@ -157,6 +160,7 @@ Total: **749** tests.
 | `tests.test_config.TestConfigSaveSafety.test_dismissed_notice_is_not_brought_back_by_the_copy` | test dismissed notice is not brought back by the copy |
 | `tests.test_config.TestConfigSaveSafety.test_clean_load_creates_missing_copy_dated_by_the_file` | Upgrades from versions without the copy get one on the first read. |
 | `tests.test_config.TestConfigSaveSafety.test_partial_reload_keeps_running_settings_in_the_copy` | A clean reload of a file that omits a setting must not drop it from |
+| `tests.test_config.TestConfigSaveSafety.test_partial_reload_keeps_unsaved_edit_out_of_the_copy` | An edit whose save failed never reached config.json, so a later |
 | `tests.test_config.TestConfigSaveSafety.test_recovery_edge_cases` | test recovery edge cases |
 | `tests.test_config.TestConfigSaveSafety.test_file_fixed_or_removed_while_waiting_for_the_lock` | test file fixed or removed while waiting for the lock |
 | `tests.test_config.TestConfigSaveSafety.test_recovery_lock_failure_keeps_defaults` | test recovery lock failure keeps defaults |

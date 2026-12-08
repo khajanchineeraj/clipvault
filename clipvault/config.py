@@ -262,10 +262,13 @@ class Config:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 fresh = self._read_disk()
                 if isinstance(fresh, dict):
-                    # A full snapshot of what this instance now runs with: a
-                    # file that omits a setting leaves the running value in
-                    # place, so the copy must keep it too.
-                    self._refresh_last_good({**self.config, **fresh})
+                    # A full snapshot of the saved settings this instance runs
+                    # with: a file that omits a setting leaves the running value
+                    # in place, so the copy keeps it too. Built from the
+                    # baseline, not self.config, so an edit whose save failed
+                    # never lands in the copy.
+                    saved = getattr(self, "_baseline", self.config)
+                    self._refresh_last_good({**saved, **fresh})
                     return fresh
         except OSError as e:
             logger.error(f"Failed to update the config backup copy: {e}")

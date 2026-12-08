@@ -4,6 +4,11 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings: a setting change whose save failed is no longer copied into the backup copy (`config.json.last-good`) by a later reload; the copy holds only saved settings
+- UI action inventory check: PyYAML (`python3-yaml`) is now required, with a clear error when it is missing, instead of a fallback parser that could read a malformed value differently; a click test whose only "activation" is text inside a string is rejected (now tested for unittest ids too)
+
 ## [0.3.9] — 2026-12-06
 
 0.3.8 was prepared but never published; its changes ship in 0.3.9, listed here together.

@@ -319,6 +319,20 @@ class TestConfigSaveSafety(unittest.TestCase):
         self.assertTrue(cfg.skip_password_managers)
         self.assertEqual(cfg.max_history, 50)
 
+    def test_partial_reload_keeps_unsaved_edit_out_of_the_copy(self):
+        """An edit whose save failed never reached config.json, so a later
+        clean reload must not put it in the copy as a saved setting."""
+        cfg = Config(config_path=self.path)
+        cfg.set("skip_password_managers", True)
+        with mock.patch("clipvault.config.os.replace", side_effect=OSError("busy")):
+            cfg.set("skip_password_managers", False)
+        self.assertFalse(cfg.skip_password_managers)
+        self.path.write_text('{"max_history": 50}', encoding="utf-8")
+        cfg.load()
+        good = json.loads((self.dir / "config.json.last-good").read_text(encoding="utf-8"))
+        self.assertTrue(good["skip_password_managers"])
+        self.assertEqual(good["max_history"], 50)
+
     def test_recovery_edge_cases(self):
         good = self.dir / "config.json.last-good"
         # Unreadable config.json (a directory): left alone, defaults in memory.
