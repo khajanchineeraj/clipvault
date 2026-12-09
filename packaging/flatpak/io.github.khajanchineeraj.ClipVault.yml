@@ -127,6 +127,14 @@ modules:
         ${FLATPAK_DEST}/share/applications/io.github.khajanchineeraj.ClipVault.desktop
       - install -Dm644 data/io.github.khajanchineeraj.ClipVault.metainfo.xml
         ${FLATPAK_DEST}/share/metainfo/io.github.khajanchineeraj.ClipVault.metainfo.xml
+      # The .desktop file is DBusActivatable: export the bus service, pointing at
+      # the sandbox daemon (the .deb copy uses /usr/bin).
+      - install -Dm644 data/io.github.khajanchineeraj.ClipVault.service
+        ${FLATPAK_DEST}/share/dbus-1/services/io.github.khajanchineeraj.ClipVault.service
+      - sed -i 's|^Exec=/usr/bin/clipvault-daemon$|Exec=${FLATPAK_DEST}/bin/clipvault-daemon|'
+        ${FLATPAK_DEST}/share/dbus-1/services/io.github.khajanchineeraj.ClipVault.service
+      - grep -qx 'Exec=${FLATPAK_DEST}/bin/clipvault-daemon'
+        ${FLATPAK_DEST}/share/dbus-1/services/io.github.khajanchineeraj.ClipVault.service
     sources:
       - type: dir
         path: ../..
