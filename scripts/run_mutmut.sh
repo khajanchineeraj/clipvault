@@ -63,11 +63,18 @@ done
 
 THRESHOLD_FILE="$ROOT/tests/mutmut_threshold.txt"
 EQUIV_FILE="$ROOT/tests/mutmut_equivalent_survivors.toml"
-REPORT="$ROOT/dist/mutmut-survivors.txt"
-MUT_STDOUT="$ROOT/dist/mutmut.stdout"
-MUT_STDERR="$ROOT/dist/mutmut.stderr"
-mkdir -p "$ROOT/dist"
-rm -f "$REPORT" "$MUT_STDOUT" "$MUT_STDERR" "$ROOT"/dist/mutmut-cache*.sqlite
+# A --changed run is local feedback, never release evidence: it writes to its
+# own directory so it cannot remove or replace a full run's files in dist/.
+if [[ -n "$CHANGED_REF" ]]; then
+  OUT="$ROOT/dist/mutmut-changed"
+else
+  OUT="$ROOT/dist"
+fi
+REPORT="$OUT/mutmut-survivors.txt"
+MUT_STDOUT="$OUT/mutmut.stdout"
+MUT_STDERR="$OUT/mutmut.stderr"
+mkdir -p "$OUT"
+rm -f "$REPORT" "$MUT_STDOUT" "$MUT_STDERR" "$OUT"/mutmut-cache*.sqlite
 
 # Default release/CI scope: ALL security-critical modules (not a subset).
 ALL_PATHS=(
@@ -232,11 +239,11 @@ MUT_RC=0
 for i in "${!NAMES[@]}"; do
   name="${NAMES[$i]}"
   dir="$WORK/$name"
-  if ! { cp -f "$dir/.mutmut-cache" "$ROOT/dist/mutmut-cache-$name.sqlite" \
+  if ! { cp -f "$dir/.mutmut-cache" "$OUT/mutmut-cache-$name.sqlite" \
     && { echo "=== ${MUTATE_PATHS[$i]} ==="; cat "$dir/mutmut.stdout"; } >>"$MUT_STDOUT" \
     && { echo "=== ${MUTATE_PATHS[$i]} ==="; cat "$dir/mutmut.stderr"; } >>"$MUT_STDERR"; }; then
     trap - EXIT INT TERM
-    echo "ERROR: could not archive mutmut results for $name to dist/; kept them in $WORK" >&2
+    echo "ERROR: could not archive mutmut results for $name to $OUT; kept them in $WORK" >&2
     exit 1
   fi
 done

@@ -353,7 +353,9 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
   e.g. `--changed origin/main` before opening a PR. It exits 0 with
   `MUTMUT SKIP` when none changed. Survivors are gated the same way; stale
   allowlist entries are reported only for the modules it mutated. It is a
-  quick local check, not release evidence.
+  quick local check, not release evidence: its report, logs and caches go to
+  `dist/mutmut-changed/`, so it never removes or replaces a full run's files
+  in `dist/`.
 - **Speed:** each module runs in its own copy, in parallel
   (`CLIPVAULT_MUTMUT_JOBS`, default: number of CPUs). Coverage is recorded
   with one context per test (`scripts/mutmut_coverage.py`), and the mutmut hook
