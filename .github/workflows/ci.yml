@@ -1,11 +1,21 @@
 name: CI
 
-# Prefer scripts/ci_local.sh — GitHub Actions minutes may be exhausted.
-# Manual-only to avoid burning quota on every push.
+# Runs on every PR to main and every push to main (public repo: GitHub-hosted
+# runners are free). Full scripts/ci_local.sh (with mutmut) stays the release gate.
+# pull_request, never pull_request_target: fork PRs get no secrets.
 on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions: read-all
+
+# A new push to the same PR cancels the older run; pushes to main run in full.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:

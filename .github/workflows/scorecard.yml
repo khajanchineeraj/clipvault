@@ -1,7 +1,10 @@
 name: OpenSSF Scorecard
 
-# Manual-only while Actions minutes are constrained.
+# Weekly on main, plus manual runs.
 on:
+  schedule:
+    # Wednesdays 05:30 UTC
+    - cron: "30 5 * * 3"
   workflow_dispatch:
 
 permissions: read-all

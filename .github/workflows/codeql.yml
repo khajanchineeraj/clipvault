@@ -1,7 +1,10 @@
 name: CodeQL
 
-# Manual-only while Actions minutes are constrained. Prefer scripts/ci_local.sh.
+# Weekly on main, plus manual runs.
 on:
+  schedule:
+    # Tuesdays 05:30 UTC
+    - cron: "30 5 * * 2"
   workflow_dispatch:
 
 permissions: read-all

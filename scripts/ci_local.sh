@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local reproduction of the hard-fail test matrix.
-# Prefer this over GitHub Actions when Actions minutes are exhausted.
+# Release gate (with mutmut); GitHub Actions runs the same suite on every PR.
 # Usage:
 #   ./scripts/ci_local.sh                 # full suite (includes mutmut)
 #   CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh   # skip mutmut (PR-style)
