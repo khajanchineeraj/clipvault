@@ -231,7 +231,7 @@ Complete these in GitHub / bestpractices.dev after this PR lands:
 - `persist-credentials: false` on checkouts  
 - CodeQL (push/PR/weekly)  
 - OpenSSF Scorecard workflow (`publish_results: true`, SARIF upload)  
-- Dependabot version updates: paused (`.github/dependabot.yml` removed until re-enabled)  
+- Dependabot for `github-actions` and `pip`  
 - SECURITY.md reporting + supported versions + timelines  
 - docs/RELEASING.md, CONTRIBUTING test/static-analysis policy  
 - Reproducible `.deb` (`SOURCE_DATE_EPOCH`, CI double-build)  
