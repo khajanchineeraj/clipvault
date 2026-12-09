@@ -97,6 +97,11 @@ TEST_MODULES=(
 
 MUTATE_PATHS=()
 if [[ -n "$CHANGED_REF" ]]; then
+  # Only a full run may set the threshold; a subset count is not a full-run limit.
+  if [[ ! -f "$THRESHOLD_FILE" ]]; then
+    echo "ERROR: $THRESHOLD_FILE is missing; restore it, or run a full mutmut run to set it" >&2
+    exit 1
+  fi
   if ! git -C "$ROOT" rev-parse --verify --quiet "${CHANGED_REF}^{commit}" >/dev/null; then
     echo "ERROR: --changed: not a commit: $CHANGED_REF" >&2
     exit 2
@@ -129,7 +134,21 @@ fi
 # .mutmut-cache and fresh coverage data, so results come only from the current
 # test suite.
 WORK="$(mktemp -d /tmp/clipvault-mutmut.XXXXXX)"
-trap 'rm -rf "$WORK"' EXIT INT TERM
+# Each module's worker runs as its own job (set -m: own process group), so an
+# interrupt can stop a worker with its mutmut and test processes before the
+# work copies are removed.
+set -m
+cleanup() {
+  local pgid
+  for pgid in $(jobs -pr); do
+    kill -TERM -- "-$pgid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 BASE="$WORK/base"
 mkdir -p "$BASE"
 git -C "$ROOT" ls-files -co --exclude-standard -z \
