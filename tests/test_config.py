@@ -457,22 +457,32 @@ class TestConfigSaveSafety(unittest.TestCase):
     def test_too_deeply_nested_json_counts_as_damaged(self):
         """JSON nested too deep to decode raises RecursionError: treat it as damage."""
         deep = '{"max_history": ' + "[" * 100000 + "]" * 100000 + "}"
-        good = self.dir / "config.json.last-good"
-        Config(config_path=self.path).set("max_history", 77)
-        # Damaged active file: restored from the copy, like any other damage.
-        self.path.write_text(deep, encoding="utf-8")
-        cfg = Config(config_path=self.path)
-        self.assertEqual(cfg.max_history, 77)
-        self.assertIsNotNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
-        # A clean active file refreshes a copy that is itself too deep.
-        good.write_text(deep, encoding="utf-8")
-        Config(config_path=self.path)
-        self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["max_history"], 77)
-        # Both too deep: back to defaults.
-        good.write_text(deep, encoding="utf-8")
-        self.path.write_text(deep, encoding="utf-8")
-        cfg = Config(config_path=self.path)
-        self.assertEqual(cfg.max_history, 1000)
+
+        # Python <= 3.14 raises RecursionError on this input; 3.15 decodes it.
+        # Raise it here so the damage handling is tested on every version.
+        def load_or_too_deep(f, *args, **kwargs):
+            text = f.read()
+            if text.startswith('{"max_history": [[['):
+                raise RecursionError("maximum recursion depth exceeded while decoding")
+            return json.loads(text, *args, **kwargs)
+
+        with mock.patch.object(config_mod.json, "load", side_effect=load_or_too_deep):
+            good = self.dir / "config.json.last-good"
+            Config(config_path=self.path).set("max_history", 77)
+            # Damaged active file: restored from the copy, like any other damage.
+            self.path.write_text(deep, encoding="utf-8")
+            cfg = Config(config_path=self.path)
+            self.assertEqual(cfg.max_history, 77)
+            self.assertIsNotNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
+            # A clean active file refreshes a copy that is itself too deep.
+            good.write_text(deep, encoding="utf-8")
+            Config(config_path=self.path)
+            self.assertEqual(json.loads(good.read_text(encoding="utf-8"))["max_history"], 77)
+            # Both too deep: back to defaults.
+            good.write_text(deep, encoding="utf-8")
+            self.path.write_text(deep, encoding="utf-8")
+            cfg = Config(config_path=self.path)
+            self.assertEqual(cfg.max_history, 1000)
         self.assertIsNone(cfg.get(config_mod.RESTORE_NOTICE_KEY)["restored_from"])
 
     def test_dismissing_a_notice_keeps_a_newer_restore(self):
