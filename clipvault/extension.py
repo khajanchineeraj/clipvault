@@ -23,8 +23,10 @@ EXTENSION_FILES = ("metadata.json", "extension.js")
 
 RELOGIN_MESSAGE = "Log out and back in once to enable clipboard capture"
 EXTENSIONS_DISABLED_MESSAGE = (
-    "GNOME user extensions are disabled — turn them on in Settings → Extensions "
-    "so ClipVault can capture the clipboard"
+    "GNOME user extensions are turned off — open the Extensions app and switch on "
+    '"Use Extensions" at the top (or run: gsettings set org.gnome.shell '
+    "disable-user-extensions false), then log out and back in so ClipVault can "
+    "capture the clipboard"
 )
 
 

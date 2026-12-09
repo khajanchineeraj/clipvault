@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **753** tests.
+Total: **756** tests.
 
 | Test | Description |
 |------|-------------|
@@ -267,6 +267,8 @@ Total: **753** tests.
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_desktop_file_validate` | test desktop file validate |
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
+| `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_points_to_extensions_app` | test disabled message points to extensions app |
+| `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_gives_command_and_relogin` | test disabled message gives command and relogin |
 | `tests.test_extension_enable.TestEnsureEnabled.test_idempotent_when_already_listed` | test idempotent when already listed |
 | `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_respects_xdg` | test user extensions dir respects xdg |
 | `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_home_fallback` | test user extensions dir home fallback |
@@ -319,6 +321,7 @@ Total: **753** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
 | `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_restore_banner_appears_on_background_refreshes` | A history or tray refresh that restores damaged settings shows the |
+| `tests.test_gui_coverage.TestGuiCoverage.test_old_extensions_banner_dismissal_does_not_hide_corrected_banner` | test old extensions banner dismissal does not hide corrected banner |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
