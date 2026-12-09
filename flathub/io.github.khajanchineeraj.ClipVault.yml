@@ -111,9 +111,9 @@ modules:
       # the sandbox daemon (the .deb copy uses /usr/bin).
       - install -Dm644 data/io.github.khajanchineeraj.ClipVault.service
         ${FLATPAK_DEST}/share/dbus-1/services/io.github.khajanchineeraj.ClipVault.service
-      - sed -i 's|^Exec=/usr/bin/clipvault-daemon$|Exec=${FLATPAK_DEST}/bin/clipvault-daemon|'
+      - sed -i "s|^Exec=/usr/bin/clipvault-daemon\$|Exec=${FLATPAK_DEST}/bin/clipvault-daemon|"
         ${FLATPAK_DEST}/share/dbus-1/services/io.github.khajanchineeraj.ClipVault.service
-      - grep -qx 'Exec=${FLATPAK_DEST}/bin/clipvault-daemon'
+      - grep -Fxq "Exec=${FLATPAK_DEST}/bin/clipvault-daemon"
         ${FLATPAK_DEST}/share/dbus-1/services/io.github.khajanchineeraj.ClipVault.service
     sources:
       - type: git
