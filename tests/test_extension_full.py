@@ -232,7 +232,7 @@ class TestEnsureEnabledBranches(unittest.TestCase):
             result = ext.ensure_enabled(allow_user_copy=False)
         self.assertTrue(result["blocked"])
         self.assertTrue(result["ok"])
-        self.assertIn("disabled", (result.get("message") or "").lower())
+        self.assertIn("turned off", (result.get("message") or "").lower())
 
     def test_gsettings_cli_fallback_when_no_gio(self):
         with (

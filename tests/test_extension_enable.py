@@ -44,8 +44,25 @@ class TestEnsureEnabled(unittest.TestCase):
 
         self.assertTrue(result["ok"])
         self.assertTrue(result["blocked"])
-        self.assertIn("disabled", (result.get("message") or "").lower())
+        self.assertIn("turned off", (result.get("message") or "").lower())
         settings_fn.assert_not_called()
+
+    def test_disabled_message_points_to_extensions_app(self):
+        # CV-8: Ubuntu's GNOME Settings has no Extensions page; the switch is the
+        # "Use Extensions" toggle in the separate Extensions app.
+        from clipvault import extension as ext
+
+        with (
+            mock.patch.object(ext, "_packaged_extension_dir", return_value=mock.Mock()),
+            mock.patch.object(ext, "user_extensions_disabled", return_value=True),
+            mock.patch.object(ext, "_shell_settings"),
+        ):
+            result = ext.ensure_enabled(allow_user_copy=False)
+
+        message = result.get("message") or ""
+        self.assertIn("Extensions app", message)
+        self.assertIn('"Use Extensions"', message)
+        self.assertNotIn("Settings → Extensions", message)
 
     def test_idempotent_when_already_listed(self):
         from clipvault import extension as ext
