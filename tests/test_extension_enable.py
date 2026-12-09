@@ -64,9 +64,10 @@ class TestEnsureEnabled(unittest.TestCase):
         self.assertIn('"Use Extensions"', message)
         self.assertNotIn("Settings → Extensions", message)
 
-    def test_disabled_message_gives_command_and_relogin(self):
-        # CV-8 review: the Extensions app may be missing (fallback command), and
-        # the daemon only adds ClipVault at start, so the user must log out/in.
+    def test_disabled_message_gives_command_without_relogin(self):
+        # CV-8 review: the Extensions app may be missing (fallback command).
+        # CV-10: the daemon now re-enables live, so no log out/in is asked for.
+        # CV-9: the per-extension switch alone does nothing while this is off.
         from clipvault import extension as ext
 
         with (
@@ -78,7 +79,8 @@ class TestEnsureEnabled(unittest.TestCase):
 
         message = result.get("message") or ""
         self.assertIn("gsettings set org.gnome.shell disable-user-extensions false", message)
-        self.assertIn("log out and back in", message)
+        self.assertNotIn("log out", message.lower())
+        self.assertIn("ClipVault switch alone has no effect", message)
 
     def test_idempotent_when_already_listed(self):
         from clipvault import extension as ext

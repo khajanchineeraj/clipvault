@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **756** tests.
+Total: **768** tests.
 
 | Test | Description |
 |------|-------------|
@@ -268,7 +268,7 @@ Total: **756** tests.
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
 | `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_points_to_extensions_app` | test disabled message points to extensions app |
-| `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_gives_command_and_relogin` | test disabled message gives command and relogin |
+| `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_gives_command_without_relogin` | test disabled message gives command without relogin |
 | `tests.test_extension_enable.TestEnsureEnabled.test_idempotent_when_already_listed` | test idempotent when already listed |
 | `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_respects_xdg` | test user extensions dir respects xdg |
 | `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_home_fallback` | test user extensions dir home fallback |
@@ -296,6 +296,18 @@ Total: **756** tests.
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_enable_via_gsettings_cli_appends_uuid` | test enable via gsettings cli appends uuid |
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_without_settings_or_cli` | test user extensions disabled without settings or cli |
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_reads_schema` | test user extensions disabled reads schema |
+| `tests.test_extension_live_enable.TestWatchUserExtensions.test_connects_and_calls_back_on_change` | test connects and calls back on change |
+| `tests.test_extension_live_enable.TestWatchUserExtensions.test_none_without_schema` | test none without schema |
+| `tests.test_extension_live_enable.TestWatchUserExtensions.test_none_when_connect_fails` | test none when connect fails |
+| `tests.test_extension_live_enable.TestWatchExtensionLoaded.test_watches_extension_bus_name` | test watches extension bus name |
+| `tests.test_extension_live_enable.TestWatchExtensionLoaded.test_zero_when_bus_unavailable` | test zero when bus unavailable |
+| `tests.test_extension_live_enable.TestWatchExtensionLoaded.test_unwatch` | test unwatch |
+| `tests.test_extension_live_enable.TestDaemonLiveEnable.test_turning_extensions_on_enables_and_clears_banner` | test turning extensions on enables and clears banner |
+| `tests.test_extension_live_enable.TestDaemonLiveEnable.test_turning_extensions_off_shows_blocked_banner` | test turning extensions off shows blocked banner |
+| `tests.test_extension_live_enable.TestDaemonLiveEnable.test_extension_loaded_clears_relogin_hint` | test extension loaded clears relogin hint |
+| `tests.test_extension_live_enable.TestDaemonLiveEnable.test_extension_loaded_keeps_blocked_status` | test extension loaded keeps blocked status |
+| `tests.test_extension_live_enable.TestDaemonLiveEnable.test_refresh_without_window` | test refresh without window |
+| `tests.test_extension_live_enable.TestDaemonLiveEnable.test_stop_unwatches_extension_name` | test stop unwatches extension name |
 | `tests.test_fuzz_regressions.TestCryptoFuzzGuards.test_decrypt_text_non_utf8_raises_value_error` | test decrypt text non utf8 raises value error |
 | `tests.test_fuzz_regressions.TestCryptoFuzzGuards.test_corrupt_history_row_skipped` | test corrupt history row skipped |
 | `tests.test_fuzz_regressions.TestImageFuzzGuards.test_huge_png_dimensions_rejected` | test huge png dimensions rejected |
