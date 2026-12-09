@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **770** tests.
+Total: **787** tests.
 
 | Test | Description |
 |------|-------------|
@@ -187,10 +187,27 @@ Total: **770** tests.
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_auto_clear_seconds_coercion` | test auto clear seconds coercion |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_banner_dismiss_flags` | test banner dismiss flags |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_unknown_key_preserved` | test unknown key preserved |
-| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_unlisted_module_below_tier_minimum_fails` | test unlisted module below tier minimum fails |
-| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_listed_floor_below_tier_minimum_fails` | test listed floor below tier minimum fails |
-| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_all_modules_at_or_above_minimum_pass` | test all modules at or above minimum pass |
-| `tests.test_coverage_floor_scripts.TestRatchetTruncates.test_floor_never_exceeds_measurement` | 96.6% measured must give a 96 floor, not 97 (which would fail the gate). |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_every_module_at_its_tier_minimum_passes` | test every module at its tier minimum passes |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_module_in_no_tier_fails` | test module in no tier fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_module_in_two_tiers_fails` | test module in two tiers fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_core_module_below_core_minimum_fails_though_above_ui` | test core module below core minimum fails though above ui |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_ui_module_below_ui_minimum_fails` | test ui module below ui minimum fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_security_module_one_line_short_fails` | Exact percent: 249/250 must not round up to 100. |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_listed_module_missing_from_coverage_data_fails` | test listed module missing from coverage data fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_malformed_tier_fails` | test malformed tier fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_tier_without_line_minimum_fails` | test tier without line minimum fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_tier_with_no_modules_fails` | test tier with no modules fails |
+| `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_no_tiers_fails` | test no tiers fails |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_multiline_and_inline_arrays` | test multiline and inline arrays |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_unknown_syntax_is_rejected_not_ignored` | test unknown syntax is rejected not ignored |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_repeated_key_in_a_tier_is_rejected` | A second `line` must not silently lower the minimum (CodeRabbit, PR #40). |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_same_key_in_different_tiers_is_fine` | test same key in different tiers is fine |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_tests_do_not_need_tomllib` | test tests do not need tomllib |
+| `tests.test_coverage_floor_scripts.TestRealTierFile.test_every_clipvault_module_is_in_exactly_one_tier` | test every clipvault module is in exactly one tier |
+| `tests.test_coverage_floor_scripts.TestRealTierFile.test_security_tier_is_full_line_and_branch` | test security tier is full line and branch |
+| `tests.test_coverage_floor_scripts.TestSecurityGateReadsTiers.test_security_list_comes_from_toml` | test security list comes from toml |
+| `tests.test_coverage_floor_scripts.TestSecurityGateReadsTiers.test_real_file_lists_the_security_modules` | test real file lists the security modules |
+| `tests.test_coverage_floor_scripts.TestSecurityGateReadsTiers.test_missing_security_tier_fails_the_gate` | test missing security tier fails the gate |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_key_must_be_32_bytes` | test key must be 32 bytes |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_encrypt_requires_key` | test encrypt requires key |
 | `tests.test_crypto_keyring.TestCryptoRoundtrip.test_decrypt_requires_key` | test decrypt requires key |

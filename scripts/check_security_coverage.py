@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Fail unless security-critical modules have 100% line AND branch coverage.
 
+The module list is ``[tiers.security]`` in tests/coverage_floors.toml.
+
 Requires an existing ``.coverage`` data file (run unit+Xvfb coverage first).
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -13,14 +16,28 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SECURITY = (
-    "clipvault/secrets.py",
-    "clipvault/crypto.py",
-    "clipvault/storage.py",
-    "clipvault/lock.py",
-    "clipvault/memory_store.py",
-    "clipvault/sandbox.py",
-)
+FLOORS = ROOT / "tests" / "coverage_floors.toml"
+
+
+def _floors_module():
+    """Load the sibling check_coverage_floors.py (one parser for the tier file)."""
+    spec = importlib.util.spec_from_file_location(
+        "_cv_check_coverage_floors", Path(__file__).resolve().with_name("check_coverage_floors.py")
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def security_modules(path: Path | None = None) -> tuple[str, ...]:
+    """Security tier module list; tests/coverage_floors.toml is the only source."""
+    path = FLOORS if path is None else path
+    tiers = _floors_module().parse_tiers_toml(path.read_text(encoding="utf-8"))
+    modules = tiers.get("security", {}).get("modules")
+    if not modules:
+        raise ValueError(f"{path}: [tiers.security] modules is missing or empty")
+    return tuple(modules)
 
 
 def _lookup(files: dict, rel: str):
@@ -38,6 +55,11 @@ def _lookup(files: dict, rel: str):
 def main() -> int:
     if not (ROOT / ".coverage").is_file():
         print("ERROR: missing .coverage — run scripts/run_unit_tests.sh first", file=sys.stderr)
+        return 1
+    try:
+        security = security_modules()
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
@@ -79,7 +101,7 @@ def main() -> int:
 
     files = payload.get("files", {})
     errors: list[str] = []
-    for rel in SECURITY:
+    for rel in security:
         info = _lookup(files, rel)
         if info is None:
             errors.append(f"{rel}: not present in coverage data")

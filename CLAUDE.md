@@ -73,6 +73,6 @@ bandit -r clipvault -ll
 
 ## Code notes
 - Ruff: line length 100, rules E/F/I/B/UP/SIM. GTK modules ignore E402 because `gi.require_version()` must run before imports.
-- Coverage tiers: security modules 100% line+branch, others ≥85%, overall ≥90%. Floors only ratchet up and are never lowered (`scripts/ratchet_coverage_floors.py`); README marker must match the measured %.
+- Coverage tiers (`tests/coverage_floors.toml`): security 100% line+branch, core ≥90% line, ui ≥85% line; overall ≥92% line+branch (`.coveragerc` `fail_under`). Every module must be in one tier. Raise minimums by hand; lowering needs a stated reason in the PR. README marker must match the measured %.
 - Mutmut survivors must be listed with a reason in `tests/mutmut_equivalent_survivors.toml`; kills must be behavioural, not source-literal.
 - Regenerate `docs/TESTS.md` (`scripts/generate_tests_md.py`) and `data/whats_new.md` (`scripts/bundle_whats_new.py`) when tests or the CHANGELOG change.

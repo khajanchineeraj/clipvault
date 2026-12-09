@@ -9,8 +9,8 @@ branch = True
 precision = 0
 show_missing = True
 skip_empty = False
-# Overall floor; ratchet UP only. Security modules gated at 100% via floors + tests.
-fail_under = 90
+# The one overall gate (line + branch). Per-module tiers: tests/coverage_floors.toml.
+fail_under = 92
 exclude_lines =
     pragma: no cover
     if __name__ == .__main__.:
