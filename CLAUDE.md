@@ -64,7 +64,8 @@ Secure, offline clipboard history for Ubuntu/GNOME (Python 3.10+, GTK4/Libadwait
 ./scripts/ci_docker.sh                         # same, inside docker/ci (host needs only Docker)
 CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh     # skip mutmut (PR-style)
 ./scripts/run_unit_tests.sh                    # unit tests + coverage floor (.coveragerc)
-./scripts/run_mutmut.sh                        # mutation testing on security modules (~1.5 h)
+./scripts/run_mutmut.sh                        # mutation testing on security modules (~6 min on 8 cores)
+./scripts/run_mutmut.sh --changed origin/main  # only security modules changed since a ref
 python3 -m unittest tests.test_storage -v      # one module
 ruff check clipvault tests scripts && ruff format --check
 bandit -r clipvault -ll

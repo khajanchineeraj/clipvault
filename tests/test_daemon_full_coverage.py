@@ -7,6 +7,7 @@ boundary. GTK init needs a display — tests start Xvfb when DISPLAY is unset.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import os
 import shutil
 import signal
@@ -97,6 +98,19 @@ def _idle_run(fn, *a, **k):
     if callable(fn):
         return fn(*a)
     return 0
+
+
+def _no_extension_watchers():
+    """Patches for the CV-10 watchers a gnome-shell daemon starts.
+
+    Unpatched, watch_extension_loaded() watches a name on the real session bus.
+    Without one (headless CI), D-Bus autolaunches a bus on this module's Xvfb,
+    and stopping Xvfb at exit then kills the test process with SIGTERM.
+    """
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch("clipvault.extension.watch_user_extensions", return_value=None))
+    stack.enter_context(mock.patch("clipvault.extension.watch_extension_loaded", return_value=0))
+    return stack
 
 
 def _common_init_patches(**extra):
@@ -211,6 +225,7 @@ class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
                 mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
                 mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
                 mock.patch("clipvault.extension.ensure_enabled", return_value=status),
+                _no_extension_watchers(),
             ):
                 daemon = ClipVaultDaemon()
             self.assertEqual(daemon.monitor_type, "gnome-shell")
@@ -294,6 +309,7 @@ class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
             mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
             mock.patch("clipvault.daemon.TrayIndicator", return_value=mock.Mock()),
             mock.patch("clipvault.extension.ensure_enabled", return_value=status),
+            _no_extension_watchers(),
         ):
             daemon = ClipVaultDaemon()
             self.assertEqual(len(captured), 1, "daemon did not schedule extension auto-enable")

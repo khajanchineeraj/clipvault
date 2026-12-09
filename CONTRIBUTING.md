@@ -123,7 +123,9 @@ stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTIN
    PR or `CLIPVAULT_CI_QUICK=1`. Survivors ≤ `tests/mutmut_threshold.txt`;
    every survivor must be listed in `tests/mutmut_equivalent_survivors.toml`
    with a reason or killed by a **behavioural** test (no source-literal
-   freezes).
+   freezes). When a PR changes a security module, run
+   `scripts/run_mutmut.sh --changed origin/main` locally: it mutates only the
+   changed modules.
 
 - Add unit tests for new features (same PR as the feature when practical)
 - Ensure all tests pass before submitting: `./scripts/run_unit_tests.sh`
