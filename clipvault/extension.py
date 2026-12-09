@@ -3,8 +3,9 @@
 The .deb ships the extension at
 ``/usr/share/gnome-shell/extensions/clipvault@…/``. On daemon start we
 append the UUID to ``org.gnome.shell enabled-extensions`` via Gio.Settings
-(without clobbering other extensions). Wayland sessions need one log
-out/in before Shell loads a newly enabled extension.
+(without clobbering other extensions), and again whenever the user turns
+"Use Extensions" on. Shell can then load it in the running session; a log
+out/in is needed only when Shell has not picked it up.
 """
 
 from __future__ import annotations
@@ -24,9 +25,9 @@ EXTENSION_FILES = ("metadata.json", "extension.js")
 RELOGIN_MESSAGE = "Log out and back in once to enable clipboard capture"
 EXTENSIONS_DISABLED_MESSAGE = (
     "GNOME user extensions are turned off — open the Extensions app and switch on "
-    '"Use Extensions" at the top (or run: gsettings set org.gnome.shell '
-    "disable-user-extensions false), then log out and back in so ClipVault can "
-    "capture the clipboard"
+    '"Use Extensions" at the top (the ClipVault switch alone has no effect), or run: '
+    "gsettings set org.gnome.shell disable-user-extensions false. ClipVault starts "
+    "capturing as soon as it is on."
 )
 
 
@@ -267,6 +268,62 @@ def ensure_enabled(*, allow_user_copy: bool = False) -> dict:
         result["detail"] = result["detail"] or ("active" if result["active"] else "enabled")
     result["ok"] = True
     return result
+
+
+def watch_user_extensions(on_change):
+    """Call ``on_change()`` whenever ``disable-user-extensions`` changes.
+
+    Returns the Gio.Settings object (the caller must keep a reference, or the
+    signal stops firing), or None when the org.gnome.shell schema is missing.
+    """
+    settings = _shell_settings()
+    if settings is None:
+        return None
+    try:
+        settings.connect("changed::disable-user-extensions", lambda *_args: on_change())
+        # GIO emits changed::<key> only once this object has read the key while a
+        # handler is connected; the value itself is not needed here.
+        settings.get_boolean("disable-user-extensions")
+    except Exception as e:
+        logger.debug("Cannot watch disable-user-extensions: %s", e)
+        return None
+    return settings
+
+
+def watch_extension_loaded(on_loaded) -> int:
+    """Call ``on_loaded()`` when Shell loads the extension (its D-Bus name appears).
+
+    Returns the Gio watch id (pass it to ``unwatch_extension_loaded``), or 0.
+    """
+    try:
+        import gi
+
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+
+        return int(
+            Gio.bus_watch_name(
+                Gio.BusType.SESSION,
+                EXTENSION_BUS_NAME,
+                Gio.BusNameWatcherFlags.NONE,
+                lambda *_args: on_loaded(),
+                None,
+            )
+        )
+    except Exception as e:
+        logger.debug("Cannot watch %s: %s", EXTENSION_BUS_NAME, e)
+        return 0
+
+
+def unwatch_extension_loaded(watch_id: int) -> None:
+    if not watch_id:
+        return
+    try:
+        from gi.repository import Gio
+
+        Gio.bus_unwatch_name(watch_id)
+    except Exception as e:
+        logger.debug("Cannot unwatch %s: %s", EXTENSION_BUS_NAME, e)
 
 
 def _enable_via_gsettings_cli() -> bool:

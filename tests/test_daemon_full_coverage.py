@@ -177,10 +177,17 @@ class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
             mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
             mock.patch("clipvault.daemon.TrayIndicator", side_effect=RuntimeError("no tray")),
             mock.patch("clipvault.extension.ensure_enabled", return_value=status),
+            mock.patch("clipvault.extension.watch_user_extensions") as watch_settings,
+            mock.patch("clipvault.extension.watch_extension_loaded", return_value=3) as watch_name,
         ):
             daemon = ClipVaultDaemon()
         self.assertEqual(daemon.monitor_type, "gnome-shell")
         self.assertTrue(daemon._extension_status.get("needs_relogin"))
+        # CV-10: the daemon keeps watching the switch and the extension's bus name.
+        watch_settings.assert_called_once_with(daemon._on_user_extensions_changed)
+        self.assertIs(daemon._ext_settings_watch, watch_settings.return_value)
+        watch_name.assert_called_once_with(daemon._on_extension_loaded)
+        self.assertEqual(daemon._ext_loaded_watch, 3)
         self.assertIsNone(daemon.tray)
         daemon.stop()
 

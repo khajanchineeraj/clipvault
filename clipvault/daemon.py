@@ -102,25 +102,13 @@ class ClipVaultDaemon:
             try:
                 from . import extension as ext_mod
 
-                def _auto_enable_extension():
-                    status = ext_mod.ensure_enabled(allow_user_copy=False)
-                    self._extension_status = status
-                    if status.get("blocked"):
-                        logger.warning("%s", status.get("message") or status.get("detail"))
-                    elif status.get("needs_relogin"):
-                        logger.info("%s", status.get("message"))
-                    else:
-                        logger.info(
-                            "Shell extension: enabled=%s active=%s",
-                            status.get("enabled"),
-                            status.get("active"),
-                        )
-                    win = getattr(self.app, "window", None) if self.app else None
-                    if win is not None and hasattr(win, "_update_extension_banner"):
-                        win._update_extension_banner()
-                    return False
-
-                GLib.idle_add(_auto_enable_extension)
+                GLib.idle_add(self._auto_enable_extension)
+                # CV-10: enable again when the user turns "Use Extensions" on,
+                # and drop the re-login hint once Shell has loaded the extension.
+                self._ext_settings_watch = ext_mod.watch_user_extensions(
+                    self._on_user_extensions_changed
+                )
+                self._ext_loaded_watch = ext_mod.watch_extension_loaded(self._on_extension_loaded)
             except Exception as e:
                 logger.warning("Could not auto-enable Shell extension: %s", e)
         elif backend == "wl-clipboard":
@@ -446,6 +434,50 @@ class ClipVaultDaemon:
 
     # ---- lifecycle ----
 
+    def _auto_enable_extension(self):
+        """Add the extension to enabled-extensions and refresh the banner (idle callback)."""
+        from . import extension as ext_mod
+
+        status = ext_mod.ensure_enabled(allow_user_copy=False)
+        self._extension_status = status
+        if status.get("blocked"):
+            logger.warning("%s", status.get("message") or status.get("detail"))
+        elif status.get("needs_relogin"):
+            logger.info("%s", status.get("message"))
+        else:
+            logger.info(
+                "Shell extension: enabled=%s active=%s",
+                status.get("enabled"),
+                status.get("active"),
+            )
+        self._refresh_extension_banner()
+        return False
+
+    def _refresh_extension_banner(self):
+        win = getattr(self.app, "window", None) if getattr(self, "app", None) else None
+        if win is not None and hasattr(win, "_update_extension_banner"):
+            win._update_extension_banner()
+
+    def _on_user_extensions_changed(self):
+        """org.gnome.shell disable-user-extensions changed: re-check and re-enable."""
+        logger.info("GNOME user extensions setting changed; re-checking Shell extension")
+        GLib.idle_add(self._auto_enable_extension)
+
+    def _on_extension_loaded(self):
+        """Shell loaded the extension: a pending re-login hint no longer applies."""
+        status = getattr(self, "_extension_status", None) or {}
+        if not status.get("needs_relogin"):
+            return
+        self._extension_status = {
+            **status,
+            "active": True,
+            "needs_relogin": False,
+            "message": None,
+            "detail": "active",
+        }
+        logger.info("Shell extension loaded; clipboard capture is active")
+        self._refresh_extension_banner()
+
     def extension_ui_hint(self) -> dict:
         """Status for the one-time re-login / extensions-disabled banner."""
         return getattr(
@@ -541,6 +573,12 @@ class ClipVaultDaemon:
                 self.tray.stop()
         with contextlib.suppress(Exception):
             self.monitor.stop()
+        if getattr(self, "_ext_loaded_watch", 0):
+            from . import extension as ext_mod
+
+            ext_mod.unwatch_extension_loaded(self._ext_loaded_watch)
+            self._ext_loaded_watch = 0
+        self._ext_settings_watch = None
         with contextlib.suppress(Exception):
             self.memory_store.clear()
         with contextlib.suppress(Exception):

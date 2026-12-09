@@ -236,6 +236,9 @@ Install `gir1.2-ayatanaappindicator3-0.1` and enable the GNOME AppIndicator/Ayat
 **Empty clipboard history on Ubuntu GNOME (Wayland)**  
 Mutter has no wlr/ext-data-control. The .deb ships a Shell extension and ClipVault enables it automatically on first launch. If history is empty, **log out and back in once** (the in-app banner says the same). Fallback only: `clipvault extension install`.
 
+**ClipVault extension switch does nothing**  
+GNOME's global "Use Extensions" switch overrides every per-extension switch, including ClipVault's. Open the Extensions app and switch on "Use Extensions" at the top (or run `gsettings set org.gnome.shell disable-user-extensions false`). ClipVault notices the change and starts capturing; if it does not, log out and back in once.
+
 On non-GNOME Wayland compositors with data-control, install `wl-clipboard` (`wl-paste --watch`).
 
 **Keyring warnings**  
