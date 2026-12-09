@@ -33,7 +33,7 @@ jobs:
             libgirepository1.0-dev \
             adwaita-icon-theme librsvg2-common \
             appstream desktop-file-utils \
-            xvfb dbus-x11 gnome-keyring xclip \
+            xvfb x11-utils dbus-x11 gnome-keyring xclip imagemagick libglib2.0-bin \
             sway wl-clipboard \
             strace util-linux
 
