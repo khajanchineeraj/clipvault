@@ -50,6 +50,21 @@ jobs:
           ruff check clipvault tests scripts
           ruff format --check clipvault tests scripts
 
+      - name: actionlint (workflow files)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          # SHA-256 of actionlint_1.7.12_linux_amd64.tar.gz from the release's checksums.txt
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$tmp/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "${ACTIONLINT_SHA256}  $tmp/$tarball" | sha256sum -c -
+          tar -xzf "$tmp/$tarball" -C "$tmp" actionlint
+          "$tmp/actionlint" -color
+
       - name: Bandit
         run: |
           set -euo pipefail
