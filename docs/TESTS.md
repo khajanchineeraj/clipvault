@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **754** tests.
+Total: **755** tests.
 
 | Test | Description |
 |------|-------------|
@@ -268,6 +268,7 @@ Total: **754** tests.
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
 | `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_points_to_extensions_app` | test disabled message points to extensions app |
+| `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_gives_command_and_relogin` | test disabled message gives command and relogin |
 | `tests.test_extension_enable.TestEnsureEnabled.test_idempotent_when_already_listed` | test idempotent when already listed |
 | `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_respects_xdg` | test user extensions dir respects xdg |
 | `tests.test_extension_full.TestExtensionPaths.test_user_extensions_dir_home_fallback` | test user extensions dir home fallback |
