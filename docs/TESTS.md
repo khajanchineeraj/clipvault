@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **768** tests.
+Total: **769** tests.
 
 | Test | Description |
 |------|-------------|
@@ -297,6 +297,7 @@ Total: **768** tests.
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_without_settings_or_cli` | test user extensions disabled without settings or cli |
 | `tests.test_extension_gsettings.TestExtensionGsettings.test_user_extensions_disabled_reads_schema` | test user extensions disabled reads schema |
 | `tests.test_extension_live_enable.TestWatchUserExtensions.test_connects_and_calls_back_on_change` | test connects and calls back on change |
+| `tests.test_extension_live_enable.TestWatchUserExtensions.test_reads_key_after_connecting` | test reads key after connecting |
 | `tests.test_extension_live_enable.TestWatchUserExtensions.test_none_without_schema` | test none without schema |
 | `tests.test_extension_live_enable.TestWatchUserExtensions.test_none_when_connect_fails` | test none when connect fails |
 | `tests.test_extension_live_enable.TestWatchExtensionLoaded.test_watches_extension_bus_name` | test watches extension bus name |

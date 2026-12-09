@@ -281,6 +281,9 @@ def watch_user_extensions(on_change):
         return None
     try:
         settings.connect("changed::disable-user-extensions", lambda *_args: on_change())
+        # GIO emits changed::<key> only once this object has read the key while a
+        # handler is connected; the value itself is not needed here.
+        settings.get_boolean("disable-user-extensions")
     except Exception as e:
         logger.debug("Cannot watch disable-user-extensions: %s", e)
         return None

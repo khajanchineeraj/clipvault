@@ -30,6 +30,18 @@ class TestWatchUserExtensions(unittest.TestCase):
         handler(settings, "disable-user-extensions")
         callback.assert_called_once_with()
 
+    def test_reads_key_after_connecting(self):
+        # PR #39 review: GIO documents that changed::<key> is emitted only after
+        # the watching object has read the key with a handler connected.
+        settings = mock.Mock()
+        with mock.patch.object(ext, "_shell_settings", return_value=settings):
+            ext.watch_user_extensions(mock.Mock())
+        names = [c[0] for c in settings.method_calls]
+        self.assertIn("connect", names)
+        self.assertIn(mock.call.get_boolean("disable-user-extensions"), settings.method_calls)
+        read_at = settings.method_calls.index(mock.call.get_boolean("disable-user-extensions"))
+        self.assertLess(names.index("connect"), read_at)
+
     def test_none_without_schema(self):
         with mock.patch.object(ext, "_shell_settings", return_value=None):
             self.assertIsNone(ext.watch_user_extensions(mock.Mock()))
