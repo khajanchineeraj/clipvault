@@ -86,7 +86,12 @@ jobs:
           set -euo pipefail
           chmod +x scripts/build_deb.sh scripts/build_icon_theme.py
           ./scripts/build_deb.sh
-          DEB_NAME="$(basename "$(ls dist/clipvault_*_all.deb | head -1)")"
+          debs=(dist/clipvault_*_all.deb)
+          if [[ ! -f "${debs[0]}" ]]; then
+            echo "ERROR: build_deb.sh produced no dist/clipvault_*_all.deb" >&2
+            exit 1
+          fi
+          DEB_NAME="$(basename "${debs[0]}")"
           echo "deb_name=$DEB_NAME" >> "$GITHUB_OUTPUT"
           echo "DEB_PATH=dist/$DEB_NAME" >> "$GITHUB_ENV"
 
@@ -135,7 +140,7 @@ jobs:
           set -euo pipefail
           find . -type f \( -name '*.deb' -o -name '*.flatpak' -o -name '*.snap' \) -exec mv -n {} . \; 2>/dev/null || true
           rm -f SHA256SUMS
-          sha256sum *.deb 2>/dev/null | sort -k2 > SHA256SUMS || true
+          sha256sum -- *.deb 2>/dev/null | sort -k2 > SHA256SUMS || true
           cat SHA256SUMS
 
       - name: Dry-run / publish note
