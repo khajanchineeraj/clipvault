@@ -1,11 +1,19 @@
 """mutmut_config.py: per-mutant test selection from coverage contexts (CV-14)."""
 
+import importlib.util
 import os
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import mutmut_config
+# Load by path: mutmut_config.py sits at the repo root, which is not on
+# sys.path in every runner (autopkgtest runs with PYTHONSAFEPATH).
+_SPEC = importlib.util.spec_from_file_location(
+    "mutmut_config", Path(__file__).resolve().parents[1] / "mutmut_config.py"
+)
+mutmut_config = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(mutmut_config)
 
 MODULES = ["tests.test_kill", "tests.test_lock", "tests.test_storage"]
 
