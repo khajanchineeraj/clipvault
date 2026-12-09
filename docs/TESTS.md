@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **787** tests.
+Total: **798** tests.
 
 | Test | Description |
 |------|-------------|
@@ -471,6 +471,17 @@ Total: **787** tests.
 | `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_fetch_text_pm_skip_and_hint` | test fetch text pm skip and hint |
 | `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_fetch_image_errors_and_dup` | test fetch image errors and dup |
 | `tests.test_monitors_coverage.TestWaylandMonitorCoverage.test_set_clipboard_image_and_text_errors` | test set clipboard image and text errors |
+| `tests.test_mutmut_config.TestSelectTests.test_only_tests_that_ran_the_line_in_set_order` | test only tests that ran the line in set order |
+| `tests.test_mutmut_config.TestSelectTests.test_line_run_outside_a_test_uses_whole_set` | test line run outside a test uses whole set |
+| `tests.test_mutmut_config.TestSelectTests.test_line_not_run_by_any_test_uses_whole_set` | test line not run by any test uses whole set |
+| `tests.test_mutmut_config.TestSelectTests.test_tests_outside_the_set_are_dropped` | test tests outside the set are dropped |
+| `tests.test_mutmut_config.TestSelectTests.test_only_tests_outside_the_set_uses_whole_set` | test only tests outside the set uses whole set |
+| `tests.test_mutmut_config.TestSelectTests.test_duplicate_contexts_run_once` | test duplicate contexts run once |
+| `tests.test_mutmut_config.TestPreMutation.test_narrows_command_to_tests_of_the_mutated_line` | test narrows command to tests of the mutated line |
+| `tests.test_mutmut_config.TestPreMutation.test_keeps_default_command_when_line_needs_whole_set` | test keeps default command when line needs whole set |
+| `tests.test_mutmut_config.TestPreMutation.test_keeps_default_command_for_unknown_file` | test keeps default command for unknown file |
+| `tests.test_mutmut_config.TestPreMutation.test_does_nothing_without_run_mutmut_environment` | test does nothing without run mutmut environment |
+| `tests.test_mutmut_config.TestPreMutation.test_does_nothing_without_coverage_data` | test does nothing without coverage data |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mask_and_mime_constants` | test mask and mime constants |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_exact_sensitivity_reasons` | test exact sensitivity reasons |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_final_nonsensitive_reason_empty` | test final nonsensitive reason empty |

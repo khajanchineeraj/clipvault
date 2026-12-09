@@ -6,6 +6,15 @@
 # behaviour change) or [accepted_untested] (behaviour differs; impractical to
 # test — reason required). Survivor count may only ratchet down
 # (tests/mutmut_threshold.txt). No source-file / exact-line freeze kills.
+#
+# Usage:
+#   scripts/run_mutmut.sh                  # full run: every security module
+#   scripts/run_mutmut.sh --changed REF    # only security modules changed since REF
+#
+# Speed (CV-14): each module runs in its own throwaway copy, in parallel
+# (CLIPVAULT_MUTMUT_JOBS, default: number of CPUs). Each mutant runs only the
+# tests that execute its line (mutmut_config.py, per-test coverage contexts
+# from scripts/mutmut_coverage.py) and stops at the first failing test.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -17,16 +26,51 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export PATH="${HOME}/.local/bin:${PATH}"
 export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 
+usage() {
+  sed -n '10,12p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+CHANGED_REF=""
+while (($#)); do
+  case "$1" in
+    --changed)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "ERROR: --changed needs a git ref" >&2
+        exit 2
+      fi
+      CHANGED_REF="$2"
+      shift 2
+      ;;
+    --changed=*)
+      CHANGED_REF="${1#--changed=}"
+      if [[ -z "$CHANGED_REF" ]]; then
+        echo "ERROR: --changed needs a git ref" >&2
+        exit 2
+      fi
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
 THRESHOLD_FILE="$ROOT/tests/mutmut_threshold.txt"
 EQUIV_FILE="$ROOT/tests/mutmut_equivalent_survivors.toml"
 REPORT="$ROOT/dist/mutmut-survivors.txt"
 MUT_STDOUT="$ROOT/dist/mutmut.stdout"
 MUT_STDERR="$ROOT/dist/mutmut.stderr"
 mkdir -p "$ROOT/dist"
-rm -f "$REPORT" "$MUT_STDOUT" "$MUT_STDERR"
+rm -f "$REPORT" "$MUT_STDOUT" "$MUT_STDERR" "$ROOT"/dist/mutmut-cache*.sqlite
 
 # Default release/CI scope: ALL security-critical modules (not a subset).
-MUTATE_PATHS=(
+ALL_PATHS=(
   clipvault/secrets.py
   clipvault/crypto.py
   clipvault/storage.py
@@ -34,19 +78,57 @@ MUTATE_PATHS=(
   clipvault/memory_store.py
   clipvault/sandbox.py
 )
-PATHS="$(IFS=','; echo "${MUTATE_PATHS[*]}")"
+# The mutmut test set (also setup.cfg [mutmut] runner). Kill tests first.
+TEST_MODULES=(
+  tests.test_mutmut_kill_security
+  tests.test_secrets tests.test_secrets_detection_extra
+  tests.test_memory_store tests.test_memory_store_images
+  tests.test_lock tests.test_lock_pin_paths
+  tests.test_crypto_keyring tests.test_storage
+  tests.test_sandbox_full tests.test_security_critical_coverage
+)
+
+MUTATE_PATHS=()
+if [[ -n "$CHANGED_REF" ]]; then
+  if ! git -C "$ROOT" rev-parse --verify --quiet "${CHANGED_REF}^{commit}" >/dev/null; then
+    echo "ERROR: --changed: not a commit: $CHANGED_REF" >&2
+    exit 2
+  fi
+  # Committed and uncommitted changes since REF.
+  CHANGED_FILES="$(git -C "$ROOT" diff --name-only "$CHANGED_REF" -- "${ALL_PATHS[@]}")"
+  for p in "${ALL_PATHS[@]}"; do
+    if grep -qxF "$p" <<<"$CHANGED_FILES"; then
+      MUTATE_PATHS+=("$p")
+    fi
+  done
+  if [[ ${#MUTATE_PATHS[@]} -eq 0 ]]; then
+    echo "MUTMUT SKIP: no security module changed since $CHANGED_REF (full run: no --changed)"
+    exit 0
+  fi
+else
+  MUTATE_PATHS=("${ALL_PATHS[@]}")
+fi
+
+JOBS="${CLIPVAULT_MUTMUT_JOBS:-$(nproc)}"
+if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: CLIPVAULT_MUTMUT_JOBS must be a positive integer (got '$JOBS')" >&2
+  exit 2
+fi
 
 # mutmut 2 rewrites sources in place and mutants can write stray files, so it
-# runs in a throwaway copy of the checkout (tracked + untracked, not ignored:
-# exactly the files under test). The developer's checkout is never mutated,
-# restored or cleaned, and every run starts with an empty .mutmut-cache and
-# fresh coverage data, so results come only from the current test suite.
+# runs in throwaway copies of the checkout (tracked + untracked, not ignored:
+# exactly the files under test), one per module. The developer's checkout is
+# never mutated, restored or cleaned, and every run starts with an empty
+# .mutmut-cache and fresh coverage data, so results come only from the current
+# test suite.
 WORK="$(mktemp -d /tmp/clipvault-mutmut.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT INT TERM
+BASE="$WORK/base"
+mkdir -p "$BASE"
 git -C "$ROOT" ls-files -co --exclude-standard -z \
   | (cd "$ROOT" && tar --null -T - -cf -) \
-  | tar -xf - -C "$WORK"
-cd "$WORK"
+  | tar -xf - -C "$BASE"
+cd "$BASE"
 
 if ! command -v mutmut >/dev/null 2>&1; then
   python3 -m pip install -q --user 'mutmut>=2.4,<3'
@@ -58,72 +140,139 @@ case "$MUT_VER" in
     ;;
 esac
 
-echo "=== mutmut $MUT_VER on: $PATHS (use-coverage, fresh cache in $WORK) ==="
+echo "=== mutmut $MUT_VER on: ${MUTATE_PATHS[*]} (jobs=$JOBS, use-coverage, fresh cache per module) ==="
 
-# --use-coverage data for exactly this source (never a stale .coverage).
-export PYTHONPATH="$WORK"
-python3 -m coverage run -m unittest discover -s tests -q
+# --use-coverage data for exactly this source (never a stale .coverage), with
+# one coverage context per test for mutmut_config.py's test selection.
+export PYTHONPATH="$BASE"
+python3 scripts/mutmut_coverage.py
 
-set +e
-# Focused suite keeps mutation wall-time bounded; includes security coverage pack.
-# Wrapper avoids shell-quoting bugs when mutmut invokes the runner.
-RUNNER_WRAP="$WORK/mutmut_runner.sh"
-cat >"$RUNNER_WRAP" <<EOF
+# One copy per module. Coverage stores absolute paths, so point each copy's
+# .coverage at its own files.
+declare -a NAMES=()
+for p in "${MUTATE_PATHS[@]}"; do
+  name="$(basename "$p" .py)"
+  NAMES+=("$name")
+  dir="$WORK/$name"
+  cp -a "$BASE" "$dir"
+  python3 - "$dir/.coverage" "$BASE" "$dir" <<'PY_REPATH'
+import sqlite3
+import sys
+
+db, old, new = sys.argv[1], sys.argv[2].rstrip("/") + "/", sys.argv[3].rstrip("/") + "/"
+con = sqlite3.connect(db)
+rows = con.execute("SELECT id, path FROM file").fetchall()
+for fid, path in rows:
+    if not path.startswith(old):
+        sys.exit(f"ERROR: unexpected coverage path outside the work copy: {path}")
+    con.execute("UPDATE file SET path = ? WHERE id = ?", (new + path[len(old):], fid))
+con.commit()
+con.close()
+PY_REPATH
+  # Wrapper avoids shell-quoting bugs when mutmut invokes the runner. With no
+  # arguments it runs the whole mutmut test set (baseline and fallback); with
+  # test ids (from mutmut_config.py) only those. -f: stop at the first failure.
+  cat >"$dir/mutmut_runner.sh" <<EOF
 #!/bin/bash
-export PYTHONPATH="$WORK"
+export PYTHONPATH="$dir"
 export CLIPVAULT_FORCE_FILE_KEYRING="\${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
-cd "$WORK"
-exec python3 -m unittest \\
-  tests.test_mutmut_kill_security \\
-  tests.test_secrets tests.test_secrets_detection_extra \\
-  tests.test_memory_store tests.test_memory_store_images \\
-  tests.test_lock tests.test_lock_pin_paths \\
-  tests.test_crypto_keyring tests.test_storage \\
-  tests.test_sandbox_full tests.test_security_critical_coverage -q
-EOF
-chmod +x "$RUNNER_WRAP"
-# Quote runner path safely for shells/spaces (mutmut passes --runner to a shell).
-RUNNER_Q="$(printf '%q' "$RUNNER_WRAP")"
-mutmut run \
-  --paths-to-mutate="$PATHS" \
-  --use-coverage \
-  --runner="$RUNNER_Q" \
-  --tests-dir=tests/ \
-  --swallow-output \
-  2>"$MUT_STDERR" | tee "$MUT_STDOUT"
-MUT_RC=${PIPESTATUS[0]}
-set -e
-# Keep this run's cache beside the report (the work copy is deleted on exit).
-# If the archive copy fails, keep the work copy and fail: it is the only evidence.
-if ! { mkdir -p "$ROOT/dist" && cp -f .mutmut-cache "$ROOT/dist/mutmut-cache.sqlite"; }; then
-  trap - EXIT INT TERM
-  echo "ERROR: could not archive the mutmut cache to dist/; kept it in $WORK" >&2
-  exit 1
+cd "$dir"
+if [[ \$# -eq 0 ]]; then
+  set -- ${TEST_MODULES[*]}
 fi
+exec python3 -m unittest -f -q "\$@"
+EOF
+  chmod +x "$dir/mutmut_runner.sh"
+done
+
+run_module() {
+  local name="$1" path="$2"
+  local dir="$WORK/$name"
+  local runner_q
+  runner_q="$(printf '%q' "$dir/mutmut_runner.sh")"
+  local start=$SECONDS rc=0
+  (
+    cd "$dir"
+    export PYTHONPATH="$dir"
+    export CLIPVAULT_MUTMUT_RUNNER="$runner_q"
+    export CLIPVAULT_MUTMUT_TEST_MODULES="${TEST_MODULES[*]}"
+    # Parallel copies must not share per-user state.
+    export XDG_CONFIG_HOME="$dir/.xdg/config" XDG_DATA_HOME="$dir/.xdg/data"
+    export XDG_CACHE_HOME="$dir/.xdg/cache" XDG_STATE_HOME="$dir/.xdg/state"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+    exec mutmut run \
+      --paths-to-mutate="$path" \
+      --use-coverage \
+      --runner="$runner_q" \
+      --tests-dir=tests/ \
+      --swallow-output \
+      >"$dir/mutmut.stdout" 2>"$dir/mutmut.stderr"
+  ) || rc=$?
+  echo "$rc" >"$dir/mutmut.rc"
+  echo "--- $path: mutmut exit $rc in $((SECONDS - start))s"
+}
+
+RUN_START=$SECONDS
+running=0
+for i in "${!NAMES[@]}"; do
+  if ((running >= JOBS)); then
+    wait -n
+    running=$((running - 1))
+  fi
+  run_module "${NAMES[$i]}" "${MUTATE_PATHS[$i]}" &
+  running=$((running + 1))
+done
+wait
+echo "=== mutmut finished in $((SECONDS - RUN_START))s ==="
+
+# Keep each run's cache and output beside the report (the work copies are
+# deleted on exit). If an archive copy fails, keep the work copies and fail:
+# they are the only evidence.
+MUT_RC=0
+for i in "${!NAMES[@]}"; do
+  name="${NAMES[$i]}"
+  dir="$WORK/$name"
+  if ! { cp -f "$dir/.mutmut-cache" "$ROOT/dist/mutmut-cache-$name.sqlite" \
+    && { echo "=== ${MUTATE_PATHS[$i]} ==="; cat "$dir/mutmut.stdout"; } >>"$MUT_STDOUT" \
+    && { echo "=== ${MUTATE_PATHS[$i]} ==="; cat "$dir/mutmut.stderr"; } >>"$MUT_STDERR"; }; then
+    trap - EXIT INT TERM
+    echo "ERROR: could not archive mutmut results for $name to dist/; kept them in $WORK" >&2
+    exit 1
+  fi
+done
 
 # Bind the gate to this run: mutmut 2 sets bit 1 of its exit code on a fatal
 # error (bits 2/4/8 = survived/timeout/suspicious), and a completed run ends
 # its progress line at N/N.
-if (( MUT_RC & 1 )); then
-  echo "ERROR: mutmut run failed (exit $MUT_RC; fatal bit set)" >&2
-  exit 1
-fi
-# Timeouts and suspicious mutants are unresolved results, never a pass.
-if (( MUT_RC & 4 )) || (( MUT_RC & 8 )); then
-  echo "ERROR: mutmut reported timeout/suspicious mutants (exit $MUT_RC); resolve them" >&2
-  exit 1
-fi
-if ! MUT_STDOUT="$MUT_STDOUT" python3 - <<'PY_DONE'
+for i in "${!NAMES[@]}"; do
+  name="${NAMES[$i]}"
+  dir="$WORK/$name"
+  rc="$(cat "$dir/mutmut.rc")"
+  MUT_RC=$((MUT_RC | rc))
+  if ((rc & 1)); then
+    echo "ERROR: mutmut run failed for ${MUTATE_PATHS[$i]} (exit $rc; fatal bit set)" >&2
+    tail -20 "$dir/mutmut.stderr" >&2
+    exit 1
+  fi
+  # Timeouts and suspicious mutants are unresolved results, never a pass.
+  if ((rc & 4)) || ((rc & 8)); then
+    echo "ERROR: mutmut reported timeout/suspicious mutants for ${MUTATE_PATHS[$i]} (exit $rc); resolve them" >&2
+    exit 1
+  fi
+  if ! MOD_STDOUT="$dir/mutmut.stdout" python3 - <<'PY_DONE'
 import os, re, sys
-text = open(os.environ["MUT_STDOUT"], encoding="utf-8", errors="replace").read()
+text = open(os.environ["MOD_STDOUT"], encoding="utf-8", errors="replace").read()
 done = re.findall(r"(\d+)/(\d+)", text)
 sys.exit(0 if done and done[-1][0] == done[-1][1] and int(done[-1][1]) > 0 else 1)
 PY_DONE
-then
-  echo "ERROR: mutmut did not report a completed run (no final N/N progress)" >&2
-  exit 1
-fi
+  then
+    echo "ERROR: mutmut did not report a completed run for ${MUTATE_PATHS[$i]} (no final N/N progress)" >&2
+    exit 1
+  fi
+done
 
+MUT_DIRS="$(for n in "${NAMES[@]}"; do echo "$WORK/$n"; done)" \
+MUTATED_FILES="$(printf '%s\n' "${MUTATE_PATHS[@]}")" \
 REPORT="$REPORT" EQUIV_FILE="$EQUIV_FILE" MUT_STDOUT="$MUT_STDOUT" python3 - <<'PY'
 import os
 import re
@@ -134,6 +283,8 @@ from pathlib import Path
 
 report = Path(os.environ["REPORT"])
 equiv_path = Path(os.environ["EQUIV_FILE"])
+mut_dirs = [Path(d) for d in os.environ["MUT_DIRS"].split("\n") if d]
+mutated_files = {f for f in os.environ["MUTATED_FILES"].split("\n") if f}
 chunks: list[str] = []
 
 # Survivor rows: prefer sqlite identities (file, line, mutation index). Numeric
@@ -151,7 +302,7 @@ def _norm_file(path: str) -> str:
     return p
 
 
-def load_survivors_from_cache(cache: Path) -> list[dict]:
+def load_survivors_from_cache(cache: Path, tag: str) -> list[dict]:
     con = sqlite3.connect(cache)
     rows = con.execute(
         """
@@ -168,7 +319,7 @@ def load_survivors_from_cache(cache: Path) -> list[dict]:
     for mid, filename, line_number, mindex in rows:
         out.append(
             {
-                "id": str(mid),
+                "id": f"{tag}#{mid}",
                 "file": _norm_file(str(filename)),
                 "line": int(line_number),
                 "index": int(mindex),
@@ -177,90 +328,110 @@ def load_survivors_from_cache(cache: Path) -> list[dict]:
     return out
 
 
-survivors: list[dict] = []
-cache = Path(".mutmut-cache")
-cache_ok = cache.is_file()
-if cache_ok:
+def collect(work: Path) -> tuple[list[dict], bool]:
+    """Survivors of one module's run; False if they cannot be collected."""
+    tag = work.name
+    survivors: list[dict] = []
+    cache = work / ".mutmut-cache"
+    cache_ok = cache.is_file()
+    if cache_ok:
+        try:
+            survivors = load_survivors_from_cache(cache, tag)
+        except Exception as e:
+            chunks.append(f"[{tag}] cache identity join failed: {e}")
+            cache_ok = False
+
+    # Machine-readable IDs (avoids parsing "(N)" / "101-103" from human results).
+    result_ids_ok = False
+    id_mismatch = False
     try:
-        survivors = load_survivors_from_cache(cache)
+        rid_out = subprocess.check_output(
+            ["mutmut", "result-ids", "survived"],
+            text=True,
+            stderr=subprocess.STDOUT,
+            cwd=work,
+        ).strip()
+        result_ids_ok = True
+        rid_ids = [f"{tag}#{x}" for x in rid_out.split() if x.isdigit()]
+        if not survivors and rid_ids:
+            survivors = [{"id": i, "file": "", "line": 0, "index": -1} for i in rid_ids]
+        elif survivors and rid_ids:
+            # Prefer cache identities; ensure ID set matches result-ids when both exist.
+            cache_ids = {s["id"] for s in survivors}
+            if cache_ids != set(rid_ids):
+                id_mismatch = True
+                chunks.append(
+                    f"NOTE: [{tag}] .mutmut-cache survived IDs differ from "
+                    f"`mutmut result-ids survived` (cache={sorted(cache_ids)} "
+                    f"result-ids={rid_ids})"
+                )
     except Exception as e:
-        chunks.append(f"cache identity join failed: {e}")
-        cache_ok = False
+        chunks.append(f"[{tag}] mutmut result-ids survived failed: {e}")
 
-# Machine-readable IDs (avoids parsing "(N)" / "101-103" from human results).
-result_ids_ok = False
-id_mismatch = False
-try:
-    rid_out = subprocess.check_output(
-        ["mutmut", "result-ids", "survived"],
-        text=True,
-        stderr=subprocess.STDOUT,
-    ).strip()
-    result_ids_ok = True
-    rid_ids = [x for x in rid_out.split() if x.isdigit()]
-    if not survivors and rid_ids:
-        survivors = [{"id": i, "file": "", "line": 0, "index": -1} for i in rid_ids]
-    elif survivors and rid_ids:
-        # Prefer cache identities; ensure ID set matches result-ids when both exist.
-        cache_ids = {s["id"] for s in survivors}
-        if cache_ids != set(rid_ids):
-            id_mismatch = True
-            chunks.append(
-                "NOTE: .mutmut-cache survived IDs differ from "
-                f"`mutmut result-ids survived` (cache={sorted(cache_ids, key=int)} "
-                f"result-ids={rid_ids})"
-            )
-except Exception as e:
-    chunks.append(f"mutmut result-ids survived failed: {e}")
+    results_ok = False
+    try:
+        out = subprocess.check_output(
+            ["mutmut", "results"], text=True, stderr=subprocess.STDOUT, cwd=work
+        )
+        results_ok = True
+    except Exception as e:
+        out = f"mutmut results failed: {e}\n"
+    chunks.append(f"--- [{tag}] mutmut results ---")
+    chunks.append(out.strip())
 
-results_ok = False
-try:
-    out = subprocess.check_output(["mutmut", "results"], text=True, stderr=subprocess.STDOUT)
-    results_ok = True
-except Exception as e:
-    out = f"mutmut results failed: {e}\n"
-chunks.append(out.strip())
+    # Survivor identities must come from the cache this run wrote, and agree with
+    # `mutmut result-ids survived` from the same cache.
+    if not (cache_ok and result_ids_ok and not id_mismatch):
+        return survivors, False
 
-# Survivor identities must come from the cache this run wrote, and agree with
-# `mutmut result-ids survived` from the same cache.
-collected = cache_ok and result_ids_ok and not id_mismatch
-if not collected:
-    print(
-        "ERROR: cannot collect mutmut results "
-        "(need readable .mutmut-cache and matching `mutmut result-ids survived`)",
-        file=sys.stderr,
-    )
-    report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
-    raise SystemExit(1)
-
-# Last-resort textual parse only when we have zero IDs from cache/result-ids.
-if not survivors and results_ok:
-    survived_ids: list[str] = []
-    in_survived = False
-    for line in out.splitlines():
-        if re.search(r"Survived", line, re.I):
-            in_survived = True
-            continue
-        if in_survived:
-            if re.match(r"^\s*(Timeout|Suspicious|Killed|Untested|Bad)", line):
-                in_survived = False
+    # Last-resort textual parse only when we have zero IDs from cache/result-ids.
+    if not survivors and results_ok:
+        survived_ids: list[str] = []
+        in_survived = False
+        for line in out.splitlines():
+            if re.search(r"Survived", line, re.I):
+                in_survived = True
                 continue
-            if re.match(r"^\s*----\s+", line):
-                continue
-            for a, b in re.findall(r"\b(\d+)\s*-\s*(\d+)\b", line):
-                survived_ids.extend(str(i) for i in range(int(a), int(b) + 1))
-            line_wo_ranges = re.sub(r"\b\d+\s*-\s*\d+\b", " ", line)
-            # Drop bare "(N)" section counts by ignoring numbers in parentheses.
-            line_wo_counts = re.sub(r"\(\s*\d+\s*\)", " ", line_wo_ranges)
-            survived_ids.extend(re.findall(r"\b(\d+)\b", line_wo_counts))
-    survivors = [{"id": i, "file": "", "line": 0, "index": -1} for i in sorted(set(survived_ids), key=int)]
+            if in_survived:
+                if re.match(r"^\s*(Timeout|Suspicious|Killed|Untested|Bad)", line):
+                    in_survived = False
+                    continue
+                if re.match(r"^\s*----\s+", line):
+                    continue
+                for a, b in re.findall(r"\b(\d+)\s*-\s*(\d+)\b", line):
+                    survived_ids.extend(str(i) for i in range(int(a), int(b) + 1))
+                line_wo_ranges = re.sub(r"\b\d+\s*-\s*\d+\b", " ", line)
+                # Drop bare "(N)" section counts by ignoring numbers in parentheses.
+                line_wo_counts = re.sub(r"\(\s*\d+\s*\)", " ", line_wo_ranges)
+                survived_ids.extend(re.findall(r"\b(\d+)\b", line_wo_counts))
+        survivors = [
+            {"id": f"{tag}#{i}", "file": "", "line": 0, "index": -1}
+            for i in sorted(set(survived_ids), key=int)
+        ]
 
-if not survivors and results_ok:
-    if not re.search(r"no survivors|0 survived|Survived\s*\(0\)", out, re.I):
-        if len(out.strip()) < 8:
-            print("ERROR: mutmut results output unusable; cannot gate survivors", file=sys.stderr)
-            report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
-            raise SystemExit(1)
+    if not survivors and results_ok:
+        if not re.search(r"no survivors|0 survived|Survived\s*\(0\)", out, re.I):
+            if len(out.strip()) < 8:
+                print(
+                    f"ERROR: [{tag}] mutmut results output unusable; cannot gate survivors",
+                    file=sys.stderr,
+                )
+                return survivors, False
+    return survivors, True
+
+
+survivors: list[dict] = []
+for work in mut_dirs:
+    got, ok = collect(work)
+    if not ok:
+        print(
+            f"ERROR: cannot collect mutmut results for {work.name} "
+            "(need readable .mutmut-cache and matching `mutmut result-ids survived`)",
+            file=sys.stderr,
+        )
+        report.write_text("\n".join(chunks) + "\n", encoding="utf-8")
+        raise SystemExit(1)
+    survivors.extend(got)
 
 summary = Path(os.environ["MUT_STDOUT"]).read_text(encoding="utf-8", errors="replace")
 chunks.append("--- stdout (tail) ---")
@@ -351,14 +522,17 @@ for s in survivors:
     else:
         matched_entry_keys.add(identity_key(hit["file"], hit["line"], hit["index"]))
 
+# Only entries for modules mutated in this run can be stale (--changed runs a subset).
 stale = [
     identity_key(e["file"], e["line"], e["index"])
     for e in allowed_entries
-    if identity_key(e["file"], e["line"], e["index"]) not in matched_entry_keys
+    if e["file"] in mutated_files
+    and identity_key(e["file"], e["line"], e["index"]) not in matched_entry_keys
 ]
 
 survivor_count = len(survivors)
 uniq_ids = [s["id"] for s in survivors]
+chunks.append(f"mutated_files={','.join(sorted(mutated_files))}")
 chunks.append(f"survivor_ids={','.join(uniq_ids)}")
 chunks.append(
     "survivor_identities="

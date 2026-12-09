@@ -346,13 +346,29 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
 | Weekly scheduled GHA | `.github/workflows/mutmut.yml` (Mondays) + `workflow_dispatch` |
 | GHA release | `release.yml` calls `mutmut.yml` as a required job (separate from `test-suite.yml`) |
 
-- **Command:** `bash scripts/run_mutmut.sh`
-- **Isolation:** runs in a throwaway copy of the checkout (tracked + untracked,
-  not ignored) with an **empty** `.mutmut-cache` and freshly generated coverage,
-  so release and weekly evidence comes only from the current tests. The
-  developer checkout is never mutated, restored or cleaned. Timeout or
-  suspicious mutants fail the gate. This run's cache is kept as
-  `dist/mutmut-cache.sqlite`.
+- **Command:** `bash scripts/run_mutmut.sh` (full run, every security module;
+  releases and the weekly job use this)
+- **Changed-files mode:** `bash scripts/run_mutmut.sh --changed <ref>` mutates
+  only the security modules changed since `<ref>` (committed and uncommitted),
+  e.g. `--changed origin/main` before opening a PR. It exits 0 with
+  `MUTMUT SKIP` when none changed. Survivors are gated the same way; stale
+  allowlist entries are reported only for the modules it mutated. It is a
+  quick local check, not release evidence.
+- **Speed:** each module runs in its own copy, in parallel
+  (`CLIPVAULT_MUTMUT_JOBS`, default: number of CPUs). Coverage is recorded
+  with one context per test (`scripts/mutmut_coverage.py`), and the mutmut hook
+  `mutmut_config.py` runs each mutant against only the tests in the mutmut
+  test set that execute the mutated line, stopping at the first failure
+  (`unittest -f`). Lines executed outside a test (imports, class/module
+  fixtures) or by no test in the set get the whole set. A test that never
+  executes a line cannot detect a change to it, so results match a run of the
+  whole set.
+- **Isolation:** runs in throwaway copies of the checkout (tracked + untracked,
+  not ignored), one per module, each with an **empty** `.mutmut-cache` and
+  freshly generated coverage, so release and weekly evidence comes only from
+  the current tests. The developer checkout is never mutated, restored or
+  cleaned. Timeout or suspicious mutants fail the gate. Each module's cache is
+  kept as `dist/mutmut-cache-<module>.sqlite`.
 - **Targets (default = all security-critical):** `secrets`, `crypto`,
   `storage`, `lock`, `memory_store`, `sandbox`
 - **Kill rule:** survivors must be killed by **behavioural** assertions
