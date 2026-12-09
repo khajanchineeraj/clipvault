@@ -11,6 +11,7 @@ jobs:
   test:
     name: Lint, unit, coverage, smokes
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -47,8 +48,19 @@ jobs:
       - name: Ruff
         run: |
           set -euo pipefail
-          ruff check clipvault tests scripts
-          ruff format --check clipvault tests scripts
+          ruff check clipvault tests scripts fuzz
+          ruff format --check clipvault tests scripts fuzz
+
+      - name: Version sync
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_version_sync.py
+
+      - name: Dependency vulnerabilities (OSV + pip-audit)
+        run: |
+          set -euo pipefail
+          chmod +x scripts/check_dep_vulns.sh
+          ./scripts/check_dep_vulns.sh
 
       - name: actionlint (workflow files)
         env:
@@ -76,6 +88,11 @@ jobs:
           chmod +x scripts/run_unit_tests.sh
           ./scripts/run_unit_tests.sh
 
+      - name: README coverage figure matches measurement
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_coverage_readme.py
+
       - name: Coverage per-file floors
         run: |
           set -euo pipefail
@@ -100,6 +117,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 ./scripts/check_test_plans.py
+
+      - name: Tests catalog up to date (docs/TESTS.md)
+        run: |
+          set -euo pipefail
+          python3 ./scripts/generate_tests_md.py --check
+
+      - name: What's new bundle matches CHANGELOG
+        run: |
+          set -euo pipefail
+          python3 ./scripts/bundle_whats_new.py --check
 
       - name: Fix commit regression tests
         env:
@@ -143,6 +170,12 @@ jobs:
           chmod +x scripts/smoke_daemon.sh scripts/smoke_ui.py
           ./scripts/smoke_daemon.sh
 
+      - name: Tray StatusNotifierItem smoke (mock watcher)
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_sni.sh
+          ./scripts/smoke_sni.sh
+
       - name: X11 clipboard smoke
         run: |
           set -euo pipefail
@@ -167,9 +200,21 @@ jobs:
           # --no-net: screenshots/homepage may 404 while the GitHub repo is private.
           appstreamcli validate --no-net data/io.github.khajanchineeraj.ClipVault.metainfo.xml
 
+      # Release evidence: release.yml attaches these to the GitHub Release.
+      - name: Upload unit-test and coverage reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unit-coverage-reports
+          path: |
+            dist/unit-tests.junit.xml
+            dist/coverage.xml
+            dist/coverage.txt
+          if-no-files-found: error
+
   reproducible-deb:
     name: Reproducible .deb
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -194,6 +239,7 @@ jobs:
   installed-deb:
     name: Installed .deb smoke (${{ matrix.image }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -223,6 +269,7 @@ jobs:
   flatpak:
     name: Flatpak (no network)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     container:
@@ -259,6 +306,7 @@ jobs:
   flatpak-lint:
     name: Flatpak lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -279,6 +327,7 @@ jobs:
   snap:
     name: Snap (no network plugs)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -326,6 +375,7 @@ jobs:
   debian:
     name: Debian packaging
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     container:
