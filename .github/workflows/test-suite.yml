@@ -32,8 +32,8 @@ jobs:
             gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 \
             libgirepository1.0-dev \
             adwaita-icon-theme librsvg2-common \
-            appstream \
-            xvfb dbus-x11 gnome-keyring xclip \
+            appstream desktop-file-utils \
+            xvfb x11-utils dbus-x11 gnome-keyring xclip imagemagick libglib2.0-bin \
             sway wl-clipboard \
             strace util-linux
 
@@ -49,6 +49,21 @@ jobs:
           set -euo pipefail
           ruff check clipvault tests scripts
           ruff format --check clipvault tests scripts
+
+      - name: actionlint (workflow files)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          # SHA-256 of actionlint_1.7.12_linux_amd64.tar.gz from the release's checksums.txt
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$tmp/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "${ACTIONLINT_SHA256}  $tmp/$tarball" | sha256sum -c -
+          tar -xzf "$tmp/$tarball" -C "$tmp" actionlint
+          "$tmp/actionlint" -color
 
       - name: Bandit
         run: |

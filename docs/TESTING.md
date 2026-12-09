@@ -13,7 +13,8 @@ CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh   # PR-style: skips mutmut
 ```
 
 Full `ci_local` is the release gate (same intent as the reusable GitHub Actions
-test suite **plus** mutation testing). Exit 0 only when every **required**
+test suite **plus** mutation testing). On GitHub, `ci.yml` runs that test suite
+(without mutmut) on every pull request to `main` and every push to `main`. Exit 0 only when every **required**
 step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
 `CLIPVAULT_CI_QUICK=1` skips mutmut for day-to-day / PR-style checks; mutation
 testing is release/full-ci + weekly only (see below).

@@ -228,7 +228,7 @@ Two gates guard the evidence a run produces (details in TESTING.md):
 #### Running Tests
 
 ```bash
-# Full local CI (preferred; matches GHA test-suite — use when Actions minutes are tight)
+# Full local CI (release gate; GitHub runs the same test suite, without mutmut, on every PR)
 ./scripts/ci_local.sh
 
 # Unit tests + coverage floor only
