@@ -107,9 +107,9 @@ stale.
 ### Unit tests + coverage
 
 - **Command:** `./scripts/run_unit_tests.sh`
-- **Proves:** The `tests/` suite passes; coverage for `clipvault/` (GUI modules
-  omitted — see `.coveragerc`) meets the `fail_under` floor. Unexpected skips
-  fail the job.
+- **Proves:** The `tests/` suite passes; coverage for `clipvault/` (unit tests
+  plus Xvfb GUI smokes) meets the `.coveragerc` `fail_under` gate. Unexpected
+  skips fail the job.
 - **README figure:** `<!-- COVERAGE_PCT:NN -->` must match measured total
   (`scripts/check_coverage_readme.py`).
 
@@ -269,20 +269,26 @@ stale.
 - Tool: `coverage.py` via `scripts/run_unit_tests.sh` (unit discover **plus**
   Xvfb GUI smokes so `gui.py` / `preferences.py` / `tray_helper.py` are
   measured — they are **not** omitted).
-- Config: `.coveragerc` (`fail_under` — ratchet **up** only; never lowered).
-  Overall release target **≥90%**.
+- Config: `.coveragerc` `fail_under = 92` — the one overall gate, line +
+  branch combined.
 - README shows the measured integer percent and a sync marker
   (`<!-- COVERAGE_PCT:NN -->`).
-- **Per-file floors:** `tests/coverage_floors.toml` enforced by
-  `scripts/check_coverage_floors.py` (CI fails if any listed file or TOTAL
-  drops, and if a `clipvault/` module without an entry is below 85%). Raise
-  floors after improvements with `python3 scripts/ratchet_coverage_floors.py`
-  (never lowers; truncates so a floor never exceeds its measurement). Floors
-  are never lowered, and no listed floor may be below the tier minimum.
-- **Security-critical (100% line + branch):** `secrets`, `crypto`, `storage`,
-  `lock`, `memory_store`, `sandbox` — gated by
-  `scripts/check_security_coverage.py`.
-- **All other modules:** ≥85% each (gui/preferences/tray_helper included).
+- **Tiers:** `tests/coverage_floors.toml` puts every `clipvault/` module in
+  exactly one tier. `scripts/check_coverage_floors.py` fails if a module is in
+  no tier or two tiers, a listed module has no coverage data, or a module is
+  below its tier's line minimum (exact percent, no rounding).
+
+  | Tier | Minimum | Modules |
+  |---|---|---|
+  | security | 100% line + branch | `secrets`, `crypto`, `storage`, `lock`, `memory_store`, `sandbox` |
+  | core | 90% line | CLI, config, daemon, capture monitors, extension, tray, panic, … |
+  | ui | 85% line | `gui`, `preferences`, `tray_helper`, `whats_new_window`, `shortcuts`, `autoclear`, `desktop_cleanup` |
+
+  Branch coverage of the security tier is gated by
+  `scripts/check_security_coverage.py`, which reads the module list from the
+  same file.
+- **Changing a minimum:** raise a tier or `fail_under` by editing it. There is
+  no automatic per-file ratchet. Lowering one needs a stated reason in the PR.
 - **Pragma exclusions:** every `# pragma: no cover` must have an inline reason
   and an entry in `tests/coverage_exclusions.toml`
   (`scripts/check_coverage_exclusions.py`).

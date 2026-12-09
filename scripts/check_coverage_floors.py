@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Enforce per-file and overall coverage floors from tests/coverage_floors.toml.
+"""Enforce per-tier line coverage minimums from tests/coverage_floors.toml.
 
-Floors are **line** coverage percent (branch is gated separately for
-security-critical modules). Fails if any listed file drops below its floor,
-TOTAL drops below overall, a listed floor is below the tier minimum, or a
-clipvault/ module without an entry is below the tier minimum. Use
-scripts/ratchet_coverage_floors.py to raise floors.
+Every clipvault/ module in the coverage data must belong to exactly one tier,
+and every module a tier lists must be present in the coverage data. Each module
+must reach its tier's ``line`` minimum (exact, unrounded percent). Branch
+coverage of the security tier is gated by scripts/check_security_coverage.py;
+the overall line+branch gate is ``fail_under`` in .coveragerc.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,36 +20,93 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FLOORS = ROOT / "tests" / "coverage_floors.toml"
-# Non-security modules must reach at least this line coverage (docs/TESTING.md).
-TIER_MIN = 85
 
 
-def _parse_floors(text: str) -> tuple[int, dict[str, int]]:
-    overall = 0
-    files: dict[str, int] = {}
-    section = None
-    for line in text.splitlines():
-        s = line.strip()
+_HEADER = re.compile(r"\[tiers\.([a-z_]+)\]")
+_INT = re.compile(r"([a-z_]+)\s*=\s*(\d+)")
+_ARRAY_START = re.compile(r"modules\s*=\s*\[(.*)")
+_STRING = re.compile(r'"([^"\\]+)"')
+
+
+def parse_tiers_toml(text: str) -> dict[str, dict]:
+    """Parse the small TOML subset used by tests/coverage_floors.toml.
+
+    No tomllib: it is Python 3.11+ and requires-python is >=3.10. Accepts only
+    ``[tiers.NAME]`` headers, ``key = <int>`` and a ``modules = [...]`` array of
+    double-quoted strings (inline or one per line). Anything else is an error,
+    so a typo cannot silently drop a tier or a module.
+    """
+    tiers: dict[str, dict] = {}
+    current: dict | None = None
+    in_array = False
+
+    def add_items(chunk: str, lineno: int) -> None:
+        for item in (i.strip() for i in chunk.split(",")):
+            if not item:
+                continue
+            m = _STRING.fullmatch(item)
+            if not m:
+                raise ValueError(f"line {lineno}: expected a quoted module path, got {item!r}")
+            current["modules"].append(m.group(1))
+
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        s = raw.strip()
         if not s or s.startswith("#"):
             continue
-        if s.startswith("["):
-            section = s.strip("[]")
+        if in_array:
+            body, closed = (s[:-1], True) if s.endswith("]") else (s, False)
+            add_items(body, lineno)
+            in_array = not closed
             continue
-        if "=" not in s:
+        if m := _HEADER.fullmatch(s):
+            if m.group(1) in tiers:
+                raise ValueError(f"line {lineno}: tier {m.group(1)!r} defined twice")
+            current = tiers[m.group(1)] = {"modules": []}
             continue
-        key, _, val = s.partition("=")
-        key = key.strip()
-        val = int(val.strip().split()[0])
-        if section in (None, "coverage"):
-            if key == "overall":
-                overall = val
-        elif section == "files":
-            files[key.strip('"').strip("'")] = val
-    return overall, files
+        if current is None:
+            raise ValueError(f"line {lineno}: {s!r} is outside a [tiers.NAME] table")
+        if m := _INT.fullmatch(s):
+            current[m.group(1)] = int(m.group(2))
+            continue
+        if m := _ARRAY_START.fullmatch(s):
+            rest = m.group(1).strip()
+            if rest.endswith("]"):
+                add_items(rest[:-1], lineno)
+            else:
+                add_items(rest, lineno)
+                in_array = True
+            continue
+        raise ValueError(f"line {lineno}: cannot parse {s!r}")
+    if in_array:
+        raise ValueError("unterminated modules array")
+    return tiers
+
+
+def load_tiers(path: Path) -> dict[str, dict]:
+    """Return tier name → {"line": int, "branch": int | None, "modules": list[str]}."""
+    try:
+        tiers = parse_tiers_toml(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if not tiers:
+        raise ValueError(f"{path}: no [tiers.*] tables")
+    out: dict[str, dict] = {}
+    for name, spec in tiers.items():
+        line = spec.get("line")
+        modules = spec["modules"]
+        if not isinstance(line, int) or not 0 <= line <= 100:
+            raise ValueError(f"{path}: tier {name!r} needs an integer line 0-100")
+        if not modules:
+            raise ValueError(f"{path}: tier {name!r} has no modules")
+        branch = spec.get("branch")
+        if branch is not None and (not isinstance(branch, int) or not 0 <= branch <= 100):
+            raise ValueError(f"{path}: tier {name!r} branch must be an integer 0-100")
+        out[name] = {"line": line, "branch": branch, "modules": modules}
+    return out
 
 
 def _line_table() -> dict[str, float]:
-    """Return relative path → exact line coverage percent (0–100, unrounded)."""
+    """Return clipvault/ relative path → exact line coverage percent (unrounded)."""
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
         json_path = Path(tf.name)
     try:
@@ -73,13 +131,6 @@ def _line_table() -> dict[str, float]:
         json_path.unlink(missing_ok=True)
 
     table: dict[str, float] = {}
-    totals = payload.get("totals", {})
-    n = int(totals.get("num_statements") or 0)
-    c = int(totals.get("covered_lines") or 0)
-    # Keep exact percentages so a 100% floor fails when any statement is uncovered
-    # (int(round(249/250*100)) == 100 would falsely pass).
-    table["TOTAL"] = 100.0 if n == 0 else (100.0 * c / n)
-
     for key, info in payload.get("files", {}).items():
         rel = key.replace("\\", "/")
         if "/clipvault/" in rel:
@@ -89,9 +140,30 @@ def _line_table() -> dict[str, float]:
         summary = info.get("summary", {})
         n_stmt = int(summary.get("num_statements") or 0)
         covered = int(summary.get("covered_lines") or 0)
-        pct = 100.0 if n_stmt == 0 else (100.0 * covered / n_stmt)
-        table[rel] = pct
+        # Exact percent: a 100% minimum must fail when any statement is uncovered.
+        table[rel] = 100.0 if n_stmt == 0 else (100.0 * covered / n_stmt)
     return table
+
+
+def check(tiers: dict[str, dict], table: dict[str, float]) -> list[str]:
+    errors: list[str] = []
+    tier_of: dict[str, str] = {}
+    for name, spec in tiers.items():
+        for mod in spec["modules"]:
+            if mod in tier_of:
+                errors.append(f"{mod}: listed in tiers {tier_of[mod]!r} and {name!r}")
+                continue
+            tier_of[mod] = name
+    for mod, name in sorted(tier_of.items()):
+        pct = table.get(mod)
+        minimum = tiers[name]["line"]
+        if pct is None:
+            errors.append(f"{mod}: in tier {name!r} but not in coverage data")
+        elif pct < minimum:
+            errors.append(f"{mod}: {pct:g}% < {minimum}% ({name} tier)")
+    for mod in sorted(set(table) - set(tier_of)):
+        errors.append(f"{mod}: not in any tier (add it to {FLOORS.name})")
+    return errors
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -102,36 +174,19 @@ def main(argv: list[str] | None = None) -> int:
     if not (ROOT / ".coverage").is_file():
         print("ERROR: no .coverage data — run unit tests under coverage first", file=sys.stderr)
         return 1
-    overall_floor, file_floors = _parse_floors(FLOORS.read_text(encoding="utf-8"))
-    table = _line_table()
-    errors: list[str] = []
-    total = table.get("TOTAL")
-    if total is None:
-        errors.append("could not parse TOTAL from coverage data")
-    elif total < overall_floor:
-        errors.append(f"TOTAL {total:g}% < overall floor {overall_floor}%")
-    for path, floor in sorted(file_floors.items()):
-        pct = table.get(path)
-        if pct is None:
-            errors.append(f"missing coverage row for {path} (floor {floor}%)")
-        elif pct < floor:
-            errors.append(f"{path}: {pct:g}% < floor {floor}%")
-        if floor < TIER_MIN:
-            errors.append(f"{path}: floor {floor}% is below the {TIER_MIN}% tier minimum")
-    for path, pct in sorted(table.items()):
-        if path == "TOTAL" or path in file_floors:
-            continue
-        if pct < TIER_MIN:
-            errors.append(f"{path}: {pct:g}% < {TIER_MIN}% tier minimum (no floor entry)")
+    try:
+        tiers = load_tiers(FLOORS)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    errors = check(tiers, _line_table())
     if errors:
         print("COVERAGE FLOORS FAILED:", file=sys.stderr)
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print(
-        f"COVERAGE FLOORS OK (overall>={overall_floor}%, "
-        f"{len(file_floors)} file floors; TOTAL={total:g}%)"
-    )
+    summary = ", ".join(f"{n}>={t['line']}% x{len(t['modules'])}" for n, t in tiers.items())
+    print(f"COVERAGE FLOORS OK ({summary})")
     return 0
 
 
