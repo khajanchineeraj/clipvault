@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **785** tests.
+Total: **787** tests.
 
 | Test | Description |
 |------|-------------|
@@ -200,6 +200,8 @@ Total: **785** tests.
 | `tests.test_coverage_floor_scripts.TestCheckCoverageFloors.test_no_tiers_fails` | test no tiers fails |
 | `tests.test_coverage_floor_scripts.TestParseTiersToml.test_multiline_and_inline_arrays` | test multiline and inline arrays |
 | `tests.test_coverage_floor_scripts.TestParseTiersToml.test_unknown_syntax_is_rejected_not_ignored` | test unknown syntax is rejected not ignored |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_repeated_key_in_a_tier_is_rejected` | A second `line` must not silently lower the minimum (CodeRabbit, PR #40). |
+| `tests.test_coverage_floor_scripts.TestParseTiersToml.test_same_key_in_different_tiers_is_fine` | test same key in different tiers is fine |
 | `tests.test_coverage_floor_scripts.TestParseTiersToml.test_tests_do_not_need_tomllib` | test tests do not need tomllib |
 | `tests.test_coverage_floor_scripts.TestRealTierFile.test_every_clipvault_module_is_in_exactly_one_tier` | test every clipvault module is in exactly one tier |
 | `tests.test_coverage_floor_scripts.TestRealTierFile.test_security_tier_is_full_line_and_branch` | test security tier is full line and branch |

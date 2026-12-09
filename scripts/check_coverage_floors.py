@@ -38,7 +38,14 @@ def parse_tiers_toml(text: str) -> dict[str, dict]:
     """
     tiers: dict[str, dict] = {}
     current: dict | None = None
+    seen: set[str] = set()  # keys already set in the current tier
     in_array = False
+
+    def claim(key: str, lineno: int) -> None:
+        # A repeated key would silently override (e.g. line = 90 then line = 85).
+        if key in seen:
+            raise ValueError(f"line {lineno}: {key!r} set twice in one tier")
+        seen.add(key)
 
     def add_items(chunk: str, lineno: int) -> None:
         for item in (i.strip() for i in chunk.split(",")):
@@ -62,13 +69,16 @@ def parse_tiers_toml(text: str) -> dict[str, dict]:
             if m.group(1) in tiers:
                 raise ValueError(f"line {lineno}: tier {m.group(1)!r} defined twice")
             current = tiers[m.group(1)] = {"modules": []}
+            seen = set()
             continue
         if current is None:
             raise ValueError(f"line {lineno}: {s!r} is outside a [tiers.NAME] table")
-        if m := _INT.fullmatch(s):
+        if (m := _INT.fullmatch(s)) and m.group(1) != "modules":
+            claim(m.group(1), lineno)
             current[m.group(1)] = int(m.group(2))
             continue
         if m := _ARRAY_START.fullmatch(s):
+            claim("modules", lineno)
             rest = m.group(1).strip()
             if rest.endswith("]"):
                 add_items(rest[:-1], lineno)

@@ -152,9 +152,25 @@ class TestParseTiersToml(unittest.TestCase):
             '[tiers.a]\nmodules = [\n"clipvault/x.py"\n',
             "[tiers.a]\n[tiers.a]\n",
             "line = 90\n",
+            "[tiers.a]\nmodules = 5\n",
         ):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.parse(text)
+
+    def test_repeated_key_in_a_tier_is_rejected(self):
+        """A second `line` must not silently lower the minimum (CodeRabbit, PR #40)."""
+        base = '[tiers.core]\nline = 90\nmodules = ["clipvault/cli.py"]\n'
+        for extra, key in (
+            ("line = 85\n", "'line'"),
+            ('modules = ["clipvault/gui.py"]\n', "'modules'"),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError) as cm:
+                self.parse(base + extra)
+            self.assertIn(f"{key} set twice in one tier", str(cm.exception))
+
+    def test_same_key_in_different_tiers_is_fine(self):
+        tiers = self.parse(TIERS)
+        self.assertEqual([t["line"] for t in tiers.values()], [100, 90, 85])
 
     def test_tests_do_not_need_tomllib(self):
         with mock.patch.dict(sys.modules, {"tomllib": None}):
