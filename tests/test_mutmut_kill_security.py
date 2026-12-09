@@ -743,5 +743,95 @@ class TestFixtureGapKills(unittest.TestCase):
         self.assertEqual([e["id"] for e in s.get_all()], [newer.id, older.id])
 
 
+class TestStorageEntryShape(unittest.TestCase):
+    """CV-14: entries keep every field and their stored override on every read path."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        crypto = CryptoManager()
+        crypto.set_key(crypto.generate_key())
+        self.st = ClipboardStorage(db_path=Path(self.tmp.name) / "h.db", crypto_manager=crypto)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _ids(self):
+        return {e["id"]: e for e in self.st.get_history()}
+
+    def test_text_and_image_entries_have_the_same_fields_on_both_read_paths(self):
+        self.st.add_text("hello")
+        self.st.add_image(b"\x89PNG-bytes", "png")
+        common = {"id", "type", "timestamp", "pinned", "marked_sensitive", "mask_override"}
+        for entry in self.st.get_history():
+            payload = "text" if entry["type"] == "text" else "data"
+            self.assertEqual(set(entry), common | {payload})
+            self.assertEqual(self.st.get_entry(entry["id"]), entry)
+        image = next(e for e in self.st.get_history() if e["type"] != "text")
+        self.assertEqual(image["data"], b"\x89PNG-bytes")
+        self.assertEqual(image["mask_override"], MASK_OVERRIDE_AUTO)
+        self.assertFalse(image["pinned"])
+        self.assertFalse(image["marked_sensitive"])
+
+    def test_stored_override_is_returned_for_text_and_image(self):
+        self.st.add_text("hello")
+        self.st.add_image(b"img", "png")
+        for entry_id in self._ids():
+            self.st.set_mask_override(entry_id, MASK_OVERRIDE_ALWAYS_SHOW)
+        for entry_id, entry in self._ids().items():
+            self.assertEqual(entry["mask_override"], MASK_OVERRIDE_ALWAYS_SHOW)
+            self.assertEqual(
+                self.st.get_entry(entry_id)["mask_override"], MASK_OVERRIDE_ALWAYS_SHOW
+            )
+
+    def test_search_with_limit_returns_exactly_limit_matches(self):
+        for text in ("match one", "match two", "match three", "other"):
+            self.st.add_text(text)
+        self.assertEqual(len(self.st.get_history(limit=2, search="match")), 2)
+        self.assertEqual(len(self.st.get_history(limit=1, search="match")), 1)
+
+    def test_toggle_sensitive_flips_back_and_forth(self):
+        self.st.add_text("hello")
+        (entry_id,) = self._ids()
+        self.assertTrue(self.st.toggle_sensitive(entry_id))
+        self.assertTrue(self._ids()[entry_id]["marked_sensitive"])
+        self.assertFalse(self.st.toggle_sensitive(entry_id))
+        self.assertFalse(self._ids()[entry_id]["marked_sensitive"])
+
+
+class TestLockMessagesAndPam(unittest.TestCase):
+    """CV-14: lockout countdown and the user PAM authenticates."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.lm = LockManager(config_dir=Path(self.tmp.name))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_lockout_message_counts_down_remaining_seconds(self):
+        self.lm.enable_lock(pin="1234")
+        with (
+            mock.patch.object(self.lm, "_verify_pin", return_value=False),
+            mock.patch("clipvault.lock.time.time", return_value=1_000_000.0),
+        ):
+            for _ in range(LockManager.MAX_ATTEMPTS):
+                self.lm.unlock("0000")
+        with mock.patch("clipvault.lock.time.time", return_value=1_000_030.0):
+            ok, message = self.lm.unlock("1234")
+        self.assertFalse(ok)
+        remaining = LockManager.LOCKOUT_DURATION - 30
+        self.assertEqual(message, f"Too many failed attempts. Try again in {remaining} seconds.")
+
+    def test_system_auth_checks_the_current_user(self):
+        pam_mod = mock.Mock()
+        pam_mod.pam.return_value.authenticate.return_value = True
+        with (
+            mock.patch.dict(sys.modules, {"pam": pam_mod}),
+            mock.patch("getpass.getuser", return_value="alice"),
+        ):
+            self.assertTrue(self.lm._verify_system_auth("secret"))
+        pam_mod.pam.return_value.authenticate.assert_called_once_with("alice", "secret")
+
+
 if __name__ == "__main__":
     unittest.main()

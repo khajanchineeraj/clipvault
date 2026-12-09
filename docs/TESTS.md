@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **798** tests.
+Total: **804** tests.
 
 | Test | Description |
 |------|-------------|
@@ -524,6 +524,12 @@ Total: **798** tests.
 | `tests.test_mutmut_kill_security.TestSandboxBehaviour.test_detect_probe_and_portal` | test detect probe and portal |
 | `tests.test_mutmut_kill_security.TestFixtureGapKills.test_default_db_path_is_under_local_share` | test default db path is under local share |
 | `tests.test_mutmut_kill_security.TestFixtureGapKills.test_memory_images_are_newest_first` | test memory images are newest first |
+| `tests.test_mutmut_kill_security.TestStorageEntryShape.test_text_and_image_entries_have_the_same_fields_on_both_read_paths` | test text and image entries have the same fields on both read paths |
+| `tests.test_mutmut_kill_security.TestStorageEntryShape.test_stored_override_is_returned_for_text_and_image` | test stored override is returned for text and image |
+| `tests.test_mutmut_kill_security.TestStorageEntryShape.test_search_with_limit_returns_exactly_limit_matches` | test search with limit returns exactly limit matches |
+| `tests.test_mutmut_kill_security.TestStorageEntryShape.test_toggle_sensitive_flips_back_and_forth` | test toggle sensitive flips back and forth |
+| `tests.test_mutmut_kill_security.TestLockMessagesAndPam.test_lockout_message_counts_down_remaining_seconds` | test lockout message counts down remaining seconds |
+| `tests.test_mutmut_kill_security.TestLockMessagesAndPam.test_system_auth_checks_the_current_user` | test system auth checks the current user |
 | `tests.test_no_network.TestNoNetwork.test_no_network_imports` | Test that no network-related modules are imported. |
 | `tests.test_no_network.TestNoNetwork.test_no_socket_usage` | Test that socket module is not used except for AF_UNIX. |
 | `tests.test_no_network.TestNoNetwork.test_no_url_in_code` | Test that no HTTP(S) URLs are in the code (except comments/docs). |
