@@ -37,10 +37,10 @@ class TestConfigSecurityKeys(unittest.TestCase):
     def test_banner_dismiss_flags(self):
         cfg = Config(config_path=self.path)
         cfg.set("relogin_banner_dismissed", True)
-        cfg.set("extensions_disabled_banner_dismissed", True)
+        cfg.set("extensions_disabled_banner_dismissed_v2", True)
         again = Config(config_path=self.path)
         self.assertTrue(again.get("relogin_banner_dismissed"))
-        self.assertTrue(again.get("extensions_disabled_banner_dismissed"))
+        self.assertTrue(again.get("extensions_disabled_banner_dismissed_v2"))
 
     def test_unknown_key_preserved(self):
         self.path.write_text(json.dumps({"custom_future_flag": 7}))

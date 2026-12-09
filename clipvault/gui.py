@@ -668,7 +668,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         if self.daemon and hasattr(self.daemon, "extension_ui_hint"):
             hint = self.daemon.extension_ui_hint() or {}
         if hint.get("blocked"):
-            self.config.set("extensions_disabled_banner_dismissed", True)
+            self.config.set("extensions_disabled_banner_dismissed_v2", True)
         else:
             self.config.set("relogin_banner_dismissed", True)
 
@@ -684,7 +684,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self._ext_banner.set_revealed(False)
             return
         if hint.get("blocked"):
-            if self.config and self.config.get("extensions_disabled_banner_dismissed"):
+            if self.config and self.config.get("extensions_disabled_banner_dismissed_v2"):
                 self._ext_banner.set_revealed(False)
                 return
             self._ext_banner.set_title(message)

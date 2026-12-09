@@ -37,7 +37,10 @@ _NOT_USER_SETTINGS = frozenset(
         "whats_new_seen_version",
         "whats_new_last_running_version",
         "relogin_banner_dismissed",
+        # Old key: a dismissal of the pre-CV-8 banner text. Left in config.json
+        # but unused, so the corrected banner shows once.
         "extensions_disabled_banner_dismissed",
+        "extensions_disabled_banner_dismissed_v2",
     }
 )
 
@@ -97,7 +100,7 @@ class Config:
         "start_at_login": True,
         # One-time GNOME Wayland re-login banner after enabling the Shell extension
         "relogin_banner_dismissed": False,
-        "extensions_disabled_banner_dismissed": False,
+        "extensions_disabled_banner_dismissed_v2": False,
         # Last ClipVault version for which the What's new notice was dismissed
         "whats_new_seen_version": "",
         # {"restored_from": ISO time or None} after a damaged config.json was replaced
@@ -348,7 +351,7 @@ class Config:
             "lock_enabled",
             "start_at_login",
             "relogin_banner_dismissed",
-            "extensions_disabled_banner_dismissed",
+            "extensions_disabled_banner_dismissed_v2",
         ):
             if key in out:
                 out[key] = as_bool(out[key], defaults[key])

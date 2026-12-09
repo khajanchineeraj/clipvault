@@ -500,6 +500,18 @@ class TestGuiCoverage(unittest.TestCase):
                 self.assertTrue(banner.get_revealed())
                 self.assertEqual(self.config.max_history, 42)
 
+    def test_old_extensions_banner_dismissal_does_not_hide_corrected_banner(self):
+        # CV-8: the old banner pointed to a Settings page Ubuntu lacks. A user who
+        # dismissed it must still see the corrected guidance once.
+        self.config.set("extensions_disabled_banner_dismissed", True)
+        self.daemon._extension_status = {
+            "blocked": True,
+            "needs_relogin": False,
+            "message": "Extensions disabled",
+        }
+        self.win._update_extension_banner()
+        self.assertTrue(self.win._ext_banner.get_revealed())
+
     def test_extension_banner_and_incognito_popover(self):
         # Blocked banner + dismiss
         self.daemon._extension_status = {
@@ -510,12 +522,12 @@ class TestGuiCoverage(unittest.TestCase):
         self.win._update_extension_banner()
         self.assertTrue(self.win._ext_banner.get_revealed())
         _banner_button(self.win._ext_banner).emit("clicked")  # banner.extension_dismiss
-        self.assertTrue(self.config.get("extensions_disabled_banner_dismissed"))
+        self.assertTrue(self.config.get("extensions_disabled_banner_dismissed_v2"))
         self.win._update_extension_banner()
         self.assertFalse(self.win._ext_banner.get_revealed())
 
         # Relogin banner
-        self.config.set("extensions_disabled_banner_dismissed", False)
+        self.config.set("extensions_disabled_banner_dismissed_v2", False)
         self.daemon._extension_status = {
             "blocked": False,
             "needs_relogin": True,

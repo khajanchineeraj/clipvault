@@ -6,7 +6,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Fixed
 
-- The "extensions are turned off" banner now points to the Extensions app and its "Use Extensions" switch (or a `gsettings` command when the app is not installed), then says to log out and back in; it named a Settings → Extensions page that Ubuntu's GNOME Settings does not have
+- The "extensions are turned off" banner now points to the Extensions app and its "Use Extensions" switch (or a `gsettings` command when the app is not installed), then says to log out and back in; it is shown once more even if the old banner was dismissed; it named a Settings → Extensions page that Ubuntu's GNOME Settings does not have
 - Settings: a setting change whose save failed is no longer copied into the backup copy (`config.json.last-good`) by a later reload; the copy holds only saved settings
 - UI action inventory check: PyYAML (`python3-yaml`) is now required, with a clear error when it is missing, instead of a fallback parser that could read a malformed value differently; a click test whose only "activation" is text inside a string is rejected (now tested for unittest ids too)
 
