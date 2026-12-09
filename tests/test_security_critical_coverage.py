@@ -154,6 +154,24 @@ class TestSecretsFull(unittest.TestCase):
             sec._load_dictionary_words.cache_clear()
             self.assertIsNone(sec._load_dictionary_words())
 
+    def test_dictionary_loads_lowercased_alpha_words(self):
+        # Must not depend on the host having /usr/share/dict (GitHub runners don't).
+        clear_detector_caches()
+        from clipvault import secrets as sec
+
+        words_file = mock.Mock()
+        words_file.is_file.return_value = True
+        fh = mock.MagicMock()
+        fh.__enter__.return_value = iter(["Apple\n", "banana\n", "x1\n", "\n", "Ünïcode\n"])
+        fh.__exit__.return_value = False
+        words_file.open.return_value = fh
+        with mock.patch.object(sec, "Path", return_value=words_file):
+            sec._load_dictionary_words.cache_clear()
+            self.assertEqual(
+                sec._load_dictionary_words(), frozenset({"apple", "banana", "ünïcode"})
+            )
+        sec._load_dictionary_words.cache_clear()
+
     def test_path_entry_oserror(self):
         clear_detector_caches()
         from clipvault import secrets as sec

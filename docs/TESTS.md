@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **769** tests.
+Total: **770** tests.
 
 | Test | Description |
 |------|-------------|
@@ -633,6 +633,7 @@ Total: **769** tests.
 | `tests.test_security_critical_coverage.TestSecretsFull.test_dict_load_oserror_and_empty_path` | test dict load oserror and empty path |
 | `tests.test_security_critical_coverage.TestSecretsFull.test_path_exec_oserror_on_iterdir` | test path exec oserror on iterdir |
 | `tests.test_security_critical_coverage.TestSecretsFull.test_dictionary_empty_and_oserror_branches` | test dictionary empty and oserror branches |
+| `tests.test_security_critical_coverage.TestSecretsFull.test_dictionary_loads_lowercased_alpha_words` | test dictionary loads lowercased alpha words |
 | `tests.test_security_critical_coverage.TestSecretsFull.test_path_entry_oserror` | test path entry oserror |
 | `tests.test_security_critical_coverage.TestSecretsFull.test_charset_whitespace_skip` | test charset whitespace skip |
 | `tests.test_security_critical_coverage.TestMemoryFull.test_secure_zero_and_image_dict` | test secure zero and image dict |
