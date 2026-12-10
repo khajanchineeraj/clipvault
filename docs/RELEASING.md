@@ -122,7 +122,7 @@ desktop with the previous release installed (~10 minutes):
 Follow README **Verify your download**:
 
 - [ ] `gh attestation verify` on the `.deb` and on `SHA256SUMS`
-      (`--signer-workflow …/release.yml`)
+      (`--cert-identity …/release.yml@refs/heads/main`)
 - [ ] `sha256sum -c SHA256SUMS`
 - [ ] Optional: rebuild the `.deb` from the release tag and compare SHA-256
 

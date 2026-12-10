@@ -317,7 +317,13 @@ jobs:
             cat assets/SHA256SUMS
             echo '```'
             echo ""
-            echo "Verify provenance (GitHub CLI): \`gh attestation verify clipvault_${VERSION}_all.deb -R ${GITHUB_REPOSITORY}\` and \`gh attestation verify SHA256SUMS -R ${GITHUB_REPOSITORY}\`, then \`sha256sum -c SHA256SUMS\`."
+            SIGNER="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+            echo "Verify provenance (GitHub CLI 2.51+), then \`sha256sum -c SHA256SUMS\`:"
+            echo ""
+            echo '```'
+            echo "gh attestation verify clipvault_${VERSION}_all.deb -R ${GITHUB_REPOSITORY} --cert-identity ${SIGNER}"
+            echo "gh attestation verify SHA256SUMS -R ${GITHUB_REPOSITORY} --cert-identity ${SIGNER}"
+            echo '```'
             echo ""
             echo "Published by the Release workflow on \`${GITHUB_SHA}\` (${BUMP} release after ${PREV_TAG:-no earlier tag})."
           } >release-notes.md

@@ -86,14 +86,14 @@ VERSION=0.3.9
 DEB=clipvault_${VERSION}_all.deb
 
 # 0) Download every asset of the release (SHA256SUMS lists them all)
-gh release download "v${VERSION}" -R khajanchineeraj/clipvault
+gh release download "v${VERSION}" -R khajanchineeraj/clipvault --skip-existing
 
-# 1) Build provenance (GitHub CLI ≥ 2.51, for --signer-workflow): both files were built and signed by
-#    this repo's release workflow (Sigstore keyless, via GitHub attestations)
-gh attestation verify "$DEB" -R khajanchineeraj/clipvault \
-  --signer-workflow khajanchineeraj/clipvault/.github/workflows/release.yml
-gh attestation verify SHA256SUMS -R khajanchineeraj/clipvault \
-  --signer-workflow khajanchineeraj/clipvault/.github/workflows/release.yml
+# 1) Build provenance (GitHub CLI ≥ 2.51): both files were built and signed
+#    (Sigstore keyless, via GitHub attestations) by this repo's release
+#    workflow running on main, the only branch that can publish
+SIGNER=https://github.com/khajanchineeraj/clipvault/.github/workflows/release.yml@refs/heads/main
+gh attestation verify "$DEB" -R khajanchineeraj/clipvault --cert-identity "$SIGNER"
+gh attestation verify SHA256SUMS -R khajanchineeraj/clipvault --cert-identity "$SIGNER"
 
 # 2) Checksums: SHA256SUMS lists every release asset
 sha256sum -c SHA256SUMS
