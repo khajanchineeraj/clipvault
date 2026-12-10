@@ -6,6 +6,7 @@ release notes, unique versions, tagged releases, and trusted distribution).
 ## Versioning
 
 - Use **Semantic Versioning** (`MAJOR.MINOR.PATCH`), e.g. `0.2.0`.
+- Current version: `0.3.9` (`scripts/check_version_sync.py` checks this line too).
 - Bump version in all of:
   - `pyproject.toml` (`version = "…"`)
   - `clipvault/__init__.py` (`__version__`)
@@ -15,7 +16,9 @@ release notes, unique versions, tagged releases, and trusted distribution).
   - `CHANGELOG.md` (new `## [x.y.z]` section with human-readable notes)
   - `flathub/io.github.khajanchineeraj.ClipVault.yml` (`tag:` / `commit:`)
 
-Git tags are annotated: `v0.2.0` (leading `v`).
+Release tags are `v0.2.0` (leading `v`). The release workflow creates the tag
+together with the GitHub Release; **never create or push a release tag by hand**
+(`release.yml` refuses a version whose tag already exists).
 
 ## Changelog / release notes
 
@@ -39,67 +42,53 @@ CI runs the same check on every push/PR (`reproducible-deb` job).
 
 ## Steps
 
-Preferred helper:
+Releases are published only by `.github/workflows/release.yml`, started by hand
+(`workflow_dispatch`) from `main`. It never runs on a tag push.
 
-```bash
-./scripts/ci_local.sh               # 1. full suite; builds dist/*.deb
-# 2. Manual desktop check (section below) with that .deb — before any tag
-./scripts/release.sh 0.2.0          # 3. local: test, build .deb, create tag
-./scripts/release.sh 0.2.0 --push   #    or also push branch + tag to origin
-```
+1. **Bump the version** (list above) and the `CHANGELOG.md` section in a pull
+   request; merge it once CI is green. `main` must also have a successful
+   `repo access (live)` check on that commit (it runs on every push to `main`).
+2. **Dry run** (the default, `dry_run=true`): every check and build runs, and
+   the assets are uploaded as a workflow artifact. Nothing is tagged or
+   published.
 
-Then push the tag to GitHub (if not already):
+   ```bash
+   gh workflow run release.yml --ref main -f version=0.2.0
+   gh run watch "$(gh run list --workflow release.yml -L1 --json databaseId -q '.[0].databaseId')"
+   gh run download <run-id> -n release-dry-run -D dist/release-dry-run
+   ```
 
-```bash
-git push github main
-git push github v0.2.0
-```
+3. **Manual desktop check** (section below) with
+   `dist/release-dry-run/assets/clipvault_<version>_all.deb`.
+4. **Publish** from the same `main` commit:
 
-**Do not tag until local CI is green** on the commit you intend to release
-([docs/TESTING.md](TESTING.md) hard-fail rules). Full `./scripts/ci_local.sh`
-(default, **not** `CLIPVAULT_CI_QUICK=1`) enforces UI-action inventory,
-test-plan mapping, per-file coverage floors, `fix:` regression tests, and
-**mutmut** survivor thresholds — all must stay green before a release tag.
-Survivors are listed under `[equivalent]` or `[accepted_untested]` in
-`tests/mutmut_equivalent_survivors.toml`. Mutation testing is a release/full-ci
-gate only (also a weekly scheduled GHA run); it is not part of the PR / shared
-`test-suite.yml` path.
+   ```bash
+   gh workflow run release.yml --ref main -f version=0.2.0 -f dry_run=false
+   ```
 
-Preferred when Actions minutes are limited:
+What the workflow checks before it creates anything:
 
-```bash
-./scripts/ci_local.sh                 # 1. full suite including mutmut
-# 2. Manual desktop check (section below) — release_local.sh tags and publishes
-./scripts/release_local.sh 0.3.9 --skip-ci   # 3. tag + GitHub release
-```
+- `scripts/check_version_sync.py`: README, man pages, AppStream and docs carry
+  the same version.
+- `scripts/release_plan.py`: the version is `MAJOR.MINOR.PATCH`, equals
+  `pyproject.toml`, has no tag yet, and is newer than every `v*` tag. Patch or
+  minor/major is decided against the latest **published** GitHub Release.
+- The `repo access (live)` check passed on the release commit.
+- The full shared test suite (`test-suite.yml`) passes.
+- **Mutation testing** (`mutmut.yml`) passes for **major and minor** releases;
+  patch releases skip it. Survivors are listed under `[equivalent]` or
+  `[accepted_untested]` in `tests/mutmut_equivalent_survivors.toml`.
+- The `.deb` builds and gets a build-provenance attestation (a hard gate).
 
-`--skip-ci` reuses the reports from step 1 instead of rerunning CI on the host.
-Use it only when full CI passed on the exact HEAD you release and its matching
-reports are still in `dist/`; the script refuses reports for any other commit
-or tree. Without the flag it reruns full CI on the host first.
+Only then does it create the `v<version>` tag and the GitHub Release, with the
+`.deb`, `SHA256SUMS`, the CI report (`ci-report.md`, `ci-report.junit.xml`),
+`unit-tests.junit.xml`, `coverage.xml` / `coverage.txt`, and the mutmut files
+for major/minor releases. Release notes come from the `CHANGELOG.md` section.
 
-`release_local.sh` requires full `ci_local.sh` green on the exact HEAD (local
-`repo-access` may SKIP), requires GitHub check-run **`repo access (live)`**
-success on that same SHA, builds assets + `SHA256SUMS`, attempts cosign
-keyless (skipped without OIDC), tags, and runs `gh release create` with
-uploads. Attached CI artifacts (when present): `ci-report.md`,
-`ci-report.junit.xml` (high-level), `unit-tests.junit.xml` (per-test),
-`coverage.xml` / `coverage.txt`, and mutmut survivors when the full suite ran.
-It also runs `scripts/check_version_sync.py` so README/man/AppStream/docs
-cannot ship a stale version string.
+## Manual desktop check (before publishing)
 
-GHA `.github/workflows/release.yml` is **workflow_dispatch-only** (no tag
-auto-publish) so tagging does not burn the suite. That workflow runs the
-shared test suite **and** a required `mutmut` job
-(`.github/workflows/mutmut.yml`). The same mutmut workflow also runs on a
-weekly schedule (`workflow_dispatch` available for ad-hoc runs).
-
-## Manual desktop check (before tagging)
-
-Do this **after** the full CI run and **before** `release.sh` /
-`release_local.sh`: both create the tag, and `release_local.sh` also publishes.
-Run full CI in the Docker runner (`scripts/ci_docker.sh`) or on another
-machine, so the desktop keeps the previous release installed until this check.
+Do this with the dry run's `.deb`, **before** the publishing run. Keep the
+previous release installed on the desktop until this check.
 
 CI covers headless sessions (Xvfb, sway, headless GNOME Shell) and the
 `upgrade-deb` matrix (previous tag → HEAD with a real GNOME Keyring in a
