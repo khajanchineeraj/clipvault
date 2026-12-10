@@ -27,7 +27,7 @@ If you cannot use GitHub private reporting, open a draft security advisory as ab
 
 | Version | Supported |
 |---------|-----------|
-| **0.3.x** (latest release, currently **0.3.9**) | Yes — security fixes |
+| **0.3.x** (latest release, currently **0.3.10**) | Yes — security fixes |
 | **0.2.x** | Best-effort; please upgrade to 0.3.x |
 | Older tags / forks | No — please upgrade to the latest release |
 

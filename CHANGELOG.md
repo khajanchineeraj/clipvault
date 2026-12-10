@@ -4,6 +4,8 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.10] — 2026-12-10
+
 ### Security
 
 - Image previews now decode only PNG, JPEG, GIF, WebP and SVG, recognised by their first bytes; other data gets no preview. A 5-byte JPEG XL header copied as an image could make the system's JPEG XL decoder run forever (found by the new GitHub fuzz job, CV-13)
@@ -14,6 +16,10 @@ All notable changes to ClipVault are documented in this file.
 - The "extensions are turned off" banner now points to the Extensions app and its "Use Extensions" switch (or a `gsettings` command when the app is not installed), then says to log out and back in; it is shown once more even if the old banner was dismissed; it named a Settings → Extensions page that Ubuntu's GNOME Settings does not have
 - Settings: a setting change whose save failed is no longer copied into the backup copy (`config.json.last-good`) by a later reload; the copy holds only saved settings
 - UI action inventory check: PyYAML (`python3-yaml`) is now required, with a clear error when it is missing, instead of a fallback parser that could read a malformed value differently; a click test whose only "activation" is text inside a string is rejected (now tested for unittest ids too)
+
+### Changed
+
+- Releases are built and published by GitHub Actions. The `.deb` and `SHA256SUMS` carry GitHub build provenance attestations; verify them with `gh attestation verify` (see the README)
 
 ## [0.3.9] — 2026-12-06
 
