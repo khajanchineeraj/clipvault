@@ -176,6 +176,21 @@ class TestSecretsBehaviour(unittest.TestCase):
         self.assertTrue(out.endswith("..."))
         self.assertEqual(len(out), 53)
 
+    def test_dictionary_read_as_utf8_from_a_real_file(self):
+        # A real file, not a mock: the open() arguments must work on any host,
+        # with or without /usr/share/dict (GitHub runners have none).
+        from clipvault import secrets as sec
+
+        with tempfile.TemporaryDirectory() as tmp:
+            words = Path(tmp) / "words"
+            words.write_bytes("Apple\nÜnïcode\nx1\n".encode())
+            with mock.patch.object(sec, "Path", return_value=words):
+                _load_dictionary_words.cache_clear()
+                try:
+                    self.assertEqual(_load_dictionary_words(), frozenset({"apple", "ünïcode"}))
+                finally:
+                    _load_dictionary_words.cache_clear()
+
     def test_cache_maxsize_runtime(self):
         self.assertEqual(_load_dictionary_words.cache_info().maxsize, 1)
         self.assertEqual(_path_executables.cache_info().maxsize, 1)

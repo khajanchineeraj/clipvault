@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **818** tests.
+Total: **819** tests.
 
 | Test | Description |
 |------|-------------|
@@ -492,6 +492,7 @@ Total: **818** tests.
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mixed_charset_boundaries` | test mixed charset boundaries |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_should_mask_defaults_and_matrix` | test should mask defaults and matrix |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_preview_and_notification_exact` | test preview and notification exact |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_dictionary_read_as_utf8_from_a_real_file` | test dictionary read as utf8 from a real file |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_cache_maxsize_runtime` | test cache maxsize runtime |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_heuristics_off` | test heuristics off |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_api_prefix_rejects_whitespace_and_tab` | test api prefix rejects whitespace and tab |
