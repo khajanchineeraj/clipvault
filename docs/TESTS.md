@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **839** tests.
+Total: **842** tests.
 
 | Test | Description |
 |------|-------------|
@@ -117,6 +117,7 @@ Total: **839** tests.
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_systemd` | test stop via systemd |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_systemd_fails` | test stop systemd fails |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_pid_kill` | test stop via pid kill |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_fails_when_daemon_does_not_exit` | test stop fails when daemon does not exit |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_pid_kill_fails` | test stop pid kill fails |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_says_when_daemon_runs_outside_unit` | test status says when daemon runs outside unit |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_managed_daemon` | test status managed daemon |
@@ -284,6 +285,7 @@ Total: **839** tests.
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_source_desktop_exec_is_launch` | test source desktop exec is launch |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_helper_is_nodisplay` | test autostart helper is nodisplay |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_entries_skip_under_systemd` | The unit starts the daemon; the autostart entry must not race it. |
+| `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_install_hides_autostart_only_when_unit_enabled` | Without an enabled unit the autostart entry is the only login start. |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_build_deb_does_not_symlink_clipvault_desktop` | test build deb does not symlink clipvault desktop |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_install_sh_removes_legacy` | test install sh removes legacy |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_exactly_one_visible_desktop_in_data` | test exactly one visible desktop in data |
@@ -400,6 +402,7 @@ Total: **839** tests.
 | `tests.test_launch.TestLaunchApp.test_launch_unit_fails_falls_back_to_spawn_with_warning` | test launch unit fails falls back to spawn with warning |
 | `tests.test_launch.TestLaunchApp.test_launch_unit_late_owner_skips_spawn` | test launch unit late owner skips spawn |
 | `tests.test_launch.TestLaunchApp.test_launch_pid_alive_but_never_ready` | test launch pid alive but never ready |
+| `tests.test_launch.TestLaunchApp.test_launch_restarts_when_existing_daemon_exits_during_wait` | test launch restarts when existing daemon exits during wait |
 | `tests.test_launch.TestLaunchApp.test_main_launch_subcommand` | test main launch subcommand |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_only_when_failed` | test reset failed only when failed |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_skips_healthy_unit` | test reset failed skips healthy unit |
