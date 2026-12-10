@@ -186,8 +186,14 @@ def main() -> int:
                 assert handled is True
                 assert app.window.get_visible() is False, "Esc must hide popup"
                 assert app.get_is_registered(), "daemon app must keep running after Esc"
-                # Documented shortcuts still wired (Ctrl+P / Delete / Enter return True)
+                # Locked: shortcuts leave keys to the PIN entry (CV-15); then unlock.
                 app.window.set_visible(True)
+                if lock_mgr.is_locked:
+                    ctrl = Gdk.ModifierType.CONTROL_MASK
+                    assert app.window._on_key_pressed(None, Gdk.KEY_p, 0, ctrl) is False
+                    assert lock_mgr.unlock("1234")[0], "smoke PIN did not unlock"
+                    app.window._update_lock_visibility()
+                # Documented shortcuts still wired (Ctrl+P / Delete / Enter return True)
                 app.window.refresh_history()
                 row = app.window.history_list.get_row_at_index(0)
                 if row is not None:
