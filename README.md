@@ -249,7 +249,7 @@ Run `clipvault shortcut install`. Ubuntu binds **Super+V** to the message tray; 
 
 ## Development
 
-**Unit test coverage (clipvault/, unit + Xvfb GUI):** 96% <!-- COVERAGE_PCT:96 -->
+**Unit test coverage (clipvault/, unit + Xvfb GUI):** 97% <!-- COVERAGE_PCT:97 -->
 Gates: `.coveragerc` `fail_under` overall, per-module tiers in `tests/coverage_floors.toml` (see [docs/TESTING.md](docs/TESTING.md)).
 
 ```bash
