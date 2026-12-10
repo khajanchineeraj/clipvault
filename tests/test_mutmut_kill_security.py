@@ -606,6 +606,16 @@ class TestStorageBehaviour(unittest.TestCase):
 
 
 class TestMemoryBehaviour(unittest.TestCase):
+    def test_entry_type_hints_resolve(self):
+        # Type checkers and dataclass tooling evaluate these hints. On Python
+        # 3.14 annotations are lazy (PEP 649), so a broken hint such as
+        # `str & None` only fails when something resolves it.
+        import typing
+
+        hints = typing.get_type_hints(MemoryEntry)
+        self.assertEqual(hints["text"], str | None)
+        self.assertEqual(hints["data"], bytearray | None)
+
     def test_entry_defaults_and_dict_keys(self):
         e = MemoryEntry(id="mem-1", content_type="text", text="secret")
         self.assertIsNone(e.data)

@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **817** tests.
+Total: **818** tests.
 
 | Test | Description |
 |------|-------------|
@@ -520,6 +520,7 @@ Total: **817** tests.
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_cycle_and_pin_toggle` | test cycle and pin toggle |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_clear_history_keeps_pinned_default` | test clear history keeps pinned default |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_db_file_chmod` | test db file chmod |
+| `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_entry_type_hints_resolve` | test entry type hints resolve |
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_entry_defaults_and_dict_keys` | test entry defaults and dict keys |
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_store_ids_order_and_overrides` | test store ids order and overrides |
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_mlock_flag_is_bool` | test mlock flag is bool |
