@@ -1,5 +1,6 @@
 """Tests for app lock functionality."""
 
+import os
 import tempfile
 import time
 import unittest
@@ -7,6 +8,23 @@ from pathlib import Path
 from unittest import mock
 
 from clipvault.lock import LockManager
+
+
+class TestLockDefaultPath(unittest.TestCase):
+    """CV-15: the default lock file must follow XDG_CONFIG_HOME, not ~/.config."""
+
+    def test_default_lock_file_honours_xdg_config_home(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as xdg:
+            env = {"HOME": home, "XDG_CONFIG_HOME": xdg}
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(Path, "home", return_value=Path(home)),
+            ):
+                lm = LockManager()
+                lm.enable_lock(use_system_auth=False, pin="1234")
+            self.assertEqual(lm.lock_file, Path(xdg) / "clipvault" / "lock.json")
+            self.assertTrue(lm.lock_file.is_file())
+            self.assertFalse((Path(home) / ".config" / "clipvault" / "lock.json").exists())
 
 
 class TestLockManager(unittest.TestCase):

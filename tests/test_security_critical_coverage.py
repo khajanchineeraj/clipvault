@@ -501,9 +501,9 @@ class TestLockFull(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_default_config_dir(self):
-        with mock.patch.object(Path, "home", return_value=self.cfg):
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.cfg)}):
             lm = LockManager()
-        self.assertEqual(lm.config_dir, self.cfg / ".config" / "clipvault")
+        self.assertEqual(lm.config_dir, self.cfg / "clipvault")
         self.assertEqual(lm.lock_file, lm.config_dir / "lock.json")
         self.assertTrue(lm.config_dir.is_dir())
         self.assertFalse(lm.lock_enabled)

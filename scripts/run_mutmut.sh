@@ -222,7 +222,12 @@ run_module() {
     export PYTHONPATH="$dir"
     export CLIPVAULT_MUTMUT_RUNNER="$runner_q"
     export CLIPVAULT_MUTMUT_TEST_MODULES="${TEST_MODULES[*]}"
-    # Parallel copies must not share per-user state.
+    # Parallel copies must not share per-user state, and mutants (for example of
+    # a default path) must never reach the real home (CV-15). PATH and
+    # PYTHONUSERBASE keep the real ~/.local tools visible.
+    export PYTHONUSERBASE="${PYTHONUSERBASE:-$(python3 -m site --user-base)}"
+    export HOME="$dir/.home"
+    mkdir -p "$HOME"
     export XDG_CONFIG_HOME="$dir/.xdg/config" XDG_DATA_HOME="$dir/.xdg/data"
     export XDG_CACHE_HOME="$dir/.xdg/cache" XDG_STATE_HOME="$dir/.xdg/state"
     mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"

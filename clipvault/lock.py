@@ -8,6 +8,8 @@ import os
 import time
 from pathlib import Path
 
+from . import paths
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -34,11 +36,11 @@ class LockManager:
         """Initialize lock manager.
 
         Args:
-            config_dir: Configuration directory (defaults to ~/.config/clipvault)
+            config_dir: Configuration directory (defaults to paths.config_dir(),
+                which honours XDG_CONFIG_HOME)
         """
         if config_dir is None:
-            config_dir = Path.home() / ".config" / "clipvault"
-            config_dir.mkdir(parents=True, exist_ok=True)
+            config_dir = paths.config_dir()
 
         self.config_dir = config_dir
         self.lock_file = config_dir / "lock.json"
