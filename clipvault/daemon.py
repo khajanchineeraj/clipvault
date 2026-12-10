@@ -493,9 +493,6 @@ class ClipVaultDaemon:
             prefer = bool(self.config.get("start_at_login", True))
         from . import autostart as autostart_mod
 
-        with contextlib.suppress(OSError):
-            if autostart_mod.upgrade_user_autostart():
-                logger.info("Updated the login autostart entry to `launch --autostart`")
         if prefer:
             if not autostart_mod.is_enabled():
                 result = autostart_mod.set_enabled(True)

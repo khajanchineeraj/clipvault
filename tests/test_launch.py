@@ -12,7 +12,11 @@ from clipvault import cli
 class TestLaunchApp(unittest.TestCase):
     def setUp(self):
         # Default: no user unit, so tests never touch the real systemd.
-        for name, value in (("_systemd_unit_available", False), ("_systemd_reset_failed", None)):
+        for name, value in (
+            ("_systemd_unit_available", False),
+            ("_systemd_reset_failed", None),
+            ("_upgrade_user_autostart", None),
+        ):
             patcher = mock.patch(f"clipvault.cli.{name}", return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -156,43 +160,71 @@ class TestLaunchApp(unittest.TestCase):
 
 
 class TestAutostartLaunch(unittest.TestCase):
-    def test_does_nothing_when_unit_enabled(self):
-        with (
-            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=True),
-            mock.patch("clipvault.cli._start_daemon") as start,
-            mock.patch("clipvault.cli._dbus_activate") as act,
-        ):
-            self.assertEqual(cli.autostart_launch(), 0)
-        start.assert_not_called()
-        act.assert_not_called()
+    def setUp(self):
+        patcher = mock.patch("clipvault.cli._upgrade_user_autostart")
+        self.upgrade = patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def test_starts_daemon_without_popup_when_unit_not_enabled(self):
+    def test_with_unit_starts_the_unit_only(self):
+        """Idempotent unit start: no race with the unit, works without the target."""
         with (
-            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=False),
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
-            mock.patch("clipvault.cli._start_daemon", return_value=True) as start,
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+            mock.patch("clipvault.cli._systemd_start", return_value=True) as start,
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
             mock.patch("clipvault.cli._dbus_activate") as act,
         ):
             self.assertEqual(cli.autostart_launch(), 0)
         start.assert_called_once()
+        spawn.assert_not_called()
+        act.assert_not_called()
+        self.upgrade.assert_called_once()
+
+    def test_with_unit_start_failure_does_not_spawn(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+            mock.patch("clipvault.cli._systemd_start", return_value=False),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+        ):
+            self.assertEqual(cli.autostart_launch(), 1)
+        spawn.assert_not_called()
+
+    def test_without_unit_spawns_and_never_shows_popup(self):
+        """Real readiness wait: a live PID without the bus name must not send `show`."""
+        owner = iter([False, False, False, False, True])
+        with (
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=False),
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=lambda: next(owner)),
+            mock.patch("clipvault.cli._resolve_daemon_pid", side_effect=[None, 42, 42]),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch("clipvault.cli._dbus_activate", return_value=True) as act,
+            mock.patch("clipvault.cli.time.sleep"),
+        ):
+            self.assertEqual(cli.autostart_launch(), 0)
+        spawn.assert_called_once()
         act.assert_not_called()
 
-    def test_already_running_or_start_failure(self):
+    def test_without_unit_spawn_errors(self):
         with (
-            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=False),
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=False),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background", side_effect=OSError("x")),
+        ):
+            self.assertEqual(cli.autostart_launch(), 1)
+
+    def test_already_running_does_nothing(self):
+        with (
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
-            mock.patch("clipvault.cli._start_daemon") as start,
+            mock.patch("clipvault.cli._systemd_start") as start,
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
         ):
             self.assertEqual(cli.autostart_launch(), 0)
         start.assert_not_called()
-        with (
-            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=False),
-            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
-            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
-            mock.patch("clipvault.cli._start_daemon", return_value=False),
-        ):
-            self.assertEqual(cli.autostart_launch(), 1)
+        spawn.assert_not_called()
 
     def test_main_launch_autostart_flag(self):
         with (
@@ -204,9 +236,21 @@ class TestAutostartLaunch(unittest.TestCase):
         auto.assert_called_once()
         launch.assert_not_called()
 
-    def test_unit_enabled_delegates_to_autostart(self):
-        with mock.patch("clipvault.autostart._systemd_is_enabled", return_value=True):
-            self.assertTrue(cli._systemd_unit_enabled())
+
+class TestUpgradeFromCli(unittest.TestCase):
+    def test_launch_migrates_the_user_entry_outside_the_unit(self):
+        """The unit's ProtectHome blocks ~/.config/autostart; the CLI must migrate."""
+        with (
+            mock.patch("clipvault.autostart.upgrade_user_autostart") as up,
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+        up.assert_called_once()
+
+    def test_migration_errors_are_ignored(self):
+        with mock.patch("clipvault.autostart.upgrade_user_autostart", side_effect=OSError):
+            cli._upgrade_user_autostart()
 
 
 class TestSystemdHelpers(unittest.TestCase):

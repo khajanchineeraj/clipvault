@@ -92,10 +92,12 @@ def _write_xdg_autostart(enabled: bool) -> None:
             except OSError as e:
                 logger.warning("Could not remove %s: %s", legacy_path, e)
 
-    # --autostart does nothing when clipvault.service is enabled (no login race).
+    # --autostart starts clipvault.service (idempotent, so no login race).
     exe = f"{_clipvault_bin()} launch --autostart"
     enabled_flag = "true" if enabled else "false"
-    path.write_text(
+    # Write a temp file and rename it, so a failed write keeps the old entry.
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(
         "\n".join(
             [
                 "[Desktop Entry]",
@@ -114,6 +116,7 @@ def _write_xdg_autostart(enabled: bool) -> None:
         ),
         encoding="utf-8",
     )
+    os.replace(tmp, path)
 
 
 def upgrade_user_autostart() -> bool:

@@ -148,3 +148,20 @@ class TestUpgradeUserAutostart(unittest.TestCase):
             changed, text = self._run(content)
             self.assertFalse(changed)
             self.assertEqual(text, content)
+
+
+class TestAtomicWrite(unittest.TestCase):
+    def test_failed_write_keeps_the_old_entry(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_home = Path(td) / "config"
+            path = config_home / "autostart" / f"{APP_ID}-autostart.desktop"
+            path.parent.mkdir(parents=True)
+            path.write_text("old", encoding="utf-8")
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}),
+                mock.patch.object(autostart_mod, "_clipvault_bin", return_value="clipvault"),
+                mock.patch("clipvault.autostart.os.replace", side_effect=OSError("disk")),
+                self.assertRaises(OSError),
+            ):
+                autostart_mod._write_xdg_autostart(True)
+            self.assertEqual(path.read_text(encoding="utf-8"), "old")

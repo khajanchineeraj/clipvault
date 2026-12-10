@@ -664,20 +664,14 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
     def test_ensure_login_autostart(self):
         self.config.set("start_at_login", True)
         with (
-            mock.patch("clipvault.autostart.upgrade_user_autostart", return_value=True) as up,
             mock.patch("clipvault.autostart.is_enabled", return_value=False),
             mock.patch("clipvault.autostart.set_enabled", return_value={"ok": True}) as se,
         ):
             self.daemon._ensure_login_autostart()
-        up.assert_called_once()
         se.assert_called_with(True)
         self.config.set("start_at_login", False)
-        with (
-            mock.patch("clipvault.autostart.upgrade_user_autostart", side_effect=OSError) as up2,
-            mock.patch("clipvault.autostart.set_enabled") as se2,
-        ):
+        with mock.patch("clipvault.autostart.set_enabled") as se2:
             self.daemon._ensure_login_autostart()
-        up2.assert_called_once()
         se2.assert_not_called()
 
     def test_handle_signal(self):

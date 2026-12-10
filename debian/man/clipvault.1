@@ -18,9 +18,10 @@ Start the daemon if it is not running (single-instance), then show the popup.
 This is what the application launcher runs.
 With
 .B \-\-autostart
-(used by the login autostart entry) it does nothing when the
+(used by the login autostart entry) it starts the
 .B clipvault.service
-user unit is enabled, and never shows the popup.
+user unit when it is installed (a direct start only without it),
+and never shows the popup.
 .TP
 .B start
 Start the ClipVault daemon (headless).

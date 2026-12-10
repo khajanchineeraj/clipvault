@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **853** tests.
+Total: **857** tests.
 
 | Test | Description |
 |------|-------------|
@@ -26,6 +26,7 @@ Total: **853** tests.
 | `tests.test_autostart.TestSystemdAutostart.test_cli_autostart_on_off` | test cli autostart on off |
 | `tests.test_autostart.TestUpgradeUserAutostart.test_old_entry_is_upgraded_and_keeps_its_state` | test old entry is upgraded and keeps its state |
 | `tests.test_autostart.TestUpgradeUserAutostart.test_current_or_foreign_entries_are_left_alone` | test current or foreign entries are left alone |
+| `tests.test_autostart.TestAtomicWrite.test_failed_write_keeps_the_old_entry` | test failed write keeps the old entry |
 | `tests.test_bundle_whats_new.TestCurrentVersion.test_works_without_tomllib` | Python 3.10 has no tomllib; the bundler must still read the version. |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_extracts_section` | test extracts section |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_missing_version_fallback` | test missing version fallback |
@@ -287,7 +288,7 @@ Total: **853** tests.
 | `tests.test_desktop_cleanup.TestCleanupLegacy.test_noop_when_absent` | test noop when absent |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_source_desktop_exec_is_launch` | test source desktop exec is launch |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_helper_is_nodisplay` | test autostart helper is nodisplay |
-| `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_entries_defer_to_the_unit` | Packaged and install.sh entries run `launch --autostart`, which does |
+| `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_entries_defer_to_the_unit` | Packaged and install.sh entries run `launch --autostart`, which starts |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_build_deb_does_not_symlink_clipvault_desktop` | test build deb does not symlink clipvault desktop |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_install_sh_removes_legacy` | test install sh removes legacy |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_exactly_one_visible_desktop_in_data` | test exactly one visible desktop in data |
@@ -406,11 +407,14 @@ Total: **853** tests.
 | `tests.test_launch.TestLaunchApp.test_launch_pid_alive_but_never_ready` | test launch pid alive but never ready |
 | `tests.test_launch.TestLaunchApp.test_launch_restarts_when_existing_daemon_exits_during_wait` | test launch restarts when existing daemon exits during wait |
 | `tests.test_launch.TestLaunchApp.test_main_launch_subcommand` | test main launch subcommand |
-| `tests.test_launch.TestAutostartLaunch.test_does_nothing_when_unit_enabled` | test does nothing when unit enabled |
-| `tests.test_launch.TestAutostartLaunch.test_starts_daemon_without_popup_when_unit_not_enabled` | test starts daemon without popup when unit not enabled |
-| `tests.test_launch.TestAutostartLaunch.test_already_running_or_start_failure` | test already running or start failure |
+| `tests.test_launch.TestAutostartLaunch.test_with_unit_starts_the_unit_only` | Idempotent unit start: no race with the unit, works without the target. |
+| `tests.test_launch.TestAutostartLaunch.test_with_unit_start_failure_does_not_spawn` | test with unit start failure does not spawn |
+| `tests.test_launch.TestAutostartLaunch.test_without_unit_spawns_and_never_shows_popup` | Real readiness wait: a live PID without the bus name must not send `show`. |
+| `tests.test_launch.TestAutostartLaunch.test_without_unit_spawn_errors` | test without unit spawn errors |
+| `tests.test_launch.TestAutostartLaunch.test_already_running_does_nothing` | test already running does nothing |
 | `tests.test_launch.TestAutostartLaunch.test_main_launch_autostart_flag` | test main launch autostart flag |
-| `tests.test_launch.TestAutostartLaunch.test_unit_enabled_delegates_to_autostart` | test unit enabled delegates to autostart |
+| `tests.test_launch.TestUpgradeFromCli.test_launch_migrates_the_user_entry_outside_the_unit` | The unit's ProtectHome blocks ~/.config/autostart; the CLI must migrate. |
+| `tests.test_launch.TestUpgradeFromCli.test_migration_errors_are_ignored` | test migration errors are ignored |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_only_when_failed` | test reset failed only when failed |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_skips_healthy_unit` | test reset failed skips healthy unit |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_without_systemctl` | test reset failed without systemctl |

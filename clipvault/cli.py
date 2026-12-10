@@ -134,8 +134,11 @@ def _systemd_start() -> bool:
     return r.returncode == 0
 
 
-def _wait_for_daemon(timeout: float = 8.0) -> bool:
-    """Wait until the daemon owns its D-Bus name or a live PID appears."""
+def _wait_for_daemon(timeout: float = 8.0, *, activate: bool = True) -> bool:
+    """Wait until the daemon owns its D-Bus name or a live PID appears.
+
+    ``activate=False`` never sends a D-Bus action (login start: no popup).
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if _dbus_name_has_owner():
@@ -145,7 +148,7 @@ def _wait_for_daemon(timeout: float = 8.0) -> bool:
         # NameHasOwner can lag the PID file by a beat
         if _resolve_daemon_pid() is not None:
             time.sleep(0.15)
-            if _dbus_name_has_owner() or _dbus_activate("show"):
+            if _dbus_name_has_owner() or (activate and _dbus_activate("show")):
                 return True
         time.sleep(0.15)
     return _dbus_name_has_owner()
@@ -255,24 +258,34 @@ def _start_daemon() -> bool:
     return True
 
 
-def _systemd_unit_enabled() -> bool:
-    from .autostart import _systemd_is_enabled
+def _upgrade_user_autostart() -> None:
+    """Migrate an older per-user autostart entry (runs outside the unit's sandbox)."""
+    from .autostart import upgrade_user_autostart
 
-    return _systemd_is_enabled()
+    with contextlib.suppress(OSError):
+        upgrade_user_autostart()
 
 
 def autostart_launch() -> int:
     """Login start from the XDG autostart entry (``clipvault launch --autostart``).
 
-    When clipvault.service is enabled it starts the daemon at login (with its
-    network sandbox), so do nothing: running too would race the unit. Otherwise
-    start the daemon (unit first). Never show the popup at login.
+    With the user unit installed, ask systemd to start it. That is idempotent,
+    so it cannot race the unit's own login start (graphical-session.target),
+    and it still starts the daemon, with its network sandbox, in a session that
+    never reaches that target. There is no direct-spawn fallback here. Without
+    a unit, start the daemon directly. Never shows the popup.
     """
-    if _systemd_unit_enabled():
-        return 0
+    _upgrade_user_autostart()
     if _dbus_name_has_owner() or _resolve_daemon_pid() is not None:
         return 0
-    return 0 if _start_daemon() else 1
+    if _systemd_unit_available():
+        return 0 if _systemd_start() else 1
+    try:
+        _spawn_daemon_background()
+    except OSError as e:
+        print(f"Failed to start ClipVault: {e}")
+        return 1
+    return 0 if _wait_for_daemon(10.0, activate=False) else 1
 
 
 def launch_app():
@@ -281,6 +294,7 @@ def launch_app():
     Used by the application launcher and ``clipvault launch``. Starts the
     daemon via the user unit when it exists (see ``_start_daemon``).
     """
+    _upgrade_user_autostart()
     if _dbus_name_has_owner():
         if _dbus_activate("toggle") or _dbus_activate("show"):
             return 0
@@ -582,7 +596,7 @@ def main():
     launch_p.add_argument(
         "--autostart",
         action="store_true",
-        help="Login start: do nothing if clipvault.service is enabled; never show the popup",
+        help="Login start: start clipvault.service if installed; never show the popup",
     )
     sub.add_parser("show", help="Toggle clipboard history window (via D-Bus)")
     sub.add_parser("stop", help="Stop the daemon")

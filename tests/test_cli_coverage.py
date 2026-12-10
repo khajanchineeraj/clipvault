@@ -102,7 +102,11 @@ class TestCliSystemdAndDbus(unittest.TestCase):
 class TestCliLaunchAndStop(unittest.TestCase):
     def setUp(self):
         # Default: no user unit, so tests never touch the real systemd.
-        for name, value in (("_systemd_unit_available", False), ("_systemd_reset_failed", None)):
+        for name, value in (
+            ("_systemd_unit_available", False),
+            ("_systemd_reset_failed", None),
+            ("_upgrade_user_autostart", None),
+        ):
             patcher = mock.patch(f"clipvault.cli.{name}", return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)

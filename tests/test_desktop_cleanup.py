@@ -119,8 +119,8 @@ class TestPackagingNoDuplicateDesktop(unittest.TestCase):
         self.assertIn("X-GNOME-Autostart-enabled=true", text)
 
     def test_autostart_entries_defer_to_the_unit(self):
-        """Packaged and install.sh entries run `launch --autostart`, which does
-        nothing when clipvault.service is enabled. They are never hidden, so a
+        """Packaged and install.sh entries run `launch --autostart`, which starts
+        clipvault.service (idempotent, no race). They are never hidden, so a
         login start survives a failed unit enable (postinst ignores it)."""
         root = Path(__file__).resolve().parents[1]
         packaged = (root / "data" / f"{APP_ID}-autostart.desktop").read_text(encoding="utf-8")
