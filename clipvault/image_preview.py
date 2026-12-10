@@ -30,7 +30,7 @@ _RASTER_MAGIC = (
     b"GIF87a",
     b"GIF89a",
 )
-_SVG_MAGIC = (b"<svg", b"<?xml")
+_SVG_MAGIC = (b"<svg", b"<?xml", b"<!DOCTYPE", b"<!--")
 
 
 @dataclass(frozen=True)

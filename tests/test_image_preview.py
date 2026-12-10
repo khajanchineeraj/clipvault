@@ -91,6 +91,8 @@ class TestImagePreview(unittest.TestCase):
             "svg": b"<svg xmlns='http://www.w3.org/2000/svg'/>",
             "svg-leading-space": b"\n  <?xml version='1.0'?><svg/>",
             "svg-utf8-bom": b"\xef\xbb\xbf<?xml version='1.0'?><svg/>",
+            "svg-doctype": b'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x"><svg/>',
+            "svg-comment": b"<!-- Inkscape --><svg/>",
         }
         for name, data in supported.items():
             with self.subTest(name):
