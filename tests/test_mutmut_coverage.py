@@ -45,7 +45,12 @@ class TestPerTestContexts(unittest.TestCase):
                 encoding="utf-8",
             )
             env = {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE")}
-            env["PYTHONPATH"] = str(root)
+            # The child must import the same coverage.py as this process (on CI it
+            # may live outside the default path); the toy project goes first.
+            coverage_home = str(Path(coverage.__file__).resolve().parents[1])
+            env["PYTHONPATH"] = os.pathsep.join(
+                [str(root), coverage_home, *filter(None, [os.environ.get("PYTHONPATH")])]
+            )
             proc = subprocess.run(
                 [sys.executable, str(SCRIPT)],
                 cwd=root,
