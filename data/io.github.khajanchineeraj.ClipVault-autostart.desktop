@@ -9,3 +9,6 @@ Hidden=false
 X-GNOME-Autostart-enabled=true
 StartupNotify=false
 X-GNOME-Autostart-Phase=Application
+# Under a systemd session clipvault.service starts the daemon (with its network
+# sandbox); skip this entry so it cannot race the unit and spawn outside it.
+X-GNOME-HiddenUnderSystemd=true

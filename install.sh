@@ -144,6 +144,7 @@ NoDisplay=true
 Hidden=false
 X-GNOME-Autostart-enabled=true
 StartupNotify=false
+X-GNOME-HiddenUnderSystemd=true
 EOF
 
 APPS_DIR="$HOME/.local/share/applications"

@@ -79,7 +79,12 @@ def _clipvault_bin() -> str:
     return "clipvault"
 
 
-def _write_xdg_autostart(enabled: bool) -> None:
+def _write_xdg_autostart(enabled: bool, *, hidden_under_systemd: bool = False) -> None:
+    """Write the XDG autostart entry.
+
+    ``hidden_under_systemd`` marks it as a mirror of the user unit: GNOME then
+    skips it in systemd sessions, so it cannot race clipvault.service.
+    """
     path = _xdg_autostart_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     # Remove legacy visible autostart names that duplicated the launcher
@@ -108,6 +113,7 @@ def _write_xdg_autostart(enabled: bool) -> None:
                 f"X-GNOME-Autostart-enabled={enabled_flag}",
                 "StartupNotify=false",
                 "X-GNOME-Autostart-Phase=Application",
+                *(["X-GNOME-HiddenUnderSystemd=true"] if hidden_under_systemd else []),
                 "",
             ]
         ),
@@ -135,7 +141,7 @@ def set_enabled(enabled: bool) -> dict:
             }
         # Keep XDG file in sync as a NoDisplay fallback mirror
         try:
-            _write_xdg_autostart(enabled)
+            _write_xdg_autostart(enabled, hidden_under_systemd=True)
         except OSError as e:
             logger.debug("Could not mirror XDG autostart: %s", e)
         return {"ok": True, "method": "systemd", "detail": action}

@@ -33,6 +33,8 @@ class TestXdgAutostartRoundTrip(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("NoDisplay=true", text)
                 self.assertIn("X-GNOME-Autostart-enabled=true", text)
+                # Only autostart method here: GNOME must not skip it.
+                self.assertNotIn("X-GNOME-HiddenUnderSystemd", text)
                 self.assertIn("clipvault launch", text)
 
                 result = autostart_mod.set_enabled(False)
@@ -60,6 +62,20 @@ class TestXdgAutostartRoundTrip(unittest.TestCase):
 
 
 class TestSystemdAutostart(unittest.TestCase):
+    def test_systemd_mirror_is_hidden_under_systemd(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_home = Path(td) / "config"
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}),
+                mock.patch.object(autostart_mod, "_systemd_unit_available", return_value=True),
+                mock.patch.object(autostart_mod, "_clipvault_bin", return_value="clipvault"),
+                mock.patch("clipvault.autostart.subprocess.run") as run,
+            ):
+                run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+                self.assertTrue(autostart_mod.set_enabled(True)["ok"])
+            path = config_home / "autostart" / f"{APP_ID}-autostart.desktop"
+            self.assertIn("X-GNOME-HiddenUnderSystemd=true", path.read_text(encoding="utf-8"))
+
     def test_systemd_enable_path(self):
         with (
             mock.patch.object(autostart_mod, "_systemd_unit_available", return_value=True),

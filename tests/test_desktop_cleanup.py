@@ -118,6 +118,14 @@ class TestPackagingNoDuplicateDesktop(unittest.TestCase):
         self.assertIn("NoDisplay=true", text)
         self.assertIn("X-GNOME-Autostart-enabled=true", text)
 
+    def test_autostart_entries_skip_under_systemd(self):
+        """The unit starts the daemon; the autostart entry must not race it."""
+        root = Path(__file__).resolve().parents[1]
+        auto = root / "data" / f"{APP_ID}-autostart.desktop"
+        self.assertIn("X-GNOME-HiddenUnderSystemd=true", auto.read_text(encoding="utf-8"))
+        install = (root / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("X-GNOME-HiddenUnderSystemd=true", install)
+
     def test_build_deb_does_not_symlink_clipvault_desktop(self):
         root = Path(__file__).resolve().parents[1]
         script = (root / "scripts" / "build_deb.sh").read_text(encoding="utf-8")
