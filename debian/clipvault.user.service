@@ -3,6 +3,12 @@ Description=ClipVault - Secure Clipboard History Manager
 Documentation=https://github.com/khajanchineeraj/clipvault
 After=graphical-session.target
 PartOf=graphical-session.target
+# Stop a crash loop: give up after 5 failed starts in 2 minutes (CV-16).
+# The unit then stays failed until the next login or
+# `systemctl --user reset-failed clipvault.service && systemctl --user start clipvault.service`.
+# Clipboard changes while it is down are not captured afterwards.
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -28,7 +34,13 @@ ProtectHome=read-only
 ReadWritePaths=%h/.local/share/clipvault %h/.config/clipvault %h/.cache/clipvault %h/.local/share/gnome-shell/extensions %h/.config/dconf %t
 NoNewPrivileges=true
 ProtectKernelTunables=true
-ProtectKernelModules=true
+# Not ProtectKernelModules/ProtectKernelLogs/ProtectClock/PrivateDevices/
+# CapabilityBoundingSet/AmbientCapabilities: they change the capability
+# bounding set, which a user manager may not do. systemd 259 then refuses to
+# start the unit (218/CAPABILITIES, CV-16). The two lines below are what
+# ProtectKernelModules adds besides that capability drop.
+SystemCallFilter=~@module
+InaccessiblePaths=-/usr/lib/modules
 ProtectControlGroups=true
 RestrictRealtime=true
 RestrictNamespaces=true

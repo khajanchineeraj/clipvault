@@ -11,6 +11,7 @@ All notable changes to ClipVault are documented in this file.
 ### Fixed
 
 - A second daemon that finds one already running now exits with status 3, which the user unit treats as a clean exit. Before, the unit restarted every 5 seconds while a daemon started outside it kept running (CV-17)
+- The systemd user service (`clipvault.service`) starts again on systemd 259 (Ubuntu 26.04). It stopped with "Failed to drop capabilities" and restarted forever; one hardening setting is replaced by its parts that a user service may apply, and the service now gives up after 5 failed starts in 2 minutes (CV-16)
 
 ## [0.3.10] — 2026-12-10
 
