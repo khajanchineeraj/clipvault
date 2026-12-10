@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **823** tests.
+Total: **830** tests.
 
 | Test | Description |
 |------|-------------|
@@ -348,6 +348,9 @@ Total: **823** tests.
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_ingest_image_without_callback` | test ingest image without callback |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_text_failure` | test set clipboard text failure |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_image_success_and_fail` | test set clipboard image success and fail |
+| `tests.test_gui_coverage.TestGuiCoverage.test_locked_window_leaves_editing_keys_to_unlock_entry` | CV-15: Backspace/Delete/Return must reach the PIN entry, not the history. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_lockout_disables_entry_and_counts_down` | CV-15: a lockout disables the PIN entry and shows a live countdown. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_backspace_in_search_box_edits_text_not_history` | CV-15: Backspace in the search box must not remove the selected clip. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
 | `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
@@ -390,6 +393,7 @@ Total: **823** tests.
 | `tests.test_launch.TestLaunchApp.test_launch_falls_back_to_systemd_on_spawn_error` | test launch falls back to systemd on spawn error |
 | `tests.test_launch.TestLaunchApp.test_launch_fails_when_daemon_never_ready` | test launch fails when daemon never ready |
 | `tests.test_launch.TestLaunchApp.test_main_launch_subcommand` | test main launch subcommand |
+| `tests.test_lock.TestLockDefaultPath.test_default_lock_file_honours_xdg_config_home` | test default lock file honours xdg config home |
 | `tests.test_lock.TestLockManager.test_initial_state` | Test initial lock state. |
 | `tests.test_lock.TestLockManager.test_enable_lock_with_pin` | Test enabling lock with PIN. |
 | `tests.test_lock.TestLockManager.test_pin_too_short` | Test that short PINs are rejected. |
@@ -398,6 +402,9 @@ Total: **823** tests.
 | `tests.test_lock.TestLockManager.test_rate_limiting` | Test rate limiting after failed attempts. |
 | `tests.test_lock.TestLockManager.test_lockout_expiry` | Test that lockout expires after timeout. |
 | `tests.test_lock.TestLockManager.test_lockout_expiry_restores_full_attempt_budget` | After a lockout expires the user gets exactly MAX_ATTEMPTS new tries. |
+| `tests.test_lock.TestLockManager.test_lockout_escalates_30s_2min_then_5min` | CV-15: lockouts grow 30 s -> 2 min -> 5 min and stay at 5 min. |
+| `tests.test_lock.TestLockManager.test_correct_pin_resets_lockout_escalation` | CV-15: after a successful unlock the next lockout is 30 s again. |
+| `tests.test_lock.TestLockManager.test_lockout_is_not_persisted` | CV-15 decision: the lockout is memory-only; lock.json never stores it. |
 | `tests.test_lock.TestLockManager.test_lock_and_unlock` | Test manual locking and unlocking. |
 | `tests.test_lock.TestLockManager.test_disable_lock` | Test disabling lock. |
 | `tests.test_lock.TestLockManager.test_auto_lock_timeout` | Test auto-lock after idle timeout. |
