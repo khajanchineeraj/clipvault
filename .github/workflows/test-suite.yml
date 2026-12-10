@@ -229,7 +229,10 @@ jobs:
           set -euo pipefail
           bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev gzip diffoscope || sudo apt-get install -y dpkg-dev gzip
+          # diffoscope only explains a mismatch. The full package pulls ~860 MB of
+          # recommends and ran past the job timeout (CV-21).
+          sudo apt-get install -y --no-install-recommends dpkg-dev gzip diffoscope-minimal \
+            || sudo apt-get install -y --no-install-recommends dpkg-dev gzip
 
       - name: Build twice and compare SHA-256
         run: |
