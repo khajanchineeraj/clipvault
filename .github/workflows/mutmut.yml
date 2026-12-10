@@ -1,12 +1,9 @@
 # Mutation testing for security-critical modules (mutmut 2.x).
-# Not on the PR / shared test-suite path — release gate + weekly only.
+# Release gate only: release.yml calls it for major and minor releases
+# (scripts/release_plan.py). No schedule, not on the PR path (CV-13).
 name: Mutation testing
 
 on:
-  schedule:
-    # Mondays 06:15 UTC
-    - cron: "15 6 * * 1"
-  workflow_dispatch:
   workflow_call:
 
 permissions: read-all
@@ -15,6 +12,7 @@ jobs:
   mutmut:
     name: mutmut (security modules)
     runs-on: ubuntu-latest
+    timeout-minutes: 300
     permissions:
       contents: read
     steps:
