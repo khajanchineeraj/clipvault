@@ -18,7 +18,11 @@ if [[ -s "$SOURCES" ]]; then
   echo "ci_apt_sources: $SOURCES present ($(wc -c <"$SOURCES") bytes); nothing to do"
   exit 0
 fi
-if grep -rqsE '^[^#]*(archive|ports)\.ubuntu\.com' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+# Only files apt reads count (sources.list, *.list, *.sources); a .bak or
+# .save copy with an archive URI must not stop the repair.
+mapfile -t ACTIVE < <(find /etc/apt/sources.list /etc/apt/sources.list.d \
+  -maxdepth 1 -type f \( -name sources.list -o -name '*.list' -o -name '*.sources' \) 2>/dev/null)
+if ((${#ACTIVE[@]})) && grep -qsE '^[^#]*(archive|ports)\.ubuntu\.com' "${ACTIVE[@]}"; then
   echo "ci_apt_sources: Ubuntu archive configured elsewhere; nothing to do"
   exit 0
 fi
