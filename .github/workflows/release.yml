@@ -175,6 +175,8 @@ jobs:
       contents: write
       actions: read
       checks: read
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       TAG: ${{ needs.meta.outputs.tag }}
@@ -282,7 +284,7 @@ jobs:
             echo "### Assets"
             echo ""
             echo "- \`clipvault_${VERSION}_all.deb\` (reproducible; GitHub build provenance attestation)"
-            echo "- \`SHA256SUMS\`"
+            echo "- \`SHA256SUMS\` (GitHub build provenance attestation; covers every asset)"
             echo "- \`ci-report.md\`, \`ci-report.junit.xml\`, unit-test JUnit and coverage reports"
             if [[ "$RUN_MUTMUT" == "true" ]]; then
               echo "- \`mutmut-survivors.txt\`, \`mutmut.stdout\` (mutation testing, ${BUMP} release)"
@@ -294,11 +296,18 @@ jobs:
             cat assets/SHA256SUMS
             echo '```'
             echo ""
-            echo "Verify provenance: \`gh attestation verify clipvault_${VERSION}_all.deb -R ${GITHUB_REPOSITORY}\`"
+            echo "Verify provenance (GitHub CLI): \`gh attestation verify clipvault_${VERSION}_all.deb -R ${GITHUB_REPOSITORY}\` and \`gh attestation verify SHA256SUMS -R ${GITHUB_REPOSITORY}\`, then \`sha256sum -c SHA256SUMS\`."
             echo ""
             echo "Published by the Release workflow on \`${GITHUB_SHA}\` (${BUMP} release after ${PREV_TAG:-no earlier tag})."
           } >release-notes.md
           cat release-notes.md
+
+      # SHA256SUMS lists every asset, so attesting it covers the reports too.
+      # A hard gate, like the .deb attestation in build-deb.
+      - name: Attest build provenance (SHA256SUMS)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: assets/SHA256SUMS
 
       - name: Upload dry-run output
         if: env.DRY_RUN == 'true'

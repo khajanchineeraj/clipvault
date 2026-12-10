@@ -78,7 +78,8 @@ What the workflow checks before it creates anything:
 - **Mutation testing** (`mutmut.yml`) passes for **major and minor** releases;
   patch releases skip it. Survivors are listed under `[equivalent]` or
   `[accepted_untested]` in `tests/mutmut_equivalent_survivors.toml`.
-- The `.deb` builds and gets a build-provenance attestation (a hard gate).
+- The `.deb` builds and gets a build-provenance attestation; `SHA256SUMS`
+  (which lists every asset) gets one too. Both are hard gates.
 
 Only then does it create the `v<version>` tag and the GitHub Release, with the
 `.deb`, `SHA256SUMS`, the CI report (`ci-report.md`, `ci-report.junit.xml`),
@@ -115,9 +116,9 @@ desktop with the previous release installed (~10 minutes):
 
 Follow README **Verify your download**:
 
+- [ ] `gh attestation verify` on the `.deb` and on `SHA256SUMS`
+      (`--signer-workflow …/release.yml`)
 - [ ] `sha256sum -c SHA256SUMS`
-- [ ] `cosign verify-blob` for each asset and `SHA256SUMS`
-- [ ] `gh attestation verify` on the `.deb` (may be unavailable on private repos)
 - [ ] Optional: rebuild the `.deb` from the release tag and compare SHA-256
 
 ## Flathub / Snap Store

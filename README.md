@@ -69,7 +69,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 
 1. Download the latest `.deb` (and verification files) from  
    **[GitHub Releases](https://github.com/khajanchineeraj/clipvault/releases/latest)**  
-   (assets like `clipvault_0.3.9_all.deb`, `.flatpak`, `.snap`, `SHA256SUMS`, `*.sigstore`).
+   (assets like `clipvault_0.3.9_all.deb`, `SHA256SUMS` and the CI reports).
 
 2. Install:
 
@@ -85,27 +85,17 @@ From the release asset directory (example for `v0.3.9`):
 VERSION=0.3.9
 DEB=clipvault_${VERSION}_all.deb
 
-# 1) Checksum (covers .deb, .flatpak, .snap)
+# 1) Build provenance (GitHub CLI ≥ 2.49): both files were built and signed by
+#    this repo's release workflow (Sigstore keyless, via GitHub attestations)
+gh attestation verify "$DEB" -R khajanchineeraj/clipvault \
+  --signer-workflow khajanchineeraj/clipvault/.github/workflows/release.yml
+gh attestation verify SHA256SUMS -R khajanchineeraj/clipvault \
+  --signer-workflow khajanchineeraj/clipvault/.github/workflows/release.yml
+
+# 2) Checksums: SHA256SUMS lists every release asset
 sha256sum -c SHA256SUMS
 
-# 2) Sigstore keyless signatures (cosign ≥ 2.x) — repeat for each asset
-cosign verify-blob \
-  --bundle "${DEB}.sigstore" \
-  --certificate-identity-regexp '^https://github.com/khajanchineeraj/clipvault/\.github/workflows/release\.yml@refs/tags/v[0-9].*$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  "$DEB"
-
-cosign verify-blob \
-  --bundle SHA256SUMS.sigstore \
-  --certificate-identity-regexp '^https://github.com/khajanchineeraj/clipvault/\.github/workflows/release\.yml@refs/tags/v[0-9].*$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  SHA256SUMS
-
-# 3) GitHub build provenance attestation (needs gh ≥ 2.49; unavailable on
-#    user-owned private repos until the repo is public)
-gh attestation verify "$DEB" -R khajanchineeraj/clipvault
-
-# 4) Reproduce the .deb and compare the hash to the published SHA256SUMS
+# 3) Optional: reproduce the .deb and compare the hash to SHA256SUMS
 git clone https://github.com/khajanchineeraj/clipvault.git
 cd clipvault && git checkout "v${VERSION}"
 ./scripts/check_reproducible_deb.sh
@@ -113,7 +103,8 @@ sha256sum "dist/${DEB}"
 # Compare that digest to the line for $DEB in the downloaded SHA256SUMS
 ```
 
-Install Cosign from [sigstore/cosign](https://docs.sigstore.dev/cosign/system_config/installation/) if needed.
+Older releases, published by a local script before the release workflow, have no attestations;
+check those with `sha256sum -c SHA256SUMS` and the reproducible build.
 
 3. Post-install:
 
