@@ -35,6 +35,17 @@ class TestLaunchApp(unittest.TestCase):
             start.assert_not_called()
             spawn.assert_not_called()
 
+    def test_unit_start_waits_passively(self):
+        with (
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+            mock.patch("clipvault.cli._systemd_start", return_value=True),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True) as wait,
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+        ):
+            self.assertTrue(cli._start_daemon())
+        wait.assert_called_once_with(10.0, activate=False)
+        spawn.assert_not_called()
+
     def test_launch_spawns_then_shows(self):
         with (
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
@@ -266,6 +277,27 @@ class TestAutostartLaunch(unittest.TestCase):
 
 
 class TestStartAtLoginPreference(unittest.TestCase):
+    def test_cli_on_after_preferences_off_starts_at_login(self):
+        from clipvault.config import Config
+
+        Config().set("start_at_login", False)
+        ok = {"ok": True, "method": "xdg-autostart", "detail": "written"}
+        with mock.patch("clipvault.autostart.set_enabled", return_value=ok):
+            self.assertEqual(cli.autostart_cmd("on"), 0)
+        self.assertTrue(cli._start_at_login_preferred())
+        with mock.patch("clipvault.autostart.set_enabled", return_value=ok):
+            self.assertEqual(cli.autostart_cmd("off"), 0)
+        self.assertFalse(cli._start_at_login_preferred())
+
+    def test_save_failure_only_warns(self):
+        err = io.StringIO()
+        with (
+            mock.patch("clipvault.config.Config", side_effect=OSError("ro")),
+            mock.patch("sys.stderr", err),
+        ):
+            cli._save_start_at_login(True)
+        self.assertIn("could not save", err.getvalue())
+
     def test_preference_read_from_config(self):
         for stored, expected in ((False, False), (True, True)):
             fake = mock.Mock()

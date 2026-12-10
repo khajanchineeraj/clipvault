@@ -244,7 +244,8 @@ def _start_daemon() -> bool:
     """
     if _systemd_unit_available():
         _systemd_reset_failed()
-        if _systemd_start() and _wait_for_daemon(10.0):
+        # Passive wait: an activating D-Bus call could start the daemon outside the unit
+        if _systemd_start() and _wait_for_daemon(10.0, activate=False):
             return True
         if _dbus_name_has_owner():
             return True
@@ -292,6 +293,16 @@ def _start_at_login_preferred() -> bool:
         return bool(Config().get("start_at_login", True))
     except Exception:
         return True
+
+
+def _save_start_at_login(want: bool) -> None:
+    """Keep the Preferences switch in step with ``clipvault autostart on|off``."""
+    try:
+        from .config import Config
+
+        Config().set("start_at_login", want)
+    except Exception as e:
+        print(f"Warning: could not save the Start at login setting: {e}", file=sys.stderr)
 
 
 def autostart_launch() -> int:
@@ -364,6 +375,7 @@ def autostart_cmd(action: str) -> int:
         if not result["ok"]:
             print(f"Failed ({result['method']}): {result['detail']}")
             return 1
+        _save_start_at_login(True)
         print(f"Start at login enabled ({result['method']})")
         return 0
     if action in ("off", "disable"):
@@ -371,6 +383,7 @@ def autostart_cmd(action: str) -> int:
         if not result["ok"]:
             print(f"Failed ({result['method']}): {result['detail']}")
             return 1
+        _save_start_at_login(False)
         print(f"Start at login disabled ({result['method']})")
         return 0
     print(f"Unknown autostart action: {action}")

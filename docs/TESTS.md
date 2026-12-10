@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **893** tests.
+Total: **896** tests.
 
 | Test | Description |
 |------|-------------|
@@ -405,6 +405,7 @@ Total: **893** tests.
 | `tests.test_incognito.TestIncognitoTimer.test_status_dict` | test status dict |
 | `tests.test_incognito.TestIncognitoTimer.test_format_mmss` | test format mmss |
 | `tests.test_launch.TestLaunchApp.test_launch_when_already_running` | test launch when already running |
+| `tests.test_launch.TestLaunchApp.test_unit_start_waits_passively` | test unit start waits passively |
 | `tests.test_launch.TestLaunchApp.test_launch_spawns_then_shows` | test launch spawns then shows |
 | `tests.test_launch.TestLaunchApp.test_launch_falls_back_to_systemd_on_spawn_error` | test launch falls back to systemd on spawn error |
 | `tests.test_launch.TestLaunchApp.test_launch_fails_when_daemon_never_ready` | test launch fails when daemon never ready |
@@ -423,6 +424,8 @@ Total: **893** tests.
 | `tests.test_launch.TestAutostartLaunch.test_without_unit_spawn_errors` | test without unit spawn errors |
 | `tests.test_launch.TestAutostartLaunch.test_already_running_does_nothing` | test already running does nothing |
 | `tests.test_launch.TestAutostartLaunch.test_main_launch_autostart_flag` | test main launch autostart flag |
+| `tests.test_launch.TestStartAtLoginPreference.test_cli_on_after_preferences_off_starts_at_login` | test cli on after preferences off starts at login |
+| `tests.test_launch.TestStartAtLoginPreference.test_save_failure_only_warns` | test save failure only warns |
 | `tests.test_launch.TestStartAtLoginPreference.test_preference_read_from_config` | test preference read from config |
 | `tests.test_launch.TestUpgradeFromCli.test_launch_migrates_the_user_entry_outside_the_unit` | The unit's ProtectHome blocks ~/.config/autostart; the CLI must migrate. |
 | `tests.test_launch.TestUpgradeFromCli.test_migration_errors_are_ignored` | test migration errors are ignored |
