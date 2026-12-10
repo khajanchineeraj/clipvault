@@ -18,7 +18,8 @@ APP_ID = "io.github.khajanchineeraj.ClipVault"
 
 def _sm_disable_flag() -> list[str]:
     """``--sm-disable`` where gnome-shell still has it (removed in GNOME 50)."""
-    out = subprocess.run(["gnome-shell", "--help-all"], capture_output=True, text=True, check=False)
+    # check=True: a failed probe must fail the smoke, not silently drop the flag.
+    out = subprocess.run(["gnome-shell", "--help-all"], capture_output=True, text=True, check=True)
     return ["--sm-disable"] if "--sm-disable" in (out.stdout + out.stderr) else []
 
 
