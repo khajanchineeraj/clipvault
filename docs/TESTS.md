@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **854** tests.
+Total: **855** tests.
 
 | Test | Description |
 |------|-------------|
@@ -405,6 +405,7 @@ Total: **854** tests.
 | `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_and_legacy_locks_fail_closed_on_xdg_file` | test damaged xdg and legacy locks fail closed on xdg file |
 | `tests.test_lock.TestLegacyLockCarryOver.test_saves_fsync_the_directory_after_the_swap` | CodeRabbit on PR #49: the rename itself must be durable too. |
 | `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_after_swap_keeps_the_new_file` | test directory sync failure after swap keeps the new file |
+| `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_during_carry_over_keeps_xdg_file_in_charge` | CodeRabbit on PR #49: once the XDG copy is in place it must stay the |
 | `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
