@@ -132,10 +132,21 @@ class TestLaunchApp(unittest.TestCase):
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=42),
             mock.patch("clipvault.cli._wait_for_daemon", return_value=False),
-            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch("clipvault.cli._start_daemon") as start,
         ):
             self.assertEqual(cli.launch_app(), 1)
-        spawn.assert_not_called()
+        start.assert_not_called()
+
+    def test_launch_restarts_when_existing_daemon_exits_during_wait(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", side_effect=[42, 42, None]),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=False),
+            mock.patch("clipvault.cli._start_daemon", return_value=True) as start,
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+        start.assert_called_once()
 
     def test_main_launch_subcommand(self):
         with mock.patch("clipvault.cli.launch_app", return_value=0) as launch:

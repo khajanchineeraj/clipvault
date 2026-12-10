@@ -260,8 +260,12 @@ def launch_app():
         if not _start_daemon():
             return 1
     elif not _wait_for_daemon(10.0):
-        print("ClipVault is running but not ready on D-Bus. Try: clipvault status")
-        return 1
+        if _resolve_daemon_pid() is not None or _dbus_name_has_owner():
+            print("ClipVault is running but not ready on D-Bus. Try: clipvault status")
+            return 1
+        # The existing daemon exited while we waited: start a new one.
+        if not _start_daemon():
+            return 1
 
     # Prefer "show" on first launch so a hidden window becomes visible
     if _dbus_activate("show") or _dbus_activate("toggle"):
