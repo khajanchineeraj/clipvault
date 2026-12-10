@@ -362,6 +362,55 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertTrue(self.lock.is_locked)
         self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
 
+    def test_damaged_lock_can_be_turned_off_from_the_lock_screen(self):
+        """CV-20: Preferences needs an unlock now, so a damaged lock.json is reset
+        from the lock screen; the PIN entry is hidden because no PIN can work."""
+        self.lock.lock_file.write_text("{damaged")
+        self.lock._load_config()
+        self.win._update_lock_visibility()
+        self.assertTrue(self.win.reset_lock_btn.get_visible())
+        self.assertFalse(self.win.unlock_entry.get_visible())
+        self.assertFalse(self.win.unlock_btn.get_visible())
+        self.win.reset_lock_btn.emit("clicked")  # window.reset_damaged_lock
+        self.assertFalse(self.lock.lock_enabled)
+        self.assertFalse(self.lock.config_damaged)
+        self.assertFalse(self.win.unlock_box.get_visible())
+        self.assertTrue(self.win.main_box.get_visible())
+        self.assertFalse(self.win.reset_lock_btn.get_visible())
+        self.assertTrue(self.win.unlock_entry.get_visible())
+
+    def test_reset_button_is_hidden_and_inert_for_a_working_lock(self):
+        self.lock.enable_lock(use_system_auth=False, pin="2468")
+        self.win._update_lock_visibility()
+        self.assertTrue(self.win.unlock_box.get_visible())
+        self.assertFalse(self.win.reset_lock_btn.get_visible())
+        self.assertTrue(self.win.unlock_entry.get_visible())
+        self.win._on_reset_damaged_lock()
+        self.assertTrue(self.lock.lock_enabled)
+        self.assertTrue(self.win.unlock_box.get_visible())
+
+    def test_preferences_do_not_open_while_locked(self):
+        """CV-20: while locked, Preferences shows the unlock screen instead."""
+        self.lock.enable_lock(use_system_auth=False, pin="2468")
+        self.app.prefs_window = None
+        self.app.activate_action("preferences", None)
+        self.assertIsNone(self.app.prefs_window)
+        self.assertTrue(self.win.unlock_box.get_visible())
+        self.assertTrue(self.lock.unlock("2468")[0])
+        self.app.activate_action("preferences", None)
+        self.assertIsNotNone(self.app.prefs_window)
+        self.app.prefs_window.destroy()
+
+    def test_preferences_honour_an_overdue_auto_lock(self):
+        self.lock.enable_lock(use_system_auth=False, pin="2468")
+        self.assertTrue(self.lock.unlock("2468")[0])
+        self.lock.auto_lock_minutes = 1
+        self.lock.last_unlock_time -= 120
+        self.app.prefs_window = None
+        self.app.activate_action("preferences", None)
+        self.assertIsNone(self.app.prefs_window)
+        self.assertTrue(self.lock.is_locked)
+
     def test_relative_time_branches(self):
         now = datetime.now()
         self.assertIn("s ago", _relative_time((now - timedelta(seconds=12)).isoformat()))

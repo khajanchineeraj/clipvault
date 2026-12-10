@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **896** tests.
+Total: **912** tests.
 
 | Test | Description |
 |------|-------------|
@@ -367,6 +367,10 @@ Total: **896** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_lockout_disables_entry_and_counts_down` | CV-15: a lockout disables the PIN entry and shows a live countdown. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_backspace_in_search_box_edits_text_not_history` | CV-15: Backspace in the search box must not remove the selected clip. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_damaged_lock_settings_show_recovery_message` | CV-15: a damaged lock.json opens on the lock screen with a recovery hint. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_damaged_lock_can_be_turned_off_from_the_lock_screen` | CV-20: Preferences needs an unlock now, so a damaged lock.json is reset |
+| `tests.test_gui_coverage.TestGuiCoverage.test_reset_button_is_hidden_and_inert_for_a_working_lock` | test reset button is hidden and inert for a working lock |
+| `tests.test_gui_coverage.TestGuiCoverage.test_preferences_do_not_open_while_locked` | CV-20: while locked, Preferences shows the unlock screen instead. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_preferences_honour_an_overdue_auto_lock` | test preferences honour an overdue auto lock |
 | `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
 | `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
@@ -446,6 +450,9 @@ Total: **896** tests.
 | `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_after_swap_keeps_the_new_file` | test directory sync failure after swap keeps the new file |
 | `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_during_carry_over_keeps_xdg_file_in_charge` | CodeRabbit on PR #49: once the XDG copy is in place it must stay the |
 | `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
+| `tests.test_lock.TestForgottenPinRecoveryFiles.test_default_location_names_one_file` | test default location names one file |
+| `tests.test_lock.TestForgottenPinRecoveryFiles.test_xdg_elsewhere_without_legacy_file_names_one_file` | test xdg elsewhere without legacy file names one file |
+| `tests.test_lock.TestForgottenPinRecoveryFiles.test_xdg_elsewhere_with_legacy_file_names_both` | test xdg elsewhere with legacy file names both |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_non_object_json_fails_closed` | test non object json fails closed |
@@ -455,6 +462,15 @@ Total: **896** tests.
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_unreadable_file_fails_closed` | test unreadable file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_turning_the_lock_off_or_setting_a_new_pin_recovers` | test turning the lock off or setting a new pin recovers |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_new_pin_clears_damage_without_disabling_first` | test new pin clears damage without disabling first |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_wrong_or_empty_pin_keeps_the_lock_on` | test wrong or empty pin keeps the lock on |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_wrong_pins_count_toward_the_lockout` | test wrong pins count toward the lockout |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_correct_pin_turns_the_lock_off_and_saves_it` | test correct pin turns the lock off and saves it |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_turning_off_does_not_unlock_or_record_an_unlock` | test turning off does not unlock or record an unlock |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_system_password_lock_needs_the_password` | test system password lock needs the password |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_turning_off_an_unset_lock_needs_nothing` | test turning off an unset lock needs nothing |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_new_pin_while_on_is_refused` | test new pin while on is refused |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_reset_is_refused_for_a_working_lock` | test reset is refused for a working lock |
+| `tests.test_lock.TestTurningLockOffNeedsCredential.test_damaged_lock_refuses_every_pin_but_can_be_reset` | test damaged lock refuses every pin but can be reset |
 | `tests.test_lock.TestLockManager.test_initial_state` | Test initial lock state. |
 | `tests.test_lock.TestLockManager.test_enable_lock_with_pin` | Test enabling lock with PIN. |
 | `tests.test_lock.TestLockManager.test_pin_too_short` | Test that short PINs are rejected. |

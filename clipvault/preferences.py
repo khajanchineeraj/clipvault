@@ -479,10 +479,16 @@ class PreferencesWindow(Adw.PreferencesWindow):
     def _on_lock_toggled(self, row, _):
         if not self.lock_mgr:
             return
-        if row.get_active():
+        want = row.get_active()
+        # Adw.SwitchRow notifies again after a programmatic revert, even with this
+        # handler blocked. A switch that already matches the lock is that echo, not
+        # the user; acting on it flipped the switch back and forth forever (CV-20).
+        if want == bool(self.lock_mgr.lock_enabled):
+            return
+        if want:
             pin = self.pin_row.get_text().strip()
             if len(pin) < 4:
-                row.set_active(False)
+                self._set_lock_row(row, False)
                 self.pin_row.set_title("Set PIN (min 4 chars) — required to enable")
                 return
             try:
@@ -491,10 +497,52 @@ class PreferencesWindow(Adw.PreferencesWindow):
                 self.pin_row.set_sensitive(False)
             except Exception as e:
                 logger.error(f"Enable lock failed: {e}")
-                row.set_active(False)
+                self._set_lock_row(row, False)
         else:
-            self.lock_mgr.disable_lock()
-            self.pin_row.set_sensitive(True)
+            self._confirm_lock_off(row)
+
+    def _set_lock_row(self, row, active: bool):
+        row.handler_block_by_func(self._on_lock_toggled)
+        row.set_active(active)
+        row.handler_unblock_by_func(self._on_lock_toggled)
+
+    def _confirm_lock_off(self, row):
+        """Turn the lock off only with the current PIN or password (CV-20)."""
+        # The switch stays on until the credential is accepted.
+        self._set_lock_row(row, True)
+
+        dialog = Adw.MessageDialog.new(self)
+        dialog.set_heading("Turn off app lock?")
+        dialog.set_body(
+            "Enter your current PIN or password.\n\nForgot it? Stop ClipVault "
+            f"(clipvault stop), delete {' and '.join(map(str, self.lock_mgr.recovery_files()))}, "
+            "then start ClipVault again."
+        )
+        entry = Gtk.PasswordEntry()
+        entry.set_show_peek_icon(True)
+        entry.set_property("activates-default", True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("off", "Turn off")
+        dialog.set_response_appearance("off", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("off")
+        dialog.set_close_response("cancel")
+
+        def on_resp(d, response):
+            credential = entry.get_text()
+            entry.set_text("")
+            if response != "off":
+                return
+            ok, msg = self.lock_mgr.disable_lock(credential)
+            if ok:
+                self._set_lock_row(row, False)
+                self.pin_row.set_sensitive(True)
+            else:
+                self.add_toast(Adw.Toast.new(msg))
+
+        dialog.connect("response", on_resp)
+        self._lock_off_entry = entry
+        dialog.present()
 
     def _on_auto_lock_changed(self, row, _):
         if self.lock_mgr:

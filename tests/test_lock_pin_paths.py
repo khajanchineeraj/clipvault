@@ -21,7 +21,7 @@ class TestLockPinPaths(unittest.TestCase):
     def test_reenable_with_new_pin(self):
         self.lock.enable_lock(use_system_auth=False, pin="abcd")
         self.lock.unlock("abcd")
-        self.lock.disable_lock()
+        self.assertEqual(self.lock.disable_lock("abcd"), (True, ""))
         self.lock.enable_lock(use_system_auth=False, pin="newpin1")
         ok, _ = self.lock.unlock("newpin1")
         self.assertTrue(ok)
@@ -31,7 +31,7 @@ class TestLockPinPaths(unittest.TestCase):
 
     def test_disable_lock_clears_state(self):
         self.lock.enable_lock(use_system_auth=False, pin="abcd")
-        self.lock.disable_lock()
+        self.assertEqual(self.lock.disable_lock("abcd"), (True, ""))
         self.assertFalse(self.lock.lock_enabled)
         self.assertFalse(self.lock.is_locked)
         self.assertIsNone(self.lock.pin_hash)

@@ -28,7 +28,9 @@ except ImportError:  # pragma: no cover  # argon2-cffi is a required runtime dep
     VerifyMismatchError = type("VerifyMismatchError", (Exception,), {})  # type: ignore[misc, assignment]
 
 
-DAMAGED_MESSAGE = "Lock settings are damaged. Turn the lock off in Preferences and set a new PIN."
+DAMAGED_MESSAGE = (
+    "Lock settings are damaged. Turn the lock off below, then set a new PIN in Preferences."
+)
 
 
 def _read_lock_json(path: Path) -> dict | None:
@@ -39,6 +41,11 @@ def _read_lock_json(path: Path) -> dict | None:
         # RecursionError: deeply nested JSON. Treat it as damaged, never crash startup.
         return None
     return data if isinstance(data, dict) else None
+
+
+def _legacy_lock_file() -> Path:
+    """Where lock.json lived before 0.3.10, whatever XDG_CONFIG_HOME says."""
+    return Path.home() / ".config" / "clipvault" / "lock.json"
 
 
 def _write_private_atomic(path: Path, data: bytes) -> None:
@@ -127,7 +134,7 @@ class LockManager:
         damaged one is replaced by a readable old one (CV-15, fail closed).
         """
         target = config_dir / "lock.json"
-        legacy = Path.home() / ".config" / "clipvault" / "lock.json"
+        legacy = _legacy_lock_file()
         if _read_lock_json(target) is not None or not legacy.is_file():
             return config_dir
         if _read_lock_json(legacy) is None:
@@ -175,7 +182,7 @@ class LockManager:
         Skipped while the file is damaged: saving the locked placeholder would
         replace the damaged file with one that looks valid but no PIN opens,
         and the recovery message would be gone (CV-15). enable_lock() and
-        disable_lock() clear the damaged state first, so they still save.
+        reset_damaged_lock() clear the damaged state first, so they still save.
         """
         if self.config_damaged:
             logger.warning("Lock settings are damaged; not saving until the lock is reset")
@@ -199,7 +206,14 @@ class LockManager:
         Args:
             use_system_auth: Use system password via PAM
             pin: App-specific PIN (required if not using system auth)
+
+        Raises RuntimeError while a working lock is on: changing the PIN or
+        method then needs the current credential, via disable_lock() (CV-20).
+        A damaged lock can still get a new PIN, as its recovery (CV-15).
         """
+        if self.lock_enabled and not self.config_damaged:
+            raise RuntimeError("Lock is on; turn it off with the current PIN first")
+
         if use_system_auth:
             # Check if PAM is available
             if not self._check_pam_available():
@@ -225,15 +239,58 @@ class LockManager:
 
         logger.info(f"App lock enabled (system_auth={use_system_auth})")
 
-    def disable_lock(self):
-        """Disable app lock."""
+    def disable_lock(self, credential: str) -> tuple[bool, str]:
+        """Turn the app lock off, only with the current PIN or password (CV-20).
+
+        The credential is checked like unlock(): wrong ones count toward the
+        lockout, and a damaged lock.json refuses every credential. Use
+        reset_damaged_lock() for that case.
+
+        Returns:
+            Tuple of (success, error_message)
+        """
+        if self.lock_enabled:
+            ok, msg = self._check_credential(credential)
+            if not ok:
+                return False, msg
+        self._turn_off()
+        logger.info("App lock disabled")
+        return True, ""
+
+    def reset_damaged_lock(self) -> bool:
+        """Turn the lock off when lock.json is damaged; no credential needed.
+
+        No PIN can be checked against a damaged file, and anyone who can damage
+        it can already delete it (the lock is UI-only), so this is the recovery
+        path (CV-15, CV-20). Does nothing unless the settings are damaged.
+
+        Returns:
+            True if the lock was reset
+        """
+        if not self.config_damaged:
+            return False
+        self._turn_off()
+        logger.warning("Damaged lock settings reset; app lock is off")
+        return True
+
+    def recovery_files(self) -> list[Path]:
+        """Files to delete to reset a forgotten PIN (CV-20).
+
+        lock.json, plus the pre-0.3.10 ~/.config copy when it is elsewhere and
+        exists: _carry_over_legacy_lock() copies that one back at start.
+        """
+        files = [self.lock_file]
+        legacy = _legacy_lock_file()
+        if legacy != self.lock_file and legacy.is_file():
+            files.append(legacy)
+        return files
+
+    def _turn_off(self):
         self.lock_enabled = False
         self.is_locked = False
         self.pin_hash = None
         self.config_damaged = False
         self._save_config()
-
-        logger.info("App lock disabled")
 
     def lock(self):
         """Lock the application."""
@@ -254,6 +311,22 @@ class LockManager:
         if not self.lock_enabled:
             return True, ""
 
+        ok, msg = self._check_credential(credential)
+        if ok:
+            self.is_locked = False
+            self.last_unlock_time = time.time()
+            logger.info("App unlocked")
+        return ok, msg
+
+    def _check_credential(self, credential: str) -> tuple[bool, str]:
+        """Check the PIN or password, with the damaged-file and lockout rules.
+
+        A correct credential resets the failure count and lockout; a wrong one
+        counts toward the next lockout.
+
+        Returns:
+            Tuple of (success, error_message)
+        """
         if self.config_damaged:
             return False, DAMAGED_MESSAGE
 
@@ -268,27 +341,24 @@ class LockManager:
             success = self._verify_pin(credential)
 
         if success:
-            self.is_locked = False
-            self.last_unlock_time = time.time()
             self.failed_attempts = 0
             self.lockout_until = 0
             self.lockout_count = 0
-            logger.info("App unlocked")
             return True, ""
-        else:
-            self.failed_attempts += 1
 
-            if self.failed_attempts >= self.MAX_ATTEMPTS:
-                step = min(self.lockout_count, len(self.LOCKOUT_DURATIONS) - 1)
-                duration = self.LOCKOUT_DURATIONS[step]
-                self.lockout_count += 1
-                self.lockout_until = time.time() + duration
-                logger.warning(f"Max attempts reached, locked out for {duration} s")
-                return False, self.lockout_message()
+        self.failed_attempts += 1
 
-            remaining_attempts = self.MAX_ATTEMPTS - self.failed_attempts
-            logger.warning(f"Failed unlock attempt {self.failed_attempts}/{self.MAX_ATTEMPTS}")
-            return False, f"Incorrect credential. {remaining_attempts} attempts remaining."
+        if self.failed_attempts >= self.MAX_ATTEMPTS:
+            step = min(self.lockout_count, len(self.LOCKOUT_DURATIONS) - 1)
+            duration = self.LOCKOUT_DURATIONS[step]
+            self.lockout_count += 1
+            self.lockout_until = time.time() + duration
+            logger.warning(f"Max attempts reached, locked out for {duration} s")
+            return False, self.lockout_message()
+
+        remaining_attempts = self.MAX_ATTEMPTS - self.failed_attempts
+        logger.warning(f"Failed unlock attempt {self.failed_attempts}/{self.MAX_ATTEMPTS}")
+        return False, f"Incorrect credential. {remaining_attempts} attempts remaining."
 
     def check_auto_lock(self):
         """Check if app should auto-lock based on idle time."""

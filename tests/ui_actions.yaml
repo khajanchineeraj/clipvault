@@ -71,6 +71,12 @@ actions:
     click_test: scripts/smoke_gui_clicks.py::unlock
     source: clipvault/gui.py::_on_unlock_activate
 
+  - id: window.reset_damaged_lock
+    surface: unlock-view
+    description: Turn the lock off when lock.json is damaged (no PIN can be checked)
+    click_test: tests.test_gui_coverage.TestGuiCoverage.test_damaged_lock_can_be_turned_off_from_the_lock_screen
+    source: clipvault/gui.py::_on_reset_damaged_lock
+
   - id: menu.preferences
     surface: app-menu
     description: Open Preferences
@@ -161,6 +167,12 @@ actions:
     description: Show everything switch with confirmation
     click_test: scripts/smoke_tagline_ui.py::show_everything
     source: clipvault/preferences.py::_on_show_everything_changed
+
+  - id: prefs.lock_off
+    surface: preferences
+    description: Turn the app lock off; asks for the current PIN or password (Cancel keeps it on)
+    click_test: tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_lock_panic_shortcuts
+    source: clipvault/preferences.py::_on_lock_toggled
 
   - id: prefs.panic
     surface: preferences

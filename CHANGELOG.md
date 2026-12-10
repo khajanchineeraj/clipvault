@@ -6,6 +6,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Security
 
+- Preferences no longer turns the app lock off without the PIN. Turning it off now asks for the current PIN or password, and wrong tries count toward the unlock lockout; a new PIN can only be set after that. While ClipVault is locked, Preferences (from the menu or the tray) shows the unlock screen instead of opening. A damaged `lock.json` now shows a "Turn lock off" button on the lock screen, since no PIN can be checked against it. Forgot the PIN: stop ClipVault, delete `lock.json` and start it again (see SECURITY.md) (CV-20)
 - The daemon now runs inside `clipvault.service`, with its network sandbox (`IPAddressDeny=any`, `RestrictAddressFamilies=AF_UNIX`), in more cases. `clipvault launch` starts it through the user unit when the unit exists, and starts it directly only as a fallback, with a warning. At login, the autostart entry (now `clipvault launch --autostart`) starts the daemon through the unit when the unit is installed, so it no longer races it, and it never opens the popup; older per-user entries are updated the next time `clipvault launch` runs (only their command changes). It honours "Start at login" being off. `clipvault status` says when the running daemon is outside the unit. Starting from the app grid or Super+V while the daemon is stopped still starts it outside the unit (D-Bus activation) (CV-17)
 
 ### Fixed
