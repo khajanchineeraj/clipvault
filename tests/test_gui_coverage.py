@@ -24,6 +24,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
+import clipvault.lock as lock_module  # noqa: E402
 from clipvault.autoclear import AutoClearManager  # noqa: E402
 from clipvault.config import RESTORE_NOTICE_KEY, Config, restore_notice_message  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
@@ -348,6 +349,18 @@ class TestGuiCoverage(unittest.TestCase):
         # With focus on the list, Backspace still removes the selected clip.
         with mock.patch.object(self.win, "get_focus", return_value=row):
             self.assertTrue(self.win._on_key_pressed(None, Gdk.KEY_BackSpace, 0, none))
+
+    def test_damaged_lock_settings_show_recovery_message(self):
+        """CV-15: a damaged lock.json opens on the lock screen with a recovery hint."""
+        self.lock.lock_file.write_text("{damaged")
+        self.lock._load_config()
+        self.win._update_lock_visibility()
+        self.assertTrue(self.win.unlock_box.get_visible())
+        self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
+        self.win.unlock_entry.set_text("9999")
+        self.win._on_unlock_activate()
+        self.assertTrue(self.lock.is_locked)
+        self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
 
     def test_relative_time_branches(self):
         now = datetime.now()

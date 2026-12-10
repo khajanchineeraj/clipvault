@@ -512,8 +512,10 @@ class TestLockFull(unittest.TestCase):
     def test_corrupt_lock_file(self):
         (self.cfg / "lock.json").write_text("{bad")
         lm = LockManager(config_dir=self.cfg)
-        self.assertFalse(lm.lock_enabled)
-        self.assertFalse(lm.is_locked)
+        # CV-15: fail closed — a damaged file keeps the lock on.
+        self.assertTrue(lm.config_damaged)
+        self.assertTrue(lm.lock_enabled)
+        self.assertTrue(lm.is_locked)
         self.assertIsNone(lm.pin_hash)
         self.assertEqual(lm.auto_lock_minutes, 5)
 

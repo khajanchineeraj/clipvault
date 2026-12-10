@@ -18,6 +18,7 @@ from .image_preview import (
     load_scaled_texture,
     make_picture,
 )
+from .lock import DAMAGED_MESSAGE
 from .secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
     MASK_OVERRIDE_ALWAYS_SHOW,
@@ -759,7 +760,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.main_box.set_visible(not locked)
         if locked:
             self.unlock_entry.set_text("")
-            self.unlock_error.set_label("")
+            damaged = getattr(self.lock_mgr, "config_damaged", False) is True
+            self.unlock_error.set_label(DAMAGED_MESSAGE if damaged else "")
             if not self._start_lockout_countdown():
                 GLib.idle_add(self.unlock_entry.grab_focus)
         else:

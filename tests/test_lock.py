@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import clipvault.lock as lock_module
 from clipvault.lock import LockManager
 
 
@@ -120,12 +121,95 @@ class TestLegacyLockCarryOver(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.legacy_dir.iterdir()), ["lock.json"])
         self.assertTrue(LockManager(config_dir=self.legacy_dir).lock_enabled)
 
+    def test_damaged_xdg_lock_is_replaced_by_readable_legacy_lock(self):
+        (self.xdg / "clipvault").mkdir()
+        (self.xdg / "clipvault" / "lock.json").write_text("{trunc")
+        lm = LockManager()
+        self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
+        self.assertFalse(lm.config_damaged)
+        self.assertTrue(lm.is_locked)
+        self.assertTrue(lm.unlock("2468")[0])
+
+    def test_damaged_legacy_lock_without_xdg_file_fails_closed(self):
+        (self.legacy_dir / "lock.json").write_text("{trunc")
+        lm = LockManager()
+        self.assertEqual(lm.lock_file, self.legacy_dir / "lock.json")
+        self.assertTrue(lm.config_damaged)
+        self.assertTrue(lm.is_locked)
+
+    def test_damaged_xdg_and_legacy_locks_fail_closed_on_xdg_file(self):
+        (self.legacy_dir / "lock.json").write_text("[]")
+        (self.xdg / "clipvault").mkdir()
+        (self.xdg / "clipvault" / "lock.json").write_text("")
+        lm = LockManager()
+        self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
+        self.assertTrue(lm.config_damaged)
+        self.assertTrue(lm.is_locked)
+
     def test_no_legacy_lock_uses_xdg_dir_unlocked(self):
         (self.legacy_dir / "lock.json").unlink()
         lm = LockManager()
         self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
         self.assertFalse(lm.lock_enabled)
         self.assertFalse(lm.lock_file.exists())
+
+
+class TestDamagedLockFileFailsClosed(unittest.TestCase):
+    """CV-15: a damaged lock.json keeps ClipVault locked; it never turns the lock off."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.file = self.dir / "lock.json"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _assert_fails_closed(self, lm):
+        self.assertTrue(lm.config_damaged)
+        self.assertTrue(lm.lock_enabled)
+        self.assertTrue(lm.is_locked)
+        for pin in ("", "1234", "anything"):
+            self.assertEqual(lm.unlock(pin), (False, lock_module.DAMAGED_MESSAGE))
+        self.assertEqual(lm.failed_attempts, 0)
+        self.assertTrue(lm.is_locked)
+
+    def test_truncated_json_fails_closed(self):
+        LockManager(config_dir=self.dir).enable_lock(use_system_auth=False, pin="1234")
+        self.file.write_bytes(self.file.read_bytes()[:10])
+        self._assert_fails_closed(LockManager(config_dir=self.dir))
+
+    def test_empty_file_fails_closed(self):
+        self.file.write_text("")
+        self._assert_fails_closed(LockManager(config_dir=self.dir))
+
+    def test_non_object_json_fails_closed(self):
+        self.file.write_text('"enabled"')
+        self._assert_fails_closed(LockManager(config_dir=self.dir))
+
+    def test_unreadable_file_fails_closed(self):
+        self.file.write_text('{"enabled": false}')
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("denied")):
+            lm = LockManager(config_dir=self.dir)
+        self._assert_fails_closed(lm)
+
+    def test_turning_the_lock_off_or_setting_a_new_pin_recovers(self):
+        self.file.write_text("{bad")
+        lm = LockManager(config_dir=self.dir)
+        lm.disable_lock()
+        self.assertFalse(lm.config_damaged)
+        self.assertEqual(lm.unlock("x"), (True, ""))
+        lm.enable_lock(use_system_auth=False, pin="5678")
+        again = LockManager(config_dir=self.dir)
+        self.assertFalse(again.config_damaged)
+        self.assertTrue(again.unlock("5678")[0])
+
+    def test_new_pin_clears_damage_without_disabling_first(self):
+        self.file.write_text("{bad")
+        lm = LockManager(config_dir=self.dir)
+        lm.enable_lock(use_system_auth=False, pin="5678")
+        self.assertFalse(lm.config_damaged)
+        self.assertTrue(lm.unlock("5678")[0])
 
 
 class TestLockManager(unittest.TestCase):

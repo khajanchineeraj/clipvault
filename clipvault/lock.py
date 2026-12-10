@@ -27,6 +27,18 @@ except ImportError:  # pragma: no cover  # argon2-cffi is a required runtime dep
     VerifyMismatchError = type("VerifyMismatchError", (Exception,), {})  # type: ignore[misc, assignment]
 
 
+DAMAGED_MESSAGE = "Lock settings are damaged. Turn the lock off in Preferences and set a new PIN."
+
+
+def _read_lock_json(path: Path) -> dict | None:
+    """The settings in ``path``, or None if it is missing, unreadable or not a JSON object."""
+    try:
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def _write_private_atomic(path: Path, data: bytes) -> None:
     """Write ``data`` to ``path`` (0600) so ``path`` is never left partly written.
 
@@ -78,6 +90,8 @@ class LockManager:
         self.failed_attempts = 0
         self.lockout_until = 0
         self.lockout_count = 0
+        # lock.json exists but cannot be read: stay locked, no credential unlocks.
+        self.config_damaged = False
 
         self._load_config()
 
@@ -99,12 +113,16 @@ class LockManager:
         Before 0.3.10 lock.json always lived in ~/.config/clipvault. If the XDG
         config dir has no lock.json yet, copy the old one there (0600) so an
         enabled lock is never dropped by the move. If the copy fails, use the
-        old directory. An existing lock.json in the XDG dir always wins.
+        old directory. A readable lock.json in the XDG dir always wins; a
+        damaged one is replaced by a readable old one (CV-15, fail closed).
         """
         target = config_dir / "lock.json"
         legacy = Path.home() / ".config" / "clipvault" / "lock.json"
-        if target.exists() or not legacy.is_file():
+        if _read_lock_json(target) is not None or not legacy.is_file():
             return config_dir
+        if _read_lock_json(legacy) is None:
+            # Both damaged or only a damaged old file: load it so it fails closed.
+            return config_dir if target.exists() else legacy.parent
         try:
             _write_private_atomic(target, legacy.read_bytes())
         except OSError as e:
@@ -118,24 +136,28 @@ class LockManager:
         if not self.lock_file.exists():
             return
 
-        try:
-            with open(self.lock_file) as f:
-                config = json.load(f)
+        config = _read_lock_json(self.lock_file)
+        if config is None:
+            # Fail closed (CV-15): a damaged file must never turn the lock off.
+            logger.error("Lock settings file is damaged; staying locked")
+            self.config_damaged = True
+            self.lock_enabled = True
+            self.is_locked = True
+            self.use_system_auth = False
+            self.pin_hash = None
+            return
 
-            self.lock_enabled = config.get("enabled", False)
-            self.use_system_auth = config.get("use_system_auth", False)
-            self.pin_hash = config.get("pin_hash")
-            self.auto_lock_minutes = config.get("auto_lock_minutes", 5)
+        self.lock_enabled = config.get("enabled", False)
+        self.use_system_auth = config.get("use_system_auth", False)
+        self.pin_hash = config.get("pin_hash")
+        self.auto_lock_minutes = config.get("auto_lock_minutes", 5)
 
-            # Start locked if enabled
-            self.is_locked = self.lock_enabled
+        # Start locked if enabled
+        self.is_locked = self.lock_enabled
 
-            logger.info(
-                f"Lock config loaded: enabled={self.lock_enabled}, system_auth={self.use_system_auth}"
-            )
-
-        except Exception as e:
-            logger.error(f"Failed to load lock config: {e}")
+        logger.info(
+            f"Lock config loaded: enabled={self.lock_enabled}, system_auth={self.use_system_auth}"
+        )
 
     def _save_config(self):
         """Save lock configuration to file."""
@@ -179,6 +201,7 @@ class LockManager:
 
         self.lock_enabled = True
         self.is_locked = True
+        self.config_damaged = False
         self._save_config()
 
         logger.info(f"App lock enabled (system_auth={use_system_auth})")
@@ -188,6 +211,7 @@ class LockManager:
         self.lock_enabled = False
         self.is_locked = False
         self.pin_hash = None
+        self.config_damaged = False
         self._save_config()
 
         logger.info("App lock disabled")
@@ -210,6 +234,9 @@ class LockManager:
         """
         if not self.lock_enabled:
             return True, ""
+
+        if self.config_damaged:
+            return False, DAMAGED_MESSAGE
 
         # Check rate limiting
         if self._is_locked_out():
