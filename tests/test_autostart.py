@@ -138,6 +138,15 @@ class TestUpgradeUserAutostart(unittest.TestCase):
             self.assertIn("Exec=/usr/bin/clipvault launch --autostart\n", text)
             self.assertIn(f"X-GNOME-Autostart-enabled={enabled}", text)
 
+    def test_upgrade_keeps_other_keys(self):
+        old = (
+            "[Desktop Entry]\nExec=/usr/bin/clipvault launch\nOnlyShowIn=GNOME;\n"
+            "X-GNOME-Autostart-enabled=true\n"
+        )
+        changed, text = self._run(old)
+        self.assertTrue(changed)
+        self.assertEqual(text, old.replace("launch\n", "launch --autostart\n"))
+
     def test_current_or_foreign_entries_are_left_alone(self):
         for content in (
             None,
@@ -165,3 +174,30 @@ class TestAtomicWrite(unittest.TestCase):
             ):
                 autostart_mod._write_xdg_autostart(True)
             self.assertEqual(path.read_text(encoding="utf-8"), "old")
+
+
+class TestUniqueTempFile(unittest.TestCase):
+    def test_interleaved_writers_each_commit_their_own_entry(self):
+        """Writer A's rename must not publish writer B's bytes (or fail)."""
+        with tempfile.TemporaryDirectory() as td:
+            config_home = Path(td) / "config"
+            path = config_home / "autostart" / f"{APP_ID}-autostart.desktop"
+            real_replace = os.replace
+            seen: list[str] = []
+
+            def interleave(src, dst):
+                if not seen:
+                    seen.append(Path(src).read_text(encoding="utf-8"))
+                    autostart_mod._write_xdg_autostart(False)  # B runs inside A
+                    self.assertIn("X-GNOME-Autostart-enabled=false", path.read_text())
+                real_replace(src, dst)
+
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}),
+                mock.patch.object(autostart_mod, "_clipvault_bin", return_value="clipvault"),
+                mock.patch("clipvault.autostart.os.replace", side_effect=interleave),
+            ):
+                autostart_mod._write_xdg_autostart(True)  # A
+            self.assertIn("X-GNOME-Autostart-enabled=true", path.read_text())
+            self.assertEqual(sorted(p.name for p in path.parent.iterdir()), [path.name])
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)

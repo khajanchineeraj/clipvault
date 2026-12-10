@@ -242,8 +242,9 @@ class TestCliLaunchAndStop(unittest.TestCase):
 
 
 class TestCliStatusTrayAutostart(unittest.TestCase):
-    def _status_output(self, *, in_unit, unit_available=True):
+    def _status_output(self, *, in_unit, unit_available=True, on_host=True):
         with (
+            mock.patch("clipvault.cli._on_host", return_value=on_host, create=True),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=55),
             mock.patch("clipvault.cli._pid_in_unit", return_value=in_unit),
             mock.patch("clipvault.cli._systemd_unit_available", return_value=unit_available),
@@ -263,11 +264,22 @@ class TestCliStatusTrayAutostart(unittest.TestCase):
         self.assertIn("(systemd, PID 55)", out)
         self.assertNotIn("outside", out)
 
-    def test_status_no_unit_or_unknown_cgroup_is_plain(self):
-        for in_unit, unit_available in ((False, False), (None, True)):
-            out = self._status_output(in_unit=in_unit, unit_available=unit_available)
+    def test_status_reports_outside_daemon_when_unit_missing(self):
+        out = self._status_output(in_unit=False, unit_available=False)
+        self.assertIn("outside clipvault.service", out)
+        self.assertIn("not installed", out)
+        self.assertNotIn("clipvault stop && clipvault launch", out)
+
+    def test_status_unknown_cgroup_or_app_sandbox_is_plain(self):
+        for kwargs in ({"in_unit": None}, {"in_unit": False, "on_host": False}):
+            out = self._status_output(**kwargs)
             self.assertIn("running (PID 55)", out)
             self.assertNotIn("outside", out)
+
+    def test_on_host_uses_sandbox_detection(self):
+        for kind, expected in (("host", True), ("flatpak", False), ("snap", False)):
+            with mock.patch("clipvault.sandbox.detect_sandbox", return_value=mock.Mock(kind=kind)):
+                self.assertIs(cli._on_host(), expected)
 
     def test_pid_in_unit_reads_cgroup(self):
         cases = (

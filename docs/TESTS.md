@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **857** tests.
+Total: **864** tests.
 
 | Test | Description |
 |------|-------------|
@@ -25,8 +25,10 @@ Total: **857** tests.
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_enable_path` | test systemd enable path |
 | `tests.test_autostart.TestSystemdAutostart.test_cli_autostart_on_off` | test cli autostart on off |
 | `tests.test_autostart.TestUpgradeUserAutostart.test_old_entry_is_upgraded_and_keeps_its_state` | test old entry is upgraded and keeps its state |
+| `tests.test_autostart.TestUpgradeUserAutostart.test_upgrade_keeps_other_keys` | test upgrade keeps other keys |
 | `tests.test_autostart.TestUpgradeUserAutostart.test_current_or_foreign_entries_are_left_alone` | test current or foreign entries are left alone |
 | `tests.test_autostart.TestAtomicWrite.test_failed_write_keeps_the_old_entry` | test failed write keeps the old entry |
+| `tests.test_autostart.TestUniqueTempFile.test_interleaved_writers_each_commit_their_own_entry` | Writer A's rename must not publish writer B's bytes (or fail). |
 | `tests.test_bundle_whats_new.TestCurrentVersion.test_works_without_tomllib` | Python 3.10 has no tomllib; the bundler must still read the version. |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_extracts_section` | test extracts section |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_missing_version_fallback` | test missing version fallback |
@@ -125,7 +127,9 @@ Total: **857** tests.
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_pid_kill_fails` | test stop pid kill fails |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_says_when_daemon_runs_outside_unit` | test status says when daemon runs outside unit |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_managed_daemon` | test status managed daemon |
-| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_no_unit_or_unknown_cgroup_is_plain` | test status no unit or unknown cgroup is plain |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_reports_outside_daemon_when_unit_missing` | test status reports outside daemon when unit missing |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_unknown_cgroup_or_app_sandbox_is_plain` | test status unknown cgroup or app sandbox is plain |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_on_host_uses_sandbox_detection` | test on host uses sandbox detection |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_pid_in_unit_reads_cgroup` | test pid in unit reads cgroup |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_with_pid` | test status systemd with pid |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_without_pid` | test status systemd without pid |
@@ -402,17 +406,20 @@ Total: **857** tests.
 | `tests.test_launch.TestLaunchApp.test_launch_fails_when_daemon_never_ready` | test launch fails when daemon never ready |
 | `tests.test_launch.TestLaunchApp.test_launch_without_unit_spawns_only` | No unit: spawn directly and never race a parallel systemctl start. |
 | `tests.test_launch.TestLaunchApp.test_launch_with_unit_starts_unit_not_spawn` | Unit present: the daemon must start inside clipvault.service. |
+| `tests.test_launch.TestLaunchApp.test_launch_without_unit_warns_on_host_only` | test launch without unit warns on host only |
 | `tests.test_launch.TestLaunchApp.test_launch_unit_fails_falls_back_to_spawn_with_warning` | test launch unit fails falls back to spawn with warning |
 | `tests.test_launch.TestLaunchApp.test_launch_unit_late_owner_skips_spawn` | test launch unit late owner skips spawn |
 | `tests.test_launch.TestLaunchApp.test_launch_pid_alive_but_never_ready` | test launch pid alive but never ready |
 | `tests.test_launch.TestLaunchApp.test_launch_restarts_when_existing_daemon_exits_during_wait` | test launch restarts when existing daemon exits during wait |
 | `tests.test_launch.TestLaunchApp.test_main_launch_subcommand` | test main launch subcommand |
+| `tests.test_launch.TestAutostartLaunch.test_start_at_login_off_does_nothing` | test start at login off does nothing |
 | `tests.test_launch.TestAutostartLaunch.test_with_unit_starts_the_unit_only` | Idempotent unit start: no race with the unit, works without the target. |
 | `tests.test_launch.TestAutostartLaunch.test_with_unit_start_failure_does_not_spawn` | test with unit start failure does not spawn |
 | `tests.test_launch.TestAutostartLaunch.test_without_unit_spawns_and_never_shows_popup` | Real readiness wait: a live PID without the bus name must not send `show`. |
 | `tests.test_launch.TestAutostartLaunch.test_without_unit_spawn_errors` | test without unit spawn errors |
 | `tests.test_launch.TestAutostartLaunch.test_already_running_does_nothing` | test already running does nothing |
 | `tests.test_launch.TestAutostartLaunch.test_main_launch_autostart_flag` | test main launch autostart flag |
+| `tests.test_launch.TestStartAtLoginPreference.test_preference_read_from_config` | test preference read from config |
 | `tests.test_launch.TestUpgradeFromCli.test_launch_migrates_the_user_entry_outside_the_unit` | The unit's ProtectHome blocks ~/.config/autostart; the CLI must migrate. |
 | `tests.test_launch.TestUpgradeFromCli.test_migration_errors_are_ignored` | test migration errors are ignored |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_only_when_failed` | test reset failed only when failed |

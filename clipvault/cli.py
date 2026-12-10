@@ -227,6 +227,13 @@ def _systemd_reset_failed() -> None:
         pass
 
 
+def _on_host() -> bool:
+    """False inside Flatpak/Snap, which have their own sandbox and no user unit."""
+    from .sandbox import detect_sandbox
+
+    return detect_sandbox().kind == "host"
+
+
 def _start_daemon() -> bool:
     """Start the daemon, inside ``clipvault.service`` whenever the unit exists.
 
@@ -244,6 +251,12 @@ def _start_daemon() -> bool:
         print(
             "clipvault.service did not start; starting the daemon outside it "
             "(no network sandbox). See: systemctl --user status clipvault",
+            file=sys.stderr,
+        )
+    elif _on_host():
+        print(
+            "clipvault.service is not installed; starting the daemon outside it "
+            "(no network sandbox)",
             file=sys.stderr,
         )
     try:
@@ -266,6 +279,21 @@ def _upgrade_user_autostart() -> None:
         upgrade_user_autostart()
 
 
+def _start_at_login_preferred() -> bool:
+    """The Preferences "Start at login" switch (default on).
+
+    Read here because a daemon in the unit cannot always hide the per-user
+    autostart entry (the unit's ProtectHome makes ~/.config/autostart
+    read-only), so the entry may still run after the switch is turned off.
+    """
+    try:
+        from .config import Config
+
+        return bool(Config().get("start_at_login", True))
+    except Exception:
+        return True
+
+
 def autostart_launch() -> int:
     """Login start from the XDG autostart entry (``clipvault launch --autostart``).
 
@@ -276,6 +304,8 @@ def autostart_launch() -> int:
     a unit, start the daemon directly. Never shows the popup.
     """
     _upgrade_user_autostart()
+    if not _start_at_login_preferred():
+        return 0
     if _dbus_name_has_owner() or _resolve_daemon_pid() is not None:
         return 0
     if _systemd_unit_available():
@@ -448,12 +478,15 @@ def status():
         in_unit = _pid_in_unit(pid)
         if in_unit:
             print(f"ClipVault daemon is running (systemd, PID {pid})")
-        elif in_unit is False and _systemd_unit_available():
+        elif in_unit is False and _on_host():
             print(
                 f"ClipVault daemon is running (PID {pid}) outside clipvault.service: "
                 "no network sandbox"
             )
-            print("Move it under the service: clipvault stop && clipvault launch")
+            if _systemd_unit_available():
+                print("Move it under the service: clipvault stop && clipvault launch")
+            else:
+                print("clipvault.service is not installed")
         else:
             print(f"ClipVault daemon is running (PID {pid})")
         _print_tray_status()

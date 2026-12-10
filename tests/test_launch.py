@@ -104,6 +104,20 @@ class TestLaunchApp(unittest.TestCase):
         spawn.assert_not_called()
         self.assertEqual(order, ["reset", "start"])
 
+    def test_launch_without_unit_warns_on_host_only(self):
+        for on_host, warned in ((True, True), (False, False)):
+            with (
+                mock.patch("clipvault.cli._on_host", return_value=on_host, create=True),
+                mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+                mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+                mock.patch("clipvault.cli._spawn_daemon_background"),
+                mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+                mock.patch("clipvault.cli._dbus_activate", return_value=True),
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err,
+            ):
+                self.assertEqual(cli.launch_app(), 0)
+            self.assertEqual("no network sandbox" in err.getvalue(), warned)
+
     def test_launch_unit_fails_falls_back_to_spawn_with_warning(self):
         with (
             mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
@@ -165,6 +179,19 @@ class TestAutostartLaunch(unittest.TestCase):
         patcher = mock.patch("clipvault.cli._upgrade_user_autostart")
         self.upgrade = patcher.start()
         self.addCleanup(patcher.stop)
+        pref = mock.patch("clipvault.cli._start_at_login_preferred", return_value=True, create=True)
+        pref.start()
+        self.addCleanup(pref.stop)
+
+    def test_start_at_login_off_does_nothing(self):
+        with (
+            mock.patch("clipvault.cli._start_at_login_preferred", return_value=False),
+            mock.patch("clipvault.cli._systemd_start") as start,
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+        ):
+            self.assertEqual(cli.autostart_launch(), 0)
+        start.assert_not_called()
+        spawn.assert_not_called()
 
     def test_with_unit_starts_the_unit_only(self):
         """Idempotent unit start: no race with the unit, works without the target."""
@@ -236,6 +263,17 @@ class TestAutostartLaunch(unittest.TestCase):
             self.assertEqual(cli.main(), 0)
         auto.assert_called_once()
         launch.assert_not_called()
+
+
+class TestStartAtLoginPreference(unittest.TestCase):
+    def test_preference_read_from_config(self):
+        for stored, expected in ((False, False), (True, True)):
+            fake = mock.Mock()
+            fake.get.return_value = stored
+            with mock.patch("clipvault.config.Config", return_value=fake):
+                self.assertIs(cli._start_at_login_preferred(), expected)
+        with mock.patch("clipvault.config.Config", side_effect=OSError):
+            self.assertTrue(cli._start_at_login_preferred())
 
 
 class TestUpgradeFromCli(unittest.TestCase):
