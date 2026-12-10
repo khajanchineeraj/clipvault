@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **806** tests.
+Total: **815** tests.
 
 | Test | Description |
 |------|-------------|
@@ -593,6 +593,15 @@ Total: **806** tests.
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_show_everything_and_masking_refresh` | test show everything and masking refresh |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_lock_panic_shortcuts` | test incognito auto clear lock panic shortcuts |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_duration_and_expire_combos` | test duration and expire combos |
+| `tests.test_release_plan.TestPlan.test_patch_skips_mutmut` | test patch skips mutmut |
+| `tests.test_release_plan.TestPlan.test_minor_runs_mutmut` | test minor runs mutmut |
+| `tests.test_release_plan.TestPlan.test_major_runs_mutmut` | test major runs mutmut |
+| `tests.test_release_plan.TestPlan.test_first_release_counts_as_major` | test first release counts as major |
+| `tests.test_release_plan.TestPlan.test_numeric_not_lexical_ordering` | test numeric not lexical ordering |
+| `tests.test_release_plan.TestPlan.test_refusals` | test refusals |
+| `tests.test_release_plan.TestMain.test_prints_github_output_lines` | test prints github output lines |
+| `tests.test_release_plan.TestMain.test_error_exits_1` | test error exits 1 |
+| `tests.test_release_plan.TestMain.test_reads_this_repo` | test reads this repo |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_success_newest_named_run` | test success newest named run |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_missing_named_run_fails` | test missing named run fails |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_pending_fails` | test pending fails |

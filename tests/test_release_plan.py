@@ -1,0 +1,101 @@
+"""scripts/release_plan.py: release version checks and the mutmut decision."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("release_plan", ROOT / "scripts/release_plan.py")
+assert _spec and _spec.loader
+release_plan = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(release_plan)
+
+TAGS = ["v0.3.4", "v0.3.7", "v0.3.9", "not-a-release", "v1.0-rc"]
+
+
+class TestPlan(unittest.TestCase):
+    def test_patch_skips_mutmut(self):
+        out = release_plan.plan("0.3.10", "0.3.10", TAGS)
+        self.assertEqual(
+            out,
+            {
+                "version": "0.3.10",
+                "tag": "v0.3.10",
+                "prev_tag": "v0.3.9",
+                "bump": "patch",
+                "run_mutmut": "false",
+            },
+        )
+
+    def test_minor_runs_mutmut(self):
+        out = release_plan.plan("0.4.0", "0.4.0", TAGS)
+        self.assertEqual(
+            (out["bump"], out["run_mutmut"], out["prev_tag"]), ("minor", "true", "v0.3.9")
+        )
+
+    def test_major_runs_mutmut(self):
+        out = release_plan.plan("1.0.0", "1.0.0", TAGS)
+        self.assertEqual((out["bump"], out["run_mutmut"]), ("major", "true"))
+
+    def test_first_release_counts_as_major(self):
+        out = release_plan.plan("0.1.0", "0.1.0", [])
+        self.assertEqual((out["bump"], out["run_mutmut"], out["prev_tag"]), ("major", "true", ""))
+
+    def test_numeric_not_lexical_ordering(self):
+        # v0.3.10 is newer than v0.3.9; a lexical sort would pick v0.3.9.
+        out = release_plan.plan("0.3.11", "0.3.11", [*TAGS, "v0.3.10"])
+        self.assertEqual(out["prev_tag"], "v0.3.10")
+
+    def test_refusals(self):
+        cases = {
+            "bad format": ("0.4", "0.4", TAGS, "not MAJOR.MINOR.PATCH"),
+            "v prefix": ("v0.4.0", "v0.4.0", TAGS, "not MAJOR.MINOR.PATCH"),
+            "pyproject mismatch": ("0.4.0", "0.3.9", TAGS, "does not match pyproject"),
+            "tag exists": ("0.3.9", "0.3.9", TAGS, "already exists"),
+            "older than latest": (
+                "0.3.8",
+                "0.3.8",
+                TAGS,
+                "not newer than the latest release v0.3.9",
+            ),
+        }
+        for name, (version, pyproject, tags, msg) in cases.items():
+            with self.subTest(name), self.assertRaises(release_plan.PlanError) as ctx:
+                release_plan.plan(version, pyproject, tags)
+            self.assertIn(msg, str(ctx.exception))
+
+
+class TestMain(unittest.TestCase):
+    def test_prints_github_output_lines(self):
+        with (
+            mock.patch.object(release_plan, "_pyproject_version", return_value="0.4.0"),
+            mock.patch.object(release_plan, "_git_tags", return_value=TAGS),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(release_plan.main(["0.4.0"]), 0)
+        self.assertEqual(
+            out.getvalue().splitlines(),
+            ["version=0.4.0", "tag=v0.4.0", "prev_tag=v0.3.9", "bump=minor", "run_mutmut=true"],
+        )
+
+    def test_error_exits_1(self):
+        with (
+            mock.patch.object(release_plan, "_pyproject_version", return_value="0.3.9"),
+            mock.patch.object(release_plan, "_git_tags", return_value=TAGS),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(release_plan.main(["0.3.9"]), 1)
+        self.assertIn("ERROR: tag v0.3.9 already exists", err.getvalue())
+
+    def test_reads_this_repo(self):
+        self.assertIsNotNone(release_plan.parse_version(release_plan._pyproject_version()))
+        self.assertIsInstance(release_plan._git_tags(), list)
+
+
+if __name__ == "__main__":
+    unittest.main()
