@@ -222,13 +222,10 @@ jobs:
             | while IFS=$'\t' read -r name conclusion; do
                 case "$conclusion" in
                   success) printf '%s\tPASS\t\n' "$name" ;;
-                  skipped) printf '%s\tSKIP\t%s\n' "$name" "not run for a ${BUMP} release" ;;
+                  skipped) printf '%s\tSKIP\t%s\n' "$name" "not run for a ${BUMP} release (mutmut runs for major/minor only)" ;;
                   *) printf '%s\tFAIL\t%s\n' "$name" "$conclusion" ;;
                 esac
               done >results.tsv
-          if [[ "$RUN_MUTMUT" != "true" ]]; then
-            printf 'mutmut\tSKIP\tpatch release (mutation testing runs for major/minor only)\n' >>results.tsv
-          fi
           cat results.tsv
           if grep -qP '\tFAIL\t' results.tsv; then
             echo "ERROR: a job in this run did not pass" >&2
