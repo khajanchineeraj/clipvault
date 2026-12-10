@@ -1059,6 +1059,10 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         if keyval == Gdk.KEY_Escape:
             self._hide_popup()
             return True
+        # Locked: the history shortcuts below must not steal keys (Backspace,
+        # Delete, Return) from the unlock entry (CV-15).
+        if self.unlock_box.get_visible():
+            return False
         # Ctrl+P pin selected
         if keyval in (Gdk.KEY_p, Gdk.KEY_P) and (state & Gdk.ModifierType.CONTROL_MASK):
             row = self.history_list.get_selected_row()

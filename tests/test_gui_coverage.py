@@ -284,6 +284,25 @@ class TestGuiCoverage(unittest.TestCase):
             pass
         self._env_patch.stop()
 
+    def test_locked_window_leaves_editing_keys_to_unlock_entry(self):
+        """CV-15: Backspace/Delete/Return must reach the PIN entry, not the history."""
+        self.storage.add_text("keep-me-while-locked")
+        self.win.refresh_history()
+        row = self.win.history_list.get_row_at_index(0)
+        self.assertIsNotNone(row)
+        self.win.history_list.select_row(row)
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.lock.lock()
+        self.win._update_lock_visibility()
+        self.assertTrue(self.win.unlock_box.get_visible())
+        none = Gdk.ModifierType(0)
+        for key in (Gdk.KEY_BackSpace, Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_Return):
+            self.assertFalse(self.win._on_key_pressed(None, key, 0, none), key)
+        ctrl = Gdk.ModifierType.CONTROL_MASK
+        self.assertFalse(self.win._on_key_pressed(None, Gdk.KEY_p, 0, ctrl))
+        texts = [e.get("text") for e in self.storage.get_history()]
+        self.assertIn("keep-me-while-locked", texts)
+
     def test_relative_time_branches(self):
         now = datetime.now()
         self.assertIn("s ago", _relative_time((now - timedelta(seconds=12)).isoformat()))
