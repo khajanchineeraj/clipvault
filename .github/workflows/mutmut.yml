@@ -24,6 +24,7 @@ jobs:
       - name: Install system packages
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
           sudo apt-get install -y \
             python3 python3-gi python3-cryptography python3-argon2 \

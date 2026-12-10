@@ -92,9 +92,15 @@ class TestMain(unittest.TestCase):
             self.assertEqual(release_plan.main(["0.3.9"]), 1)
         self.assertIn("ERROR: tag v0.3.9 already exists", err.getvalue())
 
-    def test_reads_this_repo(self):
+    def test_reads_pyproject_version(self):
         self.assertIsNotNone(release_plan.parse_version(release_plan._pyproject_version()))
-        self.assertIsInstance(release_plan._git_tags(), list)
+
+    def test_git_tags_parses_tag_list(self):
+        # Mocked: the Debian package build runs the tests without a .git directory.
+        done = mock.Mock(stdout="v0.3.9\n\n  v0.4.0 \n")
+        with mock.patch.object(release_plan.subprocess, "run", return_value=done) as run:
+            self.assertEqual(release_plan._git_tags(), ["v0.3.9", "v0.4.0"])
+        self.assertEqual(run.call_args.args[0], ["git", "tag", "--list"])
 
 
 if __name__ == "__main__":

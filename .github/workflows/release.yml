@@ -113,6 +113,7 @@ jobs:
       - name: Install build tools
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
           sudo apt-get install -y dpkg-dev gzip
 

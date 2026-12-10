@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **815** tests.
+Total: **816** tests.
 
 | Test | Description |
 |------|-------------|
@@ -601,7 +601,8 @@ Total: **815** tests.
 | `tests.test_release_plan.TestPlan.test_refusals` | test refusals |
 | `tests.test_release_plan.TestMain.test_prints_github_output_lines` | test prints github output lines |
 | `tests.test_release_plan.TestMain.test_error_exits_1` | test error exits 1 |
-| `tests.test_release_plan.TestMain.test_reads_this_repo` | test reads this repo |
+| `tests.test_release_plan.TestMain.test_reads_pyproject_version` | test reads pyproject version |
+| `tests.test_release_plan.TestMain.test_git_tags_parses_tag_list` | test git tags parses tag list |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_success_newest_named_run` | test success newest named run |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_missing_named_run_fails` | test missing named run fails |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_pending_fails` | test pending fails |
