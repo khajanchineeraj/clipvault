@@ -93,13 +93,11 @@ def main() -> int:
 
     config = Config()
     lock_mgr = LockManager()
-    # Enable lock so unlock view is exercised
-    try:
-        lock_mgr.enable_lock(use_system_auth=False, pin="1234")
-        lock_mgr.lock()
-    except Exception:
-        # Lock may require argon2 — still continue with unlocked UI
-        pass
+    # Enable lock so the unlock view and the locked-key check are exercised;
+    # a failure here (e.g. PIN hashing) must fail the smoke.
+    lock_mgr.enable_lock(use_system_auth=False, pin="1234")
+    lock_mgr.lock()
+    assert lock_mgr.is_locked, "smoke lock setup failed"
 
     monitor = FakeMonitor()
     detector = SecretDetector()
@@ -188,11 +186,11 @@ def main() -> int:
                 assert app.get_is_registered(), "daemon app must keep running after Esc"
                 # Locked: shortcuts leave keys to the PIN entry (CV-15); then unlock.
                 app.window.set_visible(True)
-                if lock_mgr.is_locked:
-                    ctrl = Gdk.ModifierType.CONTROL_MASK
-                    assert app.window._on_key_pressed(None, Gdk.KEY_p, 0, ctrl) is False
-                    assert lock_mgr.unlock("1234")[0], "smoke PIN did not unlock"
-                    app.window._update_lock_visibility()
+                assert lock_mgr.is_locked, "smoke expected the window to start locked"
+                ctrl = Gdk.ModifierType.CONTROL_MASK
+                assert app.window._on_key_pressed(None, Gdk.KEY_p, 0, ctrl) is False
+                assert lock_mgr.unlock("1234")[0], "smoke PIN did not unlock"
+                app.window._update_lock_visibility()
                 # Documented shortcuts still wired (Ctrl+P / Delete / Enter return True)
                 app.window.refresh_history()
                 row = app.window.history_list.get_row_at_index(0)
