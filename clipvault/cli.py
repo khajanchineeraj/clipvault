@@ -185,12 +185,67 @@ def show_window():
     return 1
 
 
+def _systemd_unit_available() -> bool:
+    from .autostart import _systemd_unit_available as unit_available
+
+    return unit_available()
+
+
+def _systemd_reset_failed() -> None:
+    """Clear a failed unit (e.g. start limit hit) so an explicit launch can start it."""
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "is-failed", "clipvault.service"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if r.returncode == 0:
+            subprocess.run(
+                ["systemctl", "--user", "reset-failed", "clipvault.service"],
+                capture_output=True,
+                timeout=5,
+            )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+
+
+def _start_daemon() -> bool:
+    """Start the daemon, inside ``clipvault.service`` whenever the unit exists.
+
+    The unit carries the network sandbox (``IPAddressDeny=any``,
+    ``RestrictAddressFamilies=AF_UNIX``); a direct spawn does not. Spawn
+    directly only when there is no unit, or the unit does not come up, so the
+    launcher still works.
+    """
+    if _systemd_unit_available():
+        _systemd_reset_failed()
+        if _systemd_start() and _wait_for_daemon(10.0):
+            return True
+        if _dbus_name_has_owner():
+            return True
+        print(
+            "clipvault.service did not start; starting the daemon outside it "
+            "(no network sandbox). See: systemctl --user status clipvault",
+            file=sys.stderr,
+        )
+    try:
+        _spawn_daemon_background()
+    except OSError as e:
+        print(f"Failed to start ClipVault: {e}")
+        return False
+    if not _wait_for_daemon(10.0):
+        print("ClipVault started but did not become ready on D-Bus in time.")
+        print("Try: clipvault status")
+        return False
+    return True
+
+
 def launch_app():
     """Ensure the daemon is running (single-instance), then show the popup.
 
-    Used by the .desktop launcher (``Exec=/usr/bin/clipvault launch``) and as
-    a fallback when D-Bus activation is unavailable. Spawns the daemon in a
-    new session so it is not killed when the launcher process exits.
+    Used by the autostart entry and ``clipvault launch``. Starts the daemon via
+    the user unit when it exists (see ``_start_daemon``).
     """
     if _dbus_name_has_owner():
         if _dbus_activate("toggle") or _dbus_activate("show"):
@@ -200,27 +255,12 @@ def launch_app():
         if _wait_for_daemon(4.0) and (_dbus_activate("toggle") or _dbus_activate("show")):
             return 0
 
-    # Prefer a direct spawn — more reliable from the app grid than depending
-    # on the user systemd unit being loaded/enabled.
     if _resolve_daemon_pid() is None and not _dbus_name_has_owner():
-        try:
-            _spawn_daemon_background()
-        except OSError as e:
-            # Fall back to systemd
-            if not _systemd_start():
-                print(f"Failed to start ClipVault: {e}")
-                return 1
-        else:
-            # Also try systemd in parallel for users who prefer the unit
-            _systemd_start()
-
-    if not _wait_for_daemon(10.0):
-        # Last resort: systemd start then wait again
-        _systemd_start()
-        if not _wait_for_daemon(8.0):
-            print("ClipVault started but did not become ready on D-Bus in time.")
-            print("Try: systemctl --user status clipvault")
+        if not _start_daemon():
             return 1
+    elif not _wait_for_daemon(10.0):
+        print("ClipVault is running but not ready on D-Bus. Try: clipvault status")
+        return 1
 
     # Prefer "show" on first launch so a hidden window becomes visible
     if _dbus_activate("show") or _dbus_activate("toggle"):

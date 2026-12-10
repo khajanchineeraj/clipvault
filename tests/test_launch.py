@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import unittest
 from unittest import mock
 
@@ -9,6 +10,13 @@ from clipvault import cli
 
 
 class TestLaunchApp(unittest.TestCase):
+    def setUp(self):
+        # Default: no user unit, so tests never touch the real systemd.
+        for name, value in (("_systemd_unit_available", False), ("_systemd_reset_failed", None)):
+            patcher = mock.patch(f"clipvault.cli.{name}", return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_launch_when_already_running(self):
         with (
             mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
@@ -54,11 +62,109 @@ class TestLaunchApp(unittest.TestCase):
         ):
             self.assertEqual(cli.launch_app(), 1)
 
+    def test_launch_without_unit_spawns_only(self):
+        """No unit: spawn directly and never race a parallel systemctl start."""
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch("clipvault.cli._systemd_start", return_value=True) as start,
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+        spawn.assert_called_once()
+        start.assert_not_called()
+
+    def test_launch_with_unit_starts_unit_not_spawn(self):
+        """Unit present: the daemon must start inside clipvault.service."""
+        order: list[str] = []
+        with (
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+            mock.patch(
+                "clipvault.cli._systemd_reset_failed",
+                side_effect=lambda: order.append("reset"),
+            ),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch(
+                "clipvault.cli._systemd_start",
+                side_effect=lambda: order.append("start") or True,
+            ),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+        spawn.assert_not_called()
+        self.assertEqual(order, ["reset", "start"])
+
+    def test_launch_unit_fails_falls_back_to_spawn_with_warning(self):
+        with (
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch("clipvault.cli._systemd_start", return_value=False),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=True),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as err,
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+        spawn.assert_called_once()
+        self.assertIn("no network sandbox", err.getvalue())
+
+    def test_launch_unit_late_owner_skips_spawn(self):
+        with (
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[False, False, True]),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+            mock.patch("clipvault.cli._systemd_start", return_value=True),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=False),
+            mock.patch("clipvault.cli._dbus_activate", return_value=True),
+        ):
+            self.assertEqual(cli.launch_app(), 0)
+        spawn.assert_not_called()
+
+    def test_launch_pid_alive_but_never_ready(self):
+        with (
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=42),
+            mock.patch("clipvault.cli._wait_for_daemon", return_value=False),
+            mock.patch("clipvault.cli._spawn_daemon_background") as spawn,
+        ):
+            self.assertEqual(cli.launch_app(), 1)
+        spawn.assert_not_called()
+
     def test_main_launch_subcommand(self):
         with mock.patch("clipvault.cli.launch_app", return_value=0) as launch:
             with mock.patch("sys.argv", ["clipvault", "launch"]):
                 self.assertEqual(cli.main(), 0)
             launch.assert_called_once()
+
+
+class TestSystemdHelpers(unittest.TestCase):
+    def test_reset_failed_only_when_failed(self):
+        failed = mock.Mock(returncode=0)
+        with mock.patch("clipvault.cli.subprocess.run", return_value=failed) as run:
+            cli._systemd_reset_failed()
+        self.assertEqual(run.call_args_list[1].args[0][2], "reset-failed")
+
+    def test_reset_failed_skips_healthy_unit(self):
+        with mock.patch(
+            "clipvault.cli.subprocess.run", return_value=mock.Mock(returncode=1)
+        ) as run:
+            cli._systemd_reset_failed()
+        run.assert_called_once()
+
+    def test_reset_failed_without_systemctl(self):
+        with mock.patch("clipvault.cli.subprocess.run", side_effect=FileNotFoundError):
+            cli._systemd_reset_failed()
+
+    def test_unit_available_delegates_to_autostart(self):
+        with mock.patch("clipvault.autostart._systemd_unit_available", return_value=True):
+            self.assertTrue(cli._systemd_unit_available())
 
 
 if __name__ == "__main__":
