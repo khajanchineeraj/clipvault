@@ -521,11 +521,12 @@ class TestLockFull(unittest.TestCase):
         lm = LockManager(config_dir=self.cfg)
         lm.lock_enabled = True
         lm.pin_hash = "abc"
-        with mock.patch("builtins.open", side_effect=OSError("x")):
+        with mock.patch("clipvault.lock.os.fsync", side_effect=OSError("x")):
             lm._save_config()  # logs, does not raise
         self.assertTrue(lm.lock_enabled)
         self.assertEqual(lm.pin_hash, "abc")
         self.assertFalse(lm.lock_file.exists())
+        self.assertEqual(list(self.cfg.iterdir()), [])  # temp file removed
 
     def test_pam_enable_and_paths(self):
         lm = LockManager(config_dir=self.cfg)

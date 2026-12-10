@@ -71,11 +71,54 @@ class TestLegacyLockCarryOver(unittest.TestCase):
         self.assertFalse(lm.lock_enabled)
 
     def test_copy_failure_uses_legacy_lock_in_place(self):
-        with mock.patch("clipvault.lock.os.open", side_effect=PermissionError("ro")):
+        with mock.patch("clipvault.lock.os.fsync", side_effect=PermissionError("ro")):
             lm = LockManager()
         self.assertEqual(lm.lock_file, self.legacy_dir / "lock.json")
         self.assertTrue(lm.is_locked)
         self.assertFalse((self.xdg / "clipvault" / "lock.json").exists())
+
+    def test_copy_failing_mid_write_leaves_no_partial_lock_file(self):
+        """A copy that dies part-way must not leave a truncated lock.json that a
+        later start reads as "no lock" (CodeRabbit on PR #49)."""
+        real_fdopen = os.fdopen
+
+        class _DiskFull:
+            def __init__(self, f):
+                self._f = f
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self._f.close()
+
+            def write(self, data):
+                self._f.write(data[:5])
+                self._f.flush()
+                raise OSError(28, "No space left on device")
+
+        def fdopen(fd, mode="r", *a, **k):
+            f = real_fdopen(fd, mode, *a, **k)
+            return _DiskFull(f) if "w" in mode else f
+
+        with mock.patch("clipvault.lock.os.fdopen", side_effect=fdopen):
+            first = LockManager()
+        self.assertTrue(first.is_locked)
+        self.assertEqual(list((self.xdg / "clipvault").iterdir()), [])
+        second = LockManager()
+        self.assertTrue(second.lock_enabled)
+        self.assertTrue(second.is_locked)
+        self.assertTrue(second.unlock("2468")[0])
+
+    def test_failed_save_keeps_the_previous_lock_file(self):
+        """A save that fails part-way leaves the old lock.json intact."""
+        lm = LockManager(config_dir=self.legacy_dir)
+        before = lm.lock_file.read_bytes()
+        with mock.patch("clipvault.lock.os.fsync", side_effect=OSError("io")):
+            lm.set_auto_lock_minutes(9)
+        self.assertEqual(lm.lock_file.read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in self.legacy_dir.iterdir()), ["lock.json"])
+        self.assertTrue(LockManager(config_dir=self.legacy_dir).lock_enabled)
 
     def test_no_legacy_lock_uses_xdg_dir_unlocked(self):
         (self.legacy_dir / "lock.json").unlink()

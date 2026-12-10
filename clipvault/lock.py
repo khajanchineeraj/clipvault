@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -24,6 +25,25 @@ except ImportError:  # pragma: no cover  # argon2-cffi is a required runtime dep
     PasswordHasher = None  # type: ignore[misc, assignment]
     InvalidHash = type("InvalidHash", (Exception,), {})  # type: ignore[misc, assignment]
     VerifyMismatchError = type("VerifyMismatchError", (Exception,), {})  # type: ignore[misc, assignment]
+
+
+def _write_private_atomic(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` (0600) so ``path`` is never left partly written.
+
+    The bytes go to a temp file in the same directory, are fsynced, then
+    os.replace() swaps it in. On any error only that temp file is removed and
+    the error is raised; an existing ``path`` is left as it was (CV-15).
+    """
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 class LockManager:
@@ -86,10 +106,7 @@ class LockManager:
         if target.exists() or not legacy.is_file():
             return config_dir
         try:
-            data = legacy.read_bytes()
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
+            _write_private_atomic(target, legacy.read_bytes())
         except OSError as e:
             logger.warning(f"Could not copy the old lock settings, using them in place: {e}")
             return legacy.parent
@@ -130,11 +147,7 @@ class LockManager:
                 "auto_lock_minutes": self.auto_lock_minutes,
             }
 
-            with open(self.lock_file, "w") as f:
-                json.dump(config, f, indent=2)
-
-            # Restrict permissions
-            os.chmod(self.lock_file, 0o600)
+            _write_private_atomic(self.lock_file, json.dumps(config, indent=2).encode())
 
         except Exception as e:
             logger.error(f"Failed to save lock config: {e}")
