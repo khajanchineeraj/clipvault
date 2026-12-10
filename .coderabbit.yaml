@@ -4,7 +4,9 @@
 language: en-US
 reviews:
   profile: assertive
-  request_changes_workflow: true
+  # Comment-only: open threads block merge via the ruleset (conversation resolution),
+  # so a stale "changes requested" review no longer needs dismissing.
+  request_changes_workflow: false
   high_level_summary: true
   path_filters:
     - "!dist/**"
