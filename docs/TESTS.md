@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **846** tests.
+Total: **849** tests.
 
 | Test | Description |
 |------|-------------|
@@ -566,6 +566,9 @@ Total: **846** tests.
 | `tests.test_packaging_sandbox.TestFlatpakManifest.test_no_network_finish_args` | test no network finish args |
 | `tests.test_packaging_sandbox.TestFlatpakManifest.test_runtime_gnome_stable` | test runtime gnome stable |
 | `tests.test_packaging_sandbox.TestSnapcraft.test_strict_and_no_network_plugs` | test strict and no network plugs |
+| `tests.test_packaging_sandbox.TestSystemdUserUnit.test_no_capability_directives_a_user_manager_cannot_apply` | test no capability directives a user manager cannot apply |
+| `tests.test_packaging_sandbox.TestSystemdUserUnit.test_keeps_hardening_and_no_network` | test keeps hardening and no network |
+| `tests.test_packaging_sandbox.TestSystemdUserUnit.test_start_limit_stops_a_crash_loop` | test start limit stops a crash loop |
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_no_memory_deny_write_execute` | test no memory deny write execute |
 | `tests.test_panic.TestPanicWipe.test_panic_wipes_database` | test panic wipes database |
 | `tests.test_panic.TestPanicWipe.test_panic_wipes_memory` | test panic wipes memory |

@@ -4,6 +4,10 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- The systemd user service (`clipvault.service`) starts again on systemd 259 (Ubuntu 26.04). It stopped with "Failed to drop capabilities" and restarted forever; one hardening setting is replaced by its parts that a user service may apply, and the service now gives up after 5 failed starts in 2 minutes (CV-16)
+
 ## [0.3.10] — 2026-12-10
 
 ### Security
