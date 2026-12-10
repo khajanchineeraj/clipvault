@@ -126,6 +126,17 @@ class TestPackagingNoDuplicateDesktop(unittest.TestCase):
         install = (root / "install.sh").read_text(encoding="utf-8")
         self.assertIn("X-GNOME-HiddenUnderSystemd=true", install)
 
+    def test_install_hides_autostart_only_when_unit_enabled(self):
+        """Without an enabled unit the autostart entry is the only login start."""
+        root = Path(__file__).resolve().parents[1]
+        install = (root / "install.sh").read_text(encoding="utf-8")
+        heredoc = install.split('-autostart.desktop" << EOF', 1)[1].split("\nEOF\n", 1)[0]
+        self.assertNotIn("HiddenUnderSystemd", heredoc)
+        self.assertRegex(
+            install,
+            r'if \[ "\$UNIT_ENABLED" = 1 \]; then\n\s+echo "X-GNOME-HiddenUnderSystemd=true"',
+        )
+
     def test_build_deb_does_not_symlink_clipvault_desktop(self):
         root = Path(__file__).resolve().parents[1]
         script = (root / "scripts" / "build_deb.sh").read_text(encoding="utf-8")

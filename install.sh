@@ -118,10 +118,15 @@ echo "Installing systemd user service..."
 SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
 mkdir -p "$SYSTEMD_USER_DIR"
 cp -f "$SCRIPT_DIR/clipvault.service" "$SYSTEMD_USER_DIR/clipvault.service"
+UNIT_ENABLED=0
 if systemctl --user daemon-reload 2>/dev/null \
-   && systemctl --user enable clipvault.service 2>/dev/null \
-   && systemctl --user start clipvault.service 2>/dev/null; then
+   && systemctl --user enable clipvault.service 2>/dev/null; then
+    UNIT_ENABLED=1
+fi
+if [ "$UNIT_ENABLED" = 1 ] && systemctl --user start clipvault.service 2>/dev/null; then
     echo "Systemd user service enabled and started."
+elif [ "$UNIT_ENABLED" = 1 ]; then
+    echo "Systemd user service enabled; it starts at the next desktop login."
 else
     echo "Warning: no systemd user session here — service file installed but not started."
     echo "  On a desktop login, run: systemctl --user enable --now clipvault"
@@ -144,8 +149,13 @@ NoDisplay=true
 Hidden=false
 X-GNOME-Autostart-enabled=true
 StartupNotify=false
-X-GNOME-HiddenUnderSystemd=true
 EOF
+# With the unit enabled, it starts the daemon at login (with its network
+# sandbox); GNOME then skips this entry so the two cannot race. Without the
+# unit, this entry is the only login start, so keep it visible to GNOME.
+if [ "$UNIT_ENABLED" = 1 ]; then
+    echo "X-GNOME-HiddenUnderSystemd=true" >> "$AUTOSTART_DIR/${APP_ID}-autostart.desktop"
+fi
 
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"
