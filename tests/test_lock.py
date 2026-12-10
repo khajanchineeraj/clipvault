@@ -192,6 +192,41 @@ class TestLegacyLockCarryOver(unittest.TestCase):
         self.assertFalse(lm.lock_file.exists())
 
 
+class TestForgottenPinRecoveryFiles(unittest.TestCase):
+    """CV-20 (CodeRabbit on #54): with XDG_CONFIG_HOME elsewhere, a leftover
+    ~/.config/clipvault/lock.json is copied back at start, so it must be named."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name) / "home"
+        self.legacy = self.home / ".config" / "clipvault" / "lock.json"
+        self.legacy.parent.mkdir(parents=True)
+        patcher = mock.patch.object(Path, "home", return_value=self.home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_default_location_names_one_file(self):
+        self.legacy.write_text("{}")
+        lm = LockManager(config_dir=self.legacy.parent)
+        self.assertEqual(lm.recovery_files(), [self.legacy])
+
+    def test_xdg_elsewhere_without_legacy_file_names_one_file(self):
+        xdg = Path(self._tmp.name) / "xdg" / "clipvault"
+        xdg.mkdir(parents=True)
+        lm = LockManager(config_dir=xdg)
+        self.assertEqual(lm.recovery_files(), [xdg / "lock.json"])
+
+    def test_xdg_elsewhere_with_legacy_file_names_both(self):
+        xdg = Path(self._tmp.name) / "xdg" / "clipvault"
+        xdg.mkdir(parents=True)
+        self.legacy.write_text("{}")
+        lm = LockManager(config_dir=xdg)
+        self.assertEqual(lm.recovery_files(), [xdg / "lock.json", self.legacy])
+
+
 class TestDamagedLockFileFailsClosed(unittest.TestCase):
     """CV-15: a damaged lock.json keeps ClipVault locked; it never turns the lock off."""
 

@@ -514,9 +514,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
         dialog = Adw.MessageDialog.new(self)
         dialog.set_heading("Turn off app lock?")
         dialog.set_body(
-            "Enter your current PIN or password.\n\n"
-            "Forgot it? Stop ClipVault (clipvault stop), delete "
-            f"{self.lock_mgr.lock_file}, then start ClipVault again."
+            "Enter your current PIN or password.\n\nForgot it? Stop ClipVault "
+            f"(clipvault stop), delete {' and '.join(map(str, self.lock_mgr.recovery_files()))}, "
+            "then start ClipVault again."
         )
         entry = Gtk.PasswordEntry()
         entry.set_show_peek_icon(True)

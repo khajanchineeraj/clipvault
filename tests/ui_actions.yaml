@@ -168,6 +168,12 @@ actions:
     click_test: scripts/smoke_tagline_ui.py::show_everything
     source: clipvault/preferences.py::_on_show_everything_changed
 
+  - id: prefs.lock_off
+    surface: preferences
+    description: Turn the app lock off; asks for the current PIN or password (Cancel keeps it on)
+    click_test: tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_lock_panic_shortcuts
+    source: clipvault/preferences.py::_on_lock_toggled
+
   - id: prefs.panic
     surface: preferences
     description: Panic button in Preferences

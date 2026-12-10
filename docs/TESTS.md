@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **909** tests.
+Total: **912** tests.
 
 | Test | Description |
 |------|-------------|
@@ -450,6 +450,9 @@ Total: **909** tests.
 | `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_after_swap_keeps_the_new_file` | test directory sync failure after swap keeps the new file |
 | `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_during_carry_over_keeps_xdg_file_in_charge` | CodeRabbit on PR #49: once the XDG copy is in place it must stay the |
 | `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
+| `tests.test_lock.TestForgottenPinRecoveryFiles.test_default_location_names_one_file` | test default location names one file |
+| `tests.test_lock.TestForgottenPinRecoveryFiles.test_xdg_elsewhere_without_legacy_file_names_one_file` | test xdg elsewhere without legacy file names one file |
+| `tests.test_lock.TestForgottenPinRecoveryFiles.test_xdg_elsewhere_with_legacy_file_names_both` | test xdg elsewhere with legacy file names both |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_non_object_json_fails_closed` | test non object json fails closed |

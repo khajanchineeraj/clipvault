@@ -374,7 +374,7 @@ class TestPreferencesCoverage(unittest.TestCase):
 
         # Correct PIN turns it off
         self._dialogs.clear()
-        lock_row.set_active(False)
+        lock_row.set_active(False)  # prefs.lock_off
         prefs._lock_off_entry.set_text("1234")
         self._dialogs[-1].emit("response", "off")
         self.assertFalse(self.lock.lock_enabled)

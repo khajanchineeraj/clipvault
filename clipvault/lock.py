@@ -43,6 +43,11 @@ def _read_lock_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _legacy_lock_file() -> Path:
+    """Where lock.json lived before 0.3.10, whatever XDG_CONFIG_HOME says."""
+    return Path.home() / ".config" / "clipvault" / "lock.json"
+
+
 def _write_private_atomic(path: Path, data: bytes) -> None:
     """Write ``data`` to ``path`` (0600) so ``path`` is never left partly written.
 
@@ -129,7 +134,7 @@ class LockManager:
         damaged one is replaced by a readable old one (CV-15, fail closed).
         """
         target = config_dir / "lock.json"
-        legacy = Path.home() / ".config" / "clipvault" / "lock.json"
+        legacy = _legacy_lock_file()
         if _read_lock_json(target) is not None or not legacy.is_file():
             return config_dir
         if _read_lock_json(legacy) is None:
@@ -267,6 +272,18 @@ class LockManager:
         self._turn_off()
         logger.warning("Damaged lock settings reset; app lock is off")
         return True
+
+    def recovery_files(self) -> list[Path]:
+        """Files to delete to reset a forgotten PIN (CV-20).
+
+        lock.json, plus the pre-0.3.10 ~/.config copy when it is elsewhere and
+        exists: _carry_over_legacy_lock() copies that one back at start.
+        """
+        files = [self.lock_file]
+        legacy = _legacy_lock_file()
+        if legacy != self.lock_file and legacy.is_file():
+            files.append(legacy)
+        return files
 
     def _turn_off(self):
         self.lock_enabled = False
