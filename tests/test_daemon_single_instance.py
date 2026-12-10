@@ -34,7 +34,7 @@ class TestDaemonSingleInstance(unittest.TestCase):
 
             main()
 
-        self.assertEqual(cm.exception.code, 1)
+        self.assertEqual(cm.exception.code, 3)
         self.assertEqual(order, ["claim"])
 
     def test_start_kills_tray_on_pid_conflict(self):
@@ -59,7 +59,7 @@ class TestDaemonSingleInstance(unittest.TestCase):
         ):
             daemon.start(pid_already_claimed=False)
 
-        self.assertEqual(cm.exception.code, 1)
+        self.assertEqual(cm.exception.code, 3)
         tray.stop.assert_called_once()
         daemon.monitor.start.assert_not_called()
 

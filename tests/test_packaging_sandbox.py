@@ -107,6 +107,17 @@ class TestSnapcraft(unittest.TestCase):
 
 
 class TestSystemdUserUnit(unittest.TestCase):
+    def test_already_running_exit_is_not_a_crash(self):
+        """A second instance must not restart-loop the unit into its start limit."""
+        from clipvault.paths import EXIT_ALREADY_RUNNING
+
+        for rel in ("clipvault.service", "debian/clipvault.user.service"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            statuses = re.findall(r"^SuccessExitStatus=(.+)$", text, re.MULTILINE)
+            codes = {c for line in statuses for c in line.split()}
+            self.assertIn(str(EXIT_ALREADY_RUNNING), codes, msg=rel)
+            self.assertIn("Restart=on-failure", text, msg=rel)
+
     def test_no_memory_deny_write_execute(self):
         for rel in ("clipvault.service", "debian/clipvault.user.service"):
             text = (ROOT / rel).read_text(encoding="utf-8")

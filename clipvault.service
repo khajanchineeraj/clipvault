@@ -12,6 +12,9 @@ ExecStart=%h/.local/bin/clipvault-daemon
 ExecStartPre=-/bin/sh -c 'systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP 2>/dev/null || true'
 Restart=on-failure
 RestartSec=5
+# A second instance exits 3 when a daemon is already running (e.g. one started
+# outside this unit). That is not a crash: do not restart-loop into the start limit.
+SuccessExitStatus=3
 Environment=PYTHONPATH=%h/.local/share/clipvault
 # Pass through when already present in the user manager environment
 PassEnvironment=WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP

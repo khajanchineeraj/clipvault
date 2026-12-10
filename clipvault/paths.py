@@ -117,6 +117,12 @@ def remove_pid_file(path: Path | None = None) -> None:
             legacy.unlink(missing_ok=True)
 
 
+# Exit status of a second daemon that finds one already running. The user units
+# list it in SuccessExitStatus= so systemd does not count it as a crash and
+# restart-loop (then hit the start limit) while another instance is running.
+EXIT_ALREADY_RUNNING = 3
+
+
 def claim_pid_file(path: Path | None = None) -> tuple[bool, str]:
     """Try to own the PID file.
 

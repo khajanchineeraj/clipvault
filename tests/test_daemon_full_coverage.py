@@ -719,7 +719,7 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
     def test_exit_already_running(self):
         with self.assertRaises(SystemExit) as cm:
             self.daemon._exit_already_running("already up")
-        self.assertEqual(cm.exception.code, 1)
+        self.assertEqual(cm.exception.code, 3)
         self.daemon.tray.stop.assert_called()
 
     def test_tick_auto_lock(self):
@@ -764,7 +764,7 @@ class TestDaemonMain(_RestoreSignalsMixin, unittest.TestCase):
             self.assertRaises(SystemExit) as cm,
         ):
             daemon_mod.main()
-        self.assertEqual(cm.exception.code, 1)
+        self.assertEqual(cm.exception.code, 3)
 
     def test_main_init_failure_removes_pid(self):
         from clipvault import daemon as daemon_mod
