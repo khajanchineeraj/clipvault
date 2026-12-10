@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **850** tests.
+Total: **854** tests.
 
 | Test | Description |
 |------|-------------|
@@ -403,11 +403,15 @@ Total: **850** tests.
 | `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_lock_is_replaced_by_readable_legacy_lock` | test damaged xdg lock is replaced by readable legacy lock |
 | `tests.test_lock.TestLegacyLockCarryOver.test_damaged_legacy_lock_without_xdg_file_fails_closed` | test damaged legacy lock without xdg file fails closed |
 | `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_and_legacy_locks_fail_closed_on_xdg_file` | test damaged xdg and legacy locks fail closed on xdg file |
+| `tests.test_lock.TestLegacyLockCarryOver.test_saves_fsync_the_directory_after_the_swap` | CodeRabbit on PR #49: the rename itself must be durable too. |
+| `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_after_swap_keeps_the_new_file` | test directory sync failure after swap keeps the new file |
 | `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_non_object_json_fails_closed` | test non object json fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_damaged_system_auth_file_does_not_try_pam` | test damaged system auth file does not try pam |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_deeply_nested_json_fails_closed_instead_of_crashing` | CodeRabbit on PR #49: RecursionError from the decoder must not stop startup. |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_settings_change_while_damaged_keeps_the_damaged_file` | CodeRabbit on PR #49: an auto-lock change must not save the locked |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_unreadable_file_fails_closed` | test unreadable file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_turning_the_lock_off_or_setting_a_new_pin_recovers` | test turning the lock off or setting a new pin recovers |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_new_pin_clears_damage_without_disabling_first` | test new pin clears damage without disabling first |
