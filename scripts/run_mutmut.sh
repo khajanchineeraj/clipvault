@@ -227,10 +227,11 @@ run_module() {
     # PYTHONUSERBASE keep the real ~/.local tools visible.
     export PYTHONUSERBASE="${PYTHONUSERBASE:-$(python3 -m site --user-base)}"
     export HOME="$dir/.home"
-    mkdir -p "$HOME"
+    # This subshell is the left side of `||`, so set -e does not stop it.
+    mkdir -p "$HOME" || exit 1
     export XDG_CONFIG_HOME="$dir/.xdg/config" XDG_DATA_HOME="$dir/.xdg/data"
     export XDG_CACHE_HOME="$dir/.xdg/cache" XDG_STATE_HOME="$dir/.xdg/state"
-    mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" || exit 1
     exec mutmut run \
       --paths-to-mutate="$path" \
       --use-coverage \
