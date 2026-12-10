@@ -171,6 +171,18 @@ class TestLegacyLockCarryOver(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.legacy_dir.iterdir()), ["lock.json"])
         self.assertEqual(LockManager(config_dir=self.legacy_dir).auto_lock_minutes, 8)
 
+    def test_directory_sync_failure_during_carry_over_keeps_xdg_file_in_charge(self):
+        """CodeRabbit on PR #49: once the XDG copy is in place it must stay the
+        file in use, so a later PIN change is not undone at the next start."""
+        with mock.patch("clipvault.lock._fsync_dir", side_effect=OSError("eio")):
+            lm = LockManager()
+        self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
+        self.assertTrue(lm.unlock("2468")[0])
+        lm.enable_lock(use_system_auth=False, pin="1357")
+        again = LockManager()
+        self.assertEqual(again.lock_file, self.xdg / "clipvault" / "lock.json")
+        self.assertTrue(again.unlock("1357")[0])
+
     def test_no_legacy_lock_uses_xdg_dir_unlocked(self):
         (self.legacy_dir / "lock.json").unlink()
         lm = LockManager()
@@ -229,7 +241,12 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
     def test_deeply_nested_json_fails_closed_instead_of_crashing(self):
         """CodeRabbit on PR #49: RecursionError from the decoder must not stop startup."""
         self.file.write_bytes(b'{"x":' * 100_000 + b"0" + b"}" * 100_000)
-        self._assert_fails_closed(LockManager(config_dir=self.dir))
+        # Whether this input raises RecursionError depends on the Python build and
+        # stack size (CI's 3.14 decodes it), so raise it here on every version.
+        too_deep = RecursionError("maximum recursion depth exceeded while decoding")
+        with mock.patch("clipvault.lock.json.loads", side_effect=too_deep):
+            lm = LockManager(config_dir=self.dir)
+        self._assert_fails_closed(lm)
 
     def test_settings_change_while_damaged_keeps_the_damaged_file(self):
         """CodeRabbit on PR #49: an auto-lock change must not save the locked

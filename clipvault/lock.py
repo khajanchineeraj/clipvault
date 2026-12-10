@@ -47,7 +47,8 @@ def _write_private_atomic(path: Path, data: bytes) -> None:
     The bytes go to a temp file in the same directory, are fsynced, then
     os.replace() swaps it in and the directory is fsynced. On an error before
     the swap only that temp file is removed and the error is raised; an
-    existing ``path`` is left as it was (CV-15).
+    existing ``path`` is left as it was. After the swap the write counts as
+    done; a directory-sync error is only logged (CV-15).
     """
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
@@ -59,7 +60,12 @@ def _write_private_atomic(path: Path, data: bytes) -> None:
     except BaseException:
         os.unlink(tmp)
         raise
-    _fsync_dir(path.parent)
+    # The new file is in place now; a failed directory sync only weakens crash
+    # durability, so it must not look like a failed write to callers.
+    try:
+        _fsync_dir(path.parent)
+    except OSError as e:
+        logger.warning(f"Lock settings saved, but the folder could not be synced: {e}")
 
 
 class LockManager:
