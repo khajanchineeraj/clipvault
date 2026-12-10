@@ -134,14 +134,19 @@ def _unit_directives(text: str) -> dict[str, list[str]]:
 class TestSystemdUserUnit(unittest.TestCase):
     def test_already_running_exit_is_not_a_crash(self):
         """A second instance must not restart-loop the unit into its start limit."""
-        from clipvault.paths import EXIT_ALREADY_RUNNING
+        # Literal 3, not the constant: this must fail (not error) on a tree
+        # without EXIT_ALREADY_RUNNING. test_already_running_status_matches_units
+        # ties the constant to this value.
+        for rel in USER_UNITS:
+            directives = _unit_directives((ROOT / rel).read_text(encoding="utf-8"))
+            codes = {c for line in directives.get("SuccessExitStatus", []) for c in line.split()}
+            self.assertIn("3", codes, msg=rel)
+            self.assertEqual(directives.get("Restart"), ["on-failure"], msg=rel)
 
-        for rel in ("clipvault.service", "debian/clipvault.user.service"):
-            text = (ROOT / rel).read_text(encoding="utf-8")
-            statuses = re.findall(r"^SuccessExitStatus=(.+)$", text, re.MULTILINE)
-            codes = {c for line in statuses for c in line.split()}
-            self.assertIn(str(EXIT_ALREADY_RUNNING), codes, msg=rel)
-            self.assertIn("Restart=on-failure", text, msg=rel)
+    def test_already_running_status_matches_units(self):
+        from clipvault import paths
+
+        self.assertEqual(getattr(paths, "EXIT_ALREADY_RUNNING", None), 3)
 
     def test_no_capability_directives_a_user_manager_cannot_apply(self):
         for rel in USER_UNITS:
