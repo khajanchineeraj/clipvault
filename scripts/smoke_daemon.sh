@@ -183,8 +183,8 @@ set +e
 python3 -m clipvault.daemon >"$HOME/daemon-dup.out" 2>"$HOME/daemon-dup.err"
 dup_rc=$?
 set -e
-if [[ "$dup_rc" -eq 0 ]]; then
-  echo "ERROR: second daemon start should have failed"
+if [[ "$dup_rc" -ne 3 ]]; then
+  echo "ERROR: second daemon start should exit 3 (already running), got $dup_rc"
   exit 1
 fi
 grep -qi "already running" "$HOME/daemon-dup.err" \

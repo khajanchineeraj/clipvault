@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from . import APP_ID, APP_PATH
 from .paths import (
@@ -13,7 +14,6 @@ from .paths import (
     pid_file_path,
     pid_is_alive,
     read_pid_file,
-    remove_pid_file,
 )
 
 
@@ -82,6 +82,20 @@ def _resolve_daemon_pid() -> int | None:
     return None
 
 
+def _remove_stale_pid_files() -> None:
+    """Remove PID files whose process is gone; keep one a live daemon owns.
+
+    A new daemon may claim the PID file between our check and the cleanup
+    (e.g. D-Bus activation right after ``stop``); never unlink its record.
+    """
+    for path in (pid_file_path(), legacy_pid_file_path()):
+        pid = read_pid_file(path)
+        if pid is not None and pid_is_alive(pid):
+            continue
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+
+
 def _dbus_name_has_owner() -> bool:
     """True if the ClipVault application owns its session-bus name."""
     try:
@@ -120,8 +134,11 @@ def _systemd_start() -> bool:
     return r.returncode == 0
 
 
-def _wait_for_daemon(timeout: float = 8.0) -> bool:
-    """Wait until the daemon owns its D-Bus name or a live PID appears."""
+def _wait_for_daemon(timeout: float = 8.0, *, activate: bool = True) -> bool:
+    """Wait until the daemon owns its D-Bus name or a live PID appears.
+
+    ``activate=False`` never sends a D-Bus action (login start: no popup).
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if _dbus_name_has_owner():
@@ -131,7 +148,7 @@ def _wait_for_daemon(timeout: float = 8.0) -> bool:
         # NameHasOwner can lag the PID file by a beat
         if _resolve_daemon_pid() is not None:
             time.sleep(0.15)
-            if _dbus_name_has_owner() or _dbus_activate("show"):
+            if _dbus_name_has_owner() or (activate and _dbus_activate("show")):
                 return True
         time.sleep(0.15)
     return _dbus_name_has_owner()
@@ -185,13 +202,140 @@ def show_window():
     return 1
 
 
+def _systemd_unit_available() -> bool:
+    from .autostart import _systemd_unit_available as unit_available
+
+    return unit_available()
+
+
+def _systemd_reset_failed() -> None:
+    """Clear a failed unit (e.g. start limit hit) so an explicit launch can start it."""
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "is-failed", "clipvault.service"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if r.returncode == 0:
+            subprocess.run(
+                ["systemctl", "--user", "reset-failed", "clipvault.service"],
+                capture_output=True,
+                timeout=5,
+            )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+
+
+def _on_host() -> bool:
+    """False inside Flatpak/Snap, which have their own sandbox and no user unit."""
+    from .sandbox import detect_sandbox
+
+    return detect_sandbox().kind == "host"
+
+
+def _start_daemon() -> bool:
+    """Start the daemon, inside ``clipvault.service`` whenever the unit exists.
+
+    The unit carries the network sandbox (``IPAddressDeny=any``,
+    ``RestrictAddressFamilies=AF_UNIX``); a direct spawn does not. Spawn
+    directly only when there is no unit, or the unit does not come up, so the
+    launcher still works.
+    """
+    if _systemd_unit_available():
+        _systemd_reset_failed()
+        # Passive wait: an activating D-Bus call could start the daemon outside the unit
+        if _systemd_start() and _wait_for_daemon(10.0, activate=False):
+            return True
+        if _dbus_name_has_owner():
+            return True
+        print(
+            "clipvault.service did not start; starting the daemon outside it "
+            "(no network sandbox). See: systemctl --user status clipvault",
+            file=sys.stderr,
+        )
+    elif _on_host():
+        print(
+            "clipvault.service is not installed; starting the daemon outside it "
+            "(no network sandbox)",
+            file=sys.stderr,
+        )
+    try:
+        _spawn_daemon_background()
+    except OSError as e:
+        print(f"Failed to start ClipVault: {e}")
+        return False
+    if not _wait_for_daemon(10.0):
+        print("ClipVault started but did not become ready on D-Bus in time.")
+        print("Try: clipvault status")
+        return False
+    return True
+
+
+def _upgrade_user_autostart() -> None:
+    """Migrate an older per-user autostart entry (runs outside the unit's sandbox)."""
+    from .autostart import upgrade_user_autostart
+
+    with contextlib.suppress(OSError):
+        upgrade_user_autostart()
+
+
+def _start_at_login_preferred() -> bool:
+    """The Preferences "Start at login" switch (default on).
+
+    Read here because a daemon in the unit cannot always hide the per-user
+    autostart entry (the unit's ProtectHome makes ~/.config/autostart
+    read-only), so the entry may still run after the switch is turned off.
+    """
+    try:
+        from .config import Config
+
+        return bool(Config().get("start_at_login", True))
+    except Exception:
+        return True
+
+
+def _save_start_at_login(want: bool) -> None:
+    """Keep the Preferences switch in step with ``clipvault autostart on|off``."""
+    try:
+        from .config import Config
+
+        Config().set("start_at_login", want)
+    except Exception as e:
+        print(f"Warning: could not save the Start at login setting: {e}", file=sys.stderr)
+
+
+def autostart_launch() -> int:
+    """Login start from the XDG autostart entry (``clipvault launch --autostart``).
+
+    With the user unit installed, ask systemd to start it. That is idempotent,
+    so it cannot race the unit's own login start (graphical-session.target),
+    and it still starts the daemon, with its network sandbox, in a session that
+    never reaches that target. There is no direct-spawn fallback here. Without
+    a unit, start the daemon directly. Never shows the popup.
+    """
+    _upgrade_user_autostart()
+    if not _start_at_login_preferred():
+        return 0
+    if _dbus_name_has_owner() or _resolve_daemon_pid() is not None:
+        return 0
+    if _systemd_unit_available():
+        return 0 if _systemd_start() else 1
+    try:
+        _spawn_daemon_background()
+    except OSError as e:
+        print(f"Failed to start ClipVault: {e}")
+        return 1
+    return 0 if _wait_for_daemon(10.0, activate=False) else 1
+
+
 def launch_app():
     """Ensure the daemon is running (single-instance), then show the popup.
 
-    Used by the .desktop launcher (``Exec=/usr/bin/clipvault launch``) and as
-    a fallback when D-Bus activation is unavailable. Spawns the daemon in a
-    new session so it is not killed when the launcher process exits.
+    Used by the application launcher and ``clipvault launch``. Starts the
+    daemon via the user unit when it exists (see ``_start_daemon``).
     """
+    _upgrade_user_autostart()
     if _dbus_name_has_owner():
         if _dbus_activate("toggle") or _dbus_activate("show"):
             return 0
@@ -200,26 +344,15 @@ def launch_app():
         if _wait_for_daemon(4.0) and (_dbus_activate("toggle") or _dbus_activate("show")):
             return 0
 
-    # Prefer a direct spawn — more reliable from the app grid than depending
-    # on the user systemd unit being loaded/enabled.
     if _resolve_daemon_pid() is None and not _dbus_name_has_owner():
-        try:
-            _spawn_daemon_background()
-        except OSError as e:
-            # Fall back to systemd
-            if not _systemd_start():
-                print(f"Failed to start ClipVault: {e}")
-                return 1
-        else:
-            # Also try systemd in parallel for users who prefer the unit
-            _systemd_start()
-
-    if not _wait_for_daemon(10.0):
-        # Last resort: systemd start then wait again
-        _systemd_start()
-        if not _wait_for_daemon(8.0):
-            print("ClipVault started but did not become ready on D-Bus in time.")
-            print("Try: systemctl --user status clipvault")
+        if not _start_daemon():
+            return 1
+    elif not _wait_for_daemon(10.0):
+        if _resolve_daemon_pid() is not None or _dbus_name_has_owner():
+            print("ClipVault is running but not ready on D-Bus. Try: clipvault status")
+            return 1
+        # The existing daemon exited while we waited: start a new one.
+        if not _start_daemon():
             return 1
 
     # Prefer "show" on first launch so a hidden window becomes visible
@@ -242,6 +375,7 @@ def autostart_cmd(action: str) -> int:
         if not result["ok"]:
             print(f"Failed ({result['method']}): {result['detail']}")
             return 1
+        _save_start_at_login(True)
         print(f"Start at login enabled ({result['method']})")
         return 0
     if action in ("off", "disable"):
@@ -249,6 +383,7 @@ def autostart_cmd(action: str) -> int:
         if not result["ok"]:
             print(f"Failed ({result['method']}): {result['detail']}")
             return 1
+        _save_start_at_login(False)
         print(f"Start at login disabled ({result['method']})")
         return 0
     print(f"Unknown autostart action: {action}")
@@ -271,18 +406,22 @@ def stop_daemon():
         try:
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
             subprocess.run(["kill", str(pid)], check=True)
-            # Wait briefly for clean exit / PID file removal
-            for _ in range(20):
+            # Wait for a clean exit (the daemon removes its own PID file)
+            for _ in range(50):
                 if not pid_is_alive(pid):
                     break
                 time.sleep(0.1)
-            print(f"Stopped ClipVault daemon (PID {pid})")
-            stopped = True
         except Exception as e:
             print(f"Failed to stop daemon PID {pid}: {e}")
             return 1
+        if pid_is_alive(pid):
+            # Keep its PID file: a new daemon must not start next to it.
+            print(f"ClipVault daemon (PID {pid}) did not exit within 5 s; it is still running")
+            return 1
+        print(f"Stopped ClipVault daemon (PID {pid})")
+        stopped = True
 
-    remove_pid_file()
+    _remove_stale_pid_files()
     if stopped:
         return 0
 
@@ -337,25 +476,42 @@ def _print_tray_status() -> None:
                 print(f"Tray helper log: {log}")
 
 
+def _pid_in_unit(pid: int) -> bool | None:
+    """True if ``pid`` runs inside clipvault.service (its cgroup); None if unknown."""
+    try:
+        text = Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    return any(line.endswith("/clipvault.service") for line in text.splitlines())
+
+
 def status():
-    # Prefer systemd status when the user unit is active
-    if _systemd_is_active():
-        pid = _resolve_daemon_pid()
-        if pid is not None:
+    pid = _resolve_daemon_pid()
+    if pid is not None:
+        in_unit = _pid_in_unit(pid)
+        if in_unit:
             print(f"ClipVault daemon is running (systemd, PID {pid})")
+        elif in_unit is False and _on_host():
+            print(
+                f"ClipVault daemon is running (PID {pid}) outside clipvault.service: "
+                "no network sandbox"
+            )
+            if _systemd_unit_available():
+                print("Move it under the service: clipvault stop && clipvault launch")
+            else:
+                print("clipvault.service is not installed")
         else:
-            print("ClipVault daemon is running (systemd)")
+            print(f"ClipVault daemon is running (PID {pid})")
         _print_tray_status()
         return 0
 
-    pid = _resolve_daemon_pid()
-    if pid is not None:
-        print(f"ClipVault daemon is running (PID {pid})")
+    if _systemd_is_active():
+        print("ClipVault daemon is running (systemd)")
         _print_tray_status()
         return 0
 
     # Clean any leftover stale files
-    remove_pid_file()
+    _remove_stale_pid_files()
     print("ClipVault daemon is not running")
     return 1
 
@@ -479,9 +635,14 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("start", help="Start the daemon")
-    sub.add_parser(
+    launch_p = sub.add_parser(
         "launch",
         help="Start the daemon if needed (single-instance), then show the popup",
+    )
+    launch_p.add_argument(
+        "--autostart",
+        action="store_true",
+        help="Login start: start clipvault.service if installed; never show the popup",
     )
     sub.add_parser("show", help="Toggle clipboard history window (via D-Bus)")
     sub.add_parser("stop", help="Stop the daemon")
@@ -519,6 +680,8 @@ def main():
 
         return daemon_main()
     if args.command == "launch":
+        if args.autostart:
+            return autostart_launch()
         return launch_app()
     if args.command == "show":
         return show_window()

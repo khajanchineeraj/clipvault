@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from . import APP_ID
@@ -79,6 +82,24 @@ def _clipvault_bin() -> str:
     return "clipvault"
 
 
+def _atomic_write(path: Path, content: str) -> None:
+    """Write a uniquely named temp file and rename it over ``path``.
+
+    A failed write keeps the old file, and concurrent writers never commit
+    each other's file.
+    """
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+
 def _write_xdg_autostart(enabled: bool) -> None:
     path = _xdg_autostart_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,27 +113,47 @@ def _write_xdg_autostart(enabled: bool) -> None:
             except OSError as e:
                 logger.warning("Could not remove %s: %s", legacy_path, e)
 
-    exe = f"{_clipvault_bin()} launch"
+    # --autostart starts clipvault.service (idempotent, so no login race).
+    exe = f"{_clipvault_bin()} launch --autostart"
     enabled_flag = "true" if enabled else "false"
-    path.write_text(
-        "\n".join(
-            [
-                "[Desktop Entry]",
-                "Type=Application",
-                "Name=ClipVault (Autostart)",
-                "Comment=Start ClipVault clipboard daemon at login",
-                f"Exec={exe}",
-                "Terminal=false",
-                "NoDisplay=true",
-                f"Hidden={'false' if enabled else 'true'}",
-                f"X-GNOME-Autostart-enabled={enabled_flag}",
-                "StartupNotify=false",
-                "X-GNOME-Autostart-Phase=Application",
-                "",
-            ]
-        ),
-        encoding="utf-8",
+    content = "\n".join(
+        [
+            "[Desktop Entry]",
+            "Type=Application",
+            "Name=ClipVault (Autostart)",
+            "Comment=Start ClipVault clipboard daemon at login",
+            f"Exec={exe}",
+            "Terminal=false",
+            "NoDisplay=true",
+            f"Hidden={'false' if enabled else 'true'}",
+            f"X-GNOME-Autostart-enabled={enabled_flag}",
+            "StartupNotify=false",
+            "X-GNOME-Autostart-Phase=Application",
+            "",
+        ]
     )
+    _atomic_write(path, content)
+
+
+def upgrade_user_autostart() -> bool:
+    """Point an older per-user autostart entry at ``launch --autostart``.
+
+    Entries written before CV-17 run plain ``clipvault launch``, which races
+    clipvault.service at login (and shadows the packaged entry). Only the
+    ``Exec=`` line changes, so the on/off state and any other keys (e.g.
+    ``OnlyShowIn=``) stay. Returns True if the file was rewritten.
+    """
+    path = _xdg_autostart_path()
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8", errors="replace")
+    new_text, n = re.subn(
+        r"(?m)^(Exec=\S*clipvault launch)[ \t]*$", r"\1 --autostart", text, count=1
+    )
+    if n == 0:
+        return False
+    _atomic_write(path, new_text)
+    return True
 
 
 def set_enabled(enabled: bool) -> dict:

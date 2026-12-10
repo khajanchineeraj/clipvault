@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **855** tests.
+Total: **896** tests.
 
 | Test | Description |
 |------|-------------|
@@ -21,8 +21,14 @@ Total: **855** tests.
 | `tests.test_autoclear.TestAutoClearManager.test_countdown_callback` | test countdown callback |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_enable_disable_round_trip` | test enable disable round trip |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_removes_legacy_autostart_names` | test removes legacy autostart names |
+| `tests.test_autostart.TestSystemdAutostart.test_systemd_mirror_runs_autostart_mode` | test systemd mirror runs autostart mode |
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_enable_path` | test systemd enable path |
 | `tests.test_autostart.TestSystemdAutostart.test_cli_autostart_on_off` | test cli autostart on off |
+| `tests.test_autostart.TestUpgradeUserAutostart.test_old_entry_is_upgraded_and_keeps_its_state` | test old entry is upgraded and keeps its state |
+| `tests.test_autostart.TestUpgradeUserAutostart.test_upgrade_keeps_other_keys` | test upgrade keeps other keys |
+| `tests.test_autostart.TestUpgradeUserAutostart.test_current_or_foreign_entries_are_left_alone` | test current or foreign entries are left alone |
+| `tests.test_autostart.TestAtomicWrite.test_failed_write_keeps_the_old_entry` | test failed write keeps the old entry |
+| `tests.test_autostart.TestUniqueTempFile.test_interleaved_writers_each_commit_their_own_entry` | Writer A's rename must not publish writer B's bytes (or fail). |
 | `tests.test_bundle_whats_new.TestCurrentVersion.test_works_without_tomllib` | Python 3.10 has no tomllib; the bundler must still read the version. |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_extracts_section` | test extracts section |
 | `tests.test_changelog_excerpt.TestChangelogExcerpt.test_missing_version_fallback` | test missing version fallback |
@@ -116,7 +122,15 @@ Total: **855** tests.
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_systemd` | test stop via systemd |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_systemd_fails` | test stop systemd fails |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_pid_kill` | test stop via pid kill |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_fails_when_daemon_does_not_exit` | test stop fails when daemon does not exit |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stale_cleanup_keeps_a_live_replacements_pid_file` | stop must not unlink a PID file a new daemon claimed meanwhile. |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_pid_kill_fails` | test stop pid kill fails |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_says_when_daemon_runs_outside_unit` | test status says when daemon runs outside unit |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_managed_daemon` | test status managed daemon |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_reports_outside_daemon_when_unit_missing` | test status reports outside daemon when unit missing |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_unknown_cgroup_or_app_sandbox_is_plain` | test status unknown cgroup or app sandbox is plain |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_on_host_uses_sandbox_detection` | test on host uses sandbox detection |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_pid_in_unit_reads_cgroup` | test pid in unit reads cgroup |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_with_pid` | test status systemd with pid |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_without_pid` | test status systemd without pid |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_print_tray_status_running` | test print tray status running |
@@ -278,6 +292,7 @@ Total: **855** tests.
 | `tests.test_desktop_cleanup.TestCleanupLegacy.test_noop_when_absent` | test noop when absent |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_source_desktop_exec_is_launch` | test source desktop exec is launch |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_helper_is_nodisplay` | test autostart helper is nodisplay |
+| `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_autostart_entries_defer_to_the_unit` | Packaged and install.sh entries run `launch --autostart`, which starts |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_build_deb_does_not_symlink_clipvault_desktop` | test build deb does not symlink clipvault desktop |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_install_sh_removes_legacy` | test install sh removes legacy |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_exactly_one_visible_desktop_in_data` | test exactly one visible desktop in data |
@@ -390,10 +405,34 @@ Total: **855** tests.
 | `tests.test_incognito.TestIncognitoTimer.test_status_dict` | test status dict |
 | `tests.test_incognito.TestIncognitoTimer.test_format_mmss` | test format mmss |
 | `tests.test_launch.TestLaunchApp.test_launch_when_already_running` | test launch when already running |
+| `tests.test_launch.TestLaunchApp.test_unit_start_waits_passively` | test unit start waits passively |
 | `tests.test_launch.TestLaunchApp.test_launch_spawns_then_shows` | test launch spawns then shows |
 | `tests.test_launch.TestLaunchApp.test_launch_falls_back_to_systemd_on_spawn_error` | test launch falls back to systemd on spawn error |
 | `tests.test_launch.TestLaunchApp.test_launch_fails_when_daemon_never_ready` | test launch fails when daemon never ready |
+| `tests.test_launch.TestLaunchApp.test_launch_without_unit_spawns_only` | No unit: spawn directly and never race a parallel systemctl start. |
+| `tests.test_launch.TestLaunchApp.test_launch_with_unit_starts_unit_not_spawn` | Unit present: the daemon must start inside clipvault.service. |
+| `tests.test_launch.TestLaunchApp.test_launch_without_unit_warns_on_host_only` | test launch without unit warns on host only |
+| `tests.test_launch.TestLaunchApp.test_launch_unit_fails_falls_back_to_spawn_with_warning` | test launch unit fails falls back to spawn with warning |
+| `tests.test_launch.TestLaunchApp.test_launch_unit_late_owner_skips_spawn` | test launch unit late owner skips spawn |
+| `tests.test_launch.TestLaunchApp.test_launch_pid_alive_but_never_ready` | test launch pid alive but never ready |
+| `tests.test_launch.TestLaunchApp.test_launch_restarts_when_existing_daemon_exits_during_wait` | test launch restarts when existing daemon exits during wait |
 | `tests.test_launch.TestLaunchApp.test_main_launch_subcommand` | test main launch subcommand |
+| `tests.test_launch.TestAutostartLaunch.test_start_at_login_off_does_nothing` | test start at login off does nothing |
+| `tests.test_launch.TestAutostartLaunch.test_with_unit_starts_the_unit_only` | Idempotent unit start: no race with the unit, works without the target. |
+| `tests.test_launch.TestAutostartLaunch.test_with_unit_start_failure_does_not_spawn` | test with unit start failure does not spawn |
+| `tests.test_launch.TestAutostartLaunch.test_without_unit_spawns_and_never_shows_popup` | Real readiness wait: a live PID without the bus name must not send `show`. |
+| `tests.test_launch.TestAutostartLaunch.test_without_unit_spawn_errors` | test without unit spawn errors |
+| `tests.test_launch.TestAutostartLaunch.test_already_running_does_nothing` | test already running does nothing |
+| `tests.test_launch.TestAutostartLaunch.test_main_launch_autostart_flag` | test main launch autostart flag |
+| `tests.test_launch.TestStartAtLoginPreference.test_cli_on_after_preferences_off_starts_at_login` | test cli on after preferences off starts at login |
+| `tests.test_launch.TestStartAtLoginPreference.test_save_failure_only_warns` | test save failure only warns |
+| `tests.test_launch.TestStartAtLoginPreference.test_preference_read_from_config` | test preference read from config |
+| `tests.test_launch.TestUpgradeFromCli.test_launch_migrates_the_user_entry_outside_the_unit` | The unit's ProtectHome blocks ~/.config/autostart; the CLI must migrate. |
+| `tests.test_launch.TestUpgradeFromCli.test_migration_errors_are_ignored` | test migration errors are ignored |
+| `tests.test_launch.TestSystemdHelpers.test_reset_failed_only_when_failed` | test reset failed only when failed |
+| `tests.test_launch.TestSystemdHelpers.test_reset_failed_skips_healthy_unit` | test reset failed skips healthy unit |
+| `tests.test_launch.TestSystemdHelpers.test_reset_failed_without_systemctl` | test reset failed without systemctl |
+| `tests.test_launch.TestSystemdHelpers.test_unit_available_delegates_to_autostart` | test unit available delegates to autostart |
 | `tests.test_lock.TestLockDefaultPath.test_default_lock_file_honours_xdg_config_home` | test default lock file honours xdg config home |
 | `tests.test_lock.TestLegacyLockCarryOver.test_enabled_legacy_lock_is_copied_and_stays_locked` | test enabled legacy lock is copied and stays locked |
 | `tests.test_lock.TestLegacyLockCarryOver.test_existing_xdg_lock_file_wins_over_legacy` | test existing xdg lock file wins over legacy |
@@ -572,6 +611,8 @@ Total: **855** tests.
 | `tests.test_packaging_sandbox.TestFlatpakManifest.test_no_network_finish_args` | test no network finish args |
 | `tests.test_packaging_sandbox.TestFlatpakManifest.test_runtime_gnome_stable` | test runtime gnome stable |
 | `tests.test_packaging_sandbox.TestSnapcraft.test_strict_and_no_network_plugs` | test strict and no network plugs |
+| `tests.test_packaging_sandbox.TestSystemdUserUnit.test_already_running_exit_is_not_a_crash` | A second instance must not restart-loop the unit into its start limit. |
+| `tests.test_packaging_sandbox.TestSystemdUserUnit.test_already_running_status_matches_units` | test already running status matches units |
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_no_capability_directives_a_user_manager_cannot_apply` | test no capability directives a user manager cannot apply |
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_keeps_hardening_and_no_network` | test keeps hardening and no network |
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_start_limit_stops_a_crash_loop` | test start limit stops a crash loop |

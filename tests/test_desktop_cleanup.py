@@ -118,6 +118,19 @@ class TestPackagingNoDuplicateDesktop(unittest.TestCase):
         self.assertIn("NoDisplay=true", text)
         self.assertIn("X-GNOME-Autostart-enabled=true", text)
 
+    def test_autostart_entries_defer_to_the_unit(self):
+        """Packaged and install.sh entries run `launch --autostart`, which starts
+        clipvault.service (idempotent, no race). They are never hidden, so a
+        login start survives a failed unit enable (postinst ignores it)."""
+        root = Path(__file__).resolve().parents[1]
+        packaged = (root / "data" / f"{APP_ID}-autostart.desktop").read_text(encoding="utf-8")
+        install = (root / "install.sh").read_text(encoding="utf-8")
+        install_entry = install.split('-autostart.desktop" << EOF', 1)[1].split("\nEOF\n", 1)[0]
+        for name, text in (("packaged", packaged), ("install.sh", install_entry)):
+            self.assertRegex(text, r"(?m)^Exec=\S*clipvault launch --autostart$", msg=name)
+            self.assertNotIn("HiddenUnderSystemd", text, msg=name)
+        self.assertNotIn("HiddenUnderSystemd", install)
+
     def test_build_deb_does_not_symlink_clipvault_desktop(self):
         root = Path(__file__).resolve().parents[1]
         script = (root / "scripts" / "build_deb.sh").read_text(encoding="utf-8")

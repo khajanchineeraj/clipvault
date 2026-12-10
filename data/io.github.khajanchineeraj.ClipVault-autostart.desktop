@@ -2,7 +2,9 @@
 Type=Application
 Name=ClipVault (Autostart)
 Comment=Start ClipVault clipboard daemon at login
-Exec=clipvault launch
+# --autostart starts clipvault.service when it is installed (idempotent, so it
+# cannot race the unit's own login start) and never shows the popup.
+Exec=clipvault launch --autostart
 Terminal=false
 NoDisplay=true
 Hidden=false

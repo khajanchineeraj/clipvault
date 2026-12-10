@@ -23,7 +23,7 @@ from .lock import LockManager
 from .memory_store import MemorySensitiveStore
 from .monitor import ClipboardMonitor
 from .panic import PanicWipe
-from .paths import claim_pid_file, pid_file_path, remove_pid_file
+from .paths import EXIT_ALREADY_RUNNING, claim_pid_file, pid_file_path, remove_pid_file
 from .sandbox import detect_sandbox, probe_wl_paste, request_background_portal
 from .secrets import SecretDetector
 from .storage import ClipboardStorage
@@ -557,7 +557,7 @@ class ClipVaultDaemon:
         # Do not run full stop() — another process owns the PID file / monitors.
         self._stopped = True
         self._pid_claimed = False
-        sys.exit(1)
+        sys.exit(EXIT_ALREADY_RUNNING)
 
     def _tick_auto_lock(self):
         self.lock_mgr.check_auto_lock()
@@ -613,7 +613,7 @@ def main():
             "Stop it with: clipvault stop  OR  systemctl --user stop clipvault",
             file=sys.stderr,
         )
-        sys.exit(1)
+        sys.exit(EXIT_ALREADY_RUNNING)
     logging.getLogger(__name__).info(msg)
     try:
         ClipVaultDaemon().start(pid_already_claimed=True)

@@ -79,6 +79,7 @@ class TestCliHelpers(unittest.TestCase):
         with (
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=12345),
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._pid_in_unit", return_value=None),
         ):
             self.assertEqual(cli.status(), 0)
 
@@ -86,7 +87,7 @@ class TestCliHelpers(unittest.TestCase):
         with (
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
-            mock.patch("clipvault.cli.remove_pid_file"),
+            mock.patch("clipvault.cli._remove_stale_pid_files"),
         ):
             self.assertEqual(cli.status(), 1)
 
@@ -94,7 +95,7 @@ class TestCliHelpers(unittest.TestCase):
         with (
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
-            mock.patch("clipvault.cli.remove_pid_file"),
+            mock.patch("clipvault.cli._remove_stale_pid_files"),
         ):
             self.assertEqual(cli.stop_daemon(), 0)
 
