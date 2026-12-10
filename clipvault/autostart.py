@@ -79,12 +79,7 @@ def _clipvault_bin() -> str:
     return "clipvault"
 
 
-def _write_xdg_autostart(enabled: bool, *, hidden_under_systemd: bool = False) -> None:
-    """Write the XDG autostart entry.
-
-    ``hidden_under_systemd`` marks it as a mirror of the user unit: GNOME then
-    skips it in systemd sessions, so it cannot race clipvault.service.
-    """
+def _write_xdg_autostart(enabled: bool) -> None:
     path = _xdg_autostart_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     # Remove legacy visible autostart names that duplicated the launcher
@@ -97,7 +92,8 @@ def _write_xdg_autostart(enabled: bool, *, hidden_under_systemd: bool = False) -
             except OSError as e:
                 logger.warning("Could not remove %s: %s", legacy_path, e)
 
-    exe = f"{_clipvault_bin()} launch"
+    # --autostart does nothing when clipvault.service is enabled (no login race).
+    exe = f"{_clipvault_bin()} launch --autostart"
     enabled_flag = "true" if enabled else "false"
     path.write_text(
         "\n".join(
@@ -113,12 +109,29 @@ def _write_xdg_autostart(enabled: bool, *, hidden_under_systemd: bool = False) -
                 f"X-GNOME-Autostart-enabled={enabled_flag}",
                 "StartupNotify=false",
                 "X-GNOME-Autostart-Phase=Application",
-                *(["X-GNOME-HiddenUnderSystemd=true"] if hidden_under_systemd else []),
                 "",
             ]
         ),
         encoding="utf-8",
     )
+
+
+def upgrade_user_autostart() -> bool:
+    """Point an older per-user autostart entry at ``launch --autostart``.
+
+    Entries written before CV-17 run plain ``clipvault launch``, which races
+    clipvault.service at login (and shadows the packaged entry). Keeps the
+    entry's on/off state. Returns True if the file was rewritten.
+    """
+    path = _xdg_autostart_path()
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8", errors="replace")
+    exec_lines = [ln for ln in text.splitlines() if ln.startswith("Exec=")]
+    if not exec_lines or not exec_lines[0].rstrip().endswith(" launch"):
+        return False
+    _write_xdg_autostart(_xdg_autostart_enabled())
+    return True
 
 
 def set_enabled(enabled: bool) -> dict:
@@ -141,7 +154,7 @@ def set_enabled(enabled: bool) -> dict:
             }
         # Keep XDG file in sync as a NoDisplay fallback mirror
         try:
-            _write_xdg_autostart(enabled, hidden_under_systemd=True)
+            _write_xdg_autostart(enabled)
         except OSError as e:
             logger.debug("Could not mirror XDG autostart: %s", e)
         return {"ok": True, "method": "systemd", "detail": action}

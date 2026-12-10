@@ -155,6 +155,60 @@ class TestLaunchApp(unittest.TestCase):
             launch.assert_called_once()
 
 
+class TestAutostartLaunch(unittest.TestCase):
+    def test_does_nothing_when_unit_enabled(self):
+        with (
+            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=True),
+            mock.patch("clipvault.cli._start_daemon") as start,
+            mock.patch("clipvault.cli._dbus_activate") as act,
+        ):
+            self.assertEqual(cli.autostart_launch(), 0)
+        start.assert_not_called()
+        act.assert_not_called()
+
+    def test_starts_daemon_without_popup_when_unit_not_enabled(self):
+        with (
+            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=False),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._start_daemon", return_value=True) as start,
+            mock.patch("clipvault.cli._dbus_activate") as act,
+        ):
+            self.assertEqual(cli.autostart_launch(), 0)
+        start.assert_called_once()
+        act.assert_not_called()
+
+    def test_already_running_or_start_failure(self):
+        with (
+            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=False),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
+            mock.patch("clipvault.cli._start_daemon") as start,
+        ):
+            self.assertEqual(cli.autostart_launch(), 0)
+        start.assert_not_called()
+        with (
+            mock.patch("clipvault.cli._systemd_unit_enabled", return_value=False),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._start_daemon", return_value=False),
+        ):
+            self.assertEqual(cli.autostart_launch(), 1)
+
+    def test_main_launch_autostart_flag(self):
+        with (
+            mock.patch("clipvault.cli.autostart_launch", return_value=0) as auto,
+            mock.patch("clipvault.cli.launch_app") as launch,
+            mock.patch("sys.argv", ["clipvault", "launch", "--autostart"]),
+        ):
+            self.assertEqual(cli.main(), 0)
+        auto.assert_called_once()
+        launch.assert_not_called()
+
+    def test_unit_enabled_delegates_to_autostart(self):
+        with mock.patch("clipvault.autostart._systemd_is_enabled", return_value=True):
+            self.assertTrue(cli._systemd_unit_enabled())
+
+
 class TestSystemdHelpers(unittest.TestCase):
     def test_reset_failed_only_when_failed(self):
         failed = mock.Mock(returncode=0)

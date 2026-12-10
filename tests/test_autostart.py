@@ -33,9 +33,8 @@ class TestXdgAutostartRoundTrip(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("NoDisplay=true", text)
                 self.assertIn("X-GNOME-Autostart-enabled=true", text)
-                # Only autostart method here: GNOME must not skip it.
                 self.assertNotIn("X-GNOME-HiddenUnderSystemd", text)
-                self.assertIn("clipvault launch", text)
+                self.assertIn("Exec=/usr/bin/clipvault launch --autostart\n", text)
 
                 result = autostart_mod.set_enabled(False)
                 self.assertTrue(result["ok"])
@@ -62,7 +61,7 @@ class TestXdgAutostartRoundTrip(unittest.TestCase):
 
 
 class TestSystemdAutostart(unittest.TestCase):
-    def test_systemd_mirror_is_hidden_under_systemd(self):
+    def test_systemd_mirror_runs_autostart_mode(self):
         with tempfile.TemporaryDirectory() as td:
             config_home = Path(td) / "config"
             with (
@@ -73,8 +72,11 @@ class TestSystemdAutostart(unittest.TestCase):
             ):
                 run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
                 self.assertTrue(autostart_mod.set_enabled(True)["ok"])
-            path = config_home / "autostart" / f"{APP_ID}-autostart.desktop"
-            self.assertIn("X-GNOME-HiddenUnderSystemd=true", path.read_text(encoding="utf-8"))
+            text = (config_home / "autostart" / f"{APP_ID}-autostart.desktop").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("Exec=clipvault launch --autostart\n", text)
+            self.assertNotIn("HiddenUnderSystemd", text)
 
     def test_systemd_enable_path(self):
         with (
@@ -105,3 +107,44 @@ class TestSystemdAutostart(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUpgradeUserAutostart(unittest.TestCase):
+    def _run(self, content: str | None) -> tuple[bool, str | None]:
+        with tempfile.TemporaryDirectory() as td:
+            config_home = Path(td) / "config"
+            path = config_home / "autostart" / f"{APP_ID}-autostart.desktop"
+            if content is not None:
+                path.parent.mkdir(parents=True)
+                path.write_text(content, encoding="utf-8")
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}),
+                mock.patch.object(
+                    autostart_mod, "_clipvault_bin", return_value="/usr/bin/clipvault"
+                ),
+            ):
+                changed = autostart_mod.upgrade_user_autostart()
+            return changed, path.read_text(encoding="utf-8") if path.exists() else None
+
+    def test_old_entry_is_upgraded_and_keeps_its_state(self):
+        for enabled in ("true", "false"):
+            old = (
+                "[Desktop Entry]\nType=Application\nExec=/usr/bin/clipvault launch\n"
+                f"Hidden={'false' if enabled == 'true' else 'true'}\n"
+                f"X-GNOME-Autostart-enabled={enabled}\n"
+            )
+            changed, text = self._run(old)
+            self.assertTrue(changed)
+            self.assertIn("Exec=/usr/bin/clipvault launch --autostart\n", text)
+            self.assertIn(f"X-GNOME-Autostart-enabled={enabled}", text)
+
+    def test_current_or_foreign_entries_are_left_alone(self):
+        for content in (
+            None,
+            "[Desktop Entry]\nExec=/usr/bin/clipvault launch --autostart\n",
+            "[Desktop Entry]\nExec=something-else\n",
+            "[Desktop Entry]\nName=no exec\n",
+        ):
+            changed, text = self._run(content)
+            self.assertFalse(changed)
+            self.assertEqual(text, content)

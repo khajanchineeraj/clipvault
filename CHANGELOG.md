@@ -6,7 +6,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Security
 
-- The daemon now runs inside `clipvault.service`, with its network sandbox (`IPAddressDeny=any`, `RestrictAddressFamilies=AF_UNIX`), in more cases. `clipvault launch` starts it through the user unit when the unit exists, and starts it directly only as a fallback, with a warning. At login, the autostart entry no longer races the unit. `clipvault status` says when the running daemon is outside the unit. Starting from the app grid or Super+V while the daemon is stopped still starts it outside the unit (D-Bus activation) (CV-17)
+- The daemon now runs inside `clipvault.service`, with its network sandbox (`IPAddressDeny=any`, `RestrictAddressFamilies=AF_UNIX`), in more cases. `clipvault launch` starts it through the user unit when the unit exists, and starts it directly only as a fallback, with a warning. At login, the autostart entry (now `clipvault launch --autostart`) does nothing when the unit is enabled, so it no longer races the unit, and it never opens the popup; older per-user entries are updated when the daemon starts. `clipvault status` says when the running daemon is outside the unit. Starting from the app grid or Super+V while the daemon is stopped still starts it outside the unit (D-Bus activation) (CV-17)
 
 ### Fixed
 

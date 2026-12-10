@@ -210,6 +210,8 @@ fi
 if [[ -f /etc/xdg/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop ]]; then
   grep -q 'NoDisplay=true' /etc/xdg/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop \
     || { echo "ERROR: autostart desktop missing NoDisplay=true"; exit 1; }
+  grep -Eq '^Exec=(/usr/bin/)?clipvault launch --autostart$' /etc/xdg/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop \
+    || { echo "ERROR: autostart desktop must run clipvault launch --autostart"; exit 1; }
 fi
 echo "DESKTOP ENTRIES OK (single visible launcher)"
 

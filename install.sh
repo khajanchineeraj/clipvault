@@ -143,19 +143,13 @@ cat > "$AUTOSTART_DIR/${APP_ID}-autostart.desktop" << EOF
 Type=Application
 Name=ClipVault (Autostart)
 Comment=Start ClipVault clipboard daemon at login
-Exec=$BIN_DIR/clipvault launch
+Exec=$BIN_DIR/clipvault launch --autostart
 Terminal=false
 NoDisplay=true
 Hidden=false
 X-GNOME-Autostart-enabled=true
 StartupNotify=false
 EOF
-# With the unit enabled, it starts the daemon at login (with its network
-# sandbox); GNOME then skips this entry so the two cannot race. Without the
-# unit, this entry is the only login start, so keep it visible to GNOME.
-if [ "$UNIT_ENABLED" = 1 ]; then
-    echo "X-GNOME-HiddenUnderSystemd=true" >> "$AUTOSTART_DIR/${APP_ID}-autostart.desktop"
-fi
 
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"

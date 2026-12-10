@@ -118,24 +118,18 @@ class TestPackagingNoDuplicateDesktop(unittest.TestCase):
         self.assertIn("NoDisplay=true", text)
         self.assertIn("X-GNOME-Autostart-enabled=true", text)
 
-    def test_autostart_entries_skip_under_systemd(self):
-        """The unit starts the daemon; the autostart entry must not race it."""
+    def test_autostart_entries_defer_to_the_unit(self):
+        """Packaged and install.sh entries run `launch --autostart`, which does
+        nothing when clipvault.service is enabled. They are never hidden, so a
+        login start survives a failed unit enable (postinst ignores it)."""
         root = Path(__file__).resolve().parents[1]
-        auto = root / "data" / f"{APP_ID}-autostart.desktop"
-        self.assertIn("X-GNOME-HiddenUnderSystemd=true", auto.read_text(encoding="utf-8"))
+        packaged = (root / "data" / f"{APP_ID}-autostart.desktop").read_text(encoding="utf-8")
         install = (root / "install.sh").read_text(encoding="utf-8")
-        self.assertIn("X-GNOME-HiddenUnderSystemd=true", install)
-
-    def test_install_hides_autostart_only_when_unit_enabled(self):
-        """Without an enabled unit the autostart entry is the only login start."""
-        root = Path(__file__).resolve().parents[1]
-        install = (root / "install.sh").read_text(encoding="utf-8")
-        heredoc = install.split('-autostart.desktop" << EOF', 1)[1].split("\nEOF\n", 1)[0]
-        self.assertNotIn("HiddenUnderSystemd", heredoc)
-        self.assertRegex(
-            install,
-            r'if \[ "\$UNIT_ENABLED" = 1 \]; then\n\s+echo "X-GNOME-HiddenUnderSystemd=true"',
-        )
+        install_entry = install.split('-autostart.desktop" << EOF', 1)[1].split("\nEOF\n", 1)[0]
+        for name, text in (("packaged", packaged), ("install.sh", install_entry)):
+            self.assertRegex(text, r"(?m)^Exec=\S*clipvault launch --autostart$", msg=name)
+            self.assertNotIn("HiddenUnderSystemd", text, msg=name)
+        self.assertNotIn("HiddenUnderSystemd", install)
 
     def test_build_deb_does_not_symlink_clipvault_desktop(self):
         root = Path(__file__).resolve().parents[1]

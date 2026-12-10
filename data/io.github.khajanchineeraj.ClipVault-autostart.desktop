@@ -2,13 +2,12 @@
 Type=Application
 Name=ClipVault (Autostart)
 Comment=Start ClipVault clipboard daemon at login
-Exec=clipvault launch
+# --autostart does nothing when clipvault.service is enabled (it starts the
+# daemon with its network sandbox), so the two cannot race at login.
+Exec=clipvault launch --autostart
 Terminal=false
 NoDisplay=true
 Hidden=false
 X-GNOME-Autostart-enabled=true
 StartupNotify=false
 X-GNOME-Autostart-Phase=Application
-# Under a systemd session clipvault.service starts the daemon (with its network
-# sandbox); skip this entry so it cannot race the unit and spawn outside it.
-X-GNOME-HiddenUnderSystemd=true

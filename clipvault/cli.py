@@ -255,11 +255,31 @@ def _start_daemon() -> bool:
     return True
 
 
+def _systemd_unit_enabled() -> bool:
+    from .autostart import _systemd_is_enabled
+
+    return _systemd_is_enabled()
+
+
+def autostart_launch() -> int:
+    """Login start from the XDG autostart entry (``clipvault launch --autostart``).
+
+    When clipvault.service is enabled it starts the daemon at login (with its
+    network sandbox), so do nothing: running too would race the unit. Otherwise
+    start the daemon (unit first). Never show the popup at login.
+    """
+    if _systemd_unit_enabled():
+        return 0
+    if _dbus_name_has_owner() or _resolve_daemon_pid() is not None:
+        return 0
+    return 0 if _start_daemon() else 1
+
+
 def launch_app():
     """Ensure the daemon is running (single-instance), then show the popup.
 
-    Used by the autostart entry and ``clipvault launch``. Starts the daemon via
-    the user unit when it exists (see ``_start_daemon``).
+    Used by the application launcher and ``clipvault launch``. Starts the
+    daemon via the user unit when it exists (see ``_start_daemon``).
     """
     if _dbus_name_has_owner():
         if _dbus_activate("toggle") or _dbus_activate("show"):
@@ -555,9 +575,14 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("start", help="Start the daemon")
-    sub.add_parser(
+    launch_p = sub.add_parser(
         "launch",
         help="Start the daemon if needed (single-instance), then show the popup",
+    )
+    launch_p.add_argument(
+        "--autostart",
+        action="store_true",
+        help="Login start: do nothing if clipvault.service is enabled; never show the popup",
     )
     sub.add_parser("show", help="Toggle clipboard history window (via D-Bus)")
     sub.add_parser("stop", help="Stop the daemon")
@@ -595,6 +620,8 @@ def main():
 
         return daemon_main()
     if args.command == "launch":
+        if args.autostart:
+            return autostart_launch()
         return launch_app()
     if args.command == "show":
         return show_window()
