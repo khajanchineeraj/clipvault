@@ -4,6 +4,9 @@ Documentation=https://github.com/khajanchineeraj/clipvault
 After=graphical-session.target
 PartOf=graphical-session.target
 # Stop a crash loop: give up after 5 failed starts in 2 minutes (CV-16).
+# The unit then stays failed until the next login or
+# `systemctl --user reset-failed clipvault.service && systemctl --user start clipvault.service`.
+# Clipboard changes while it is down are not captured afterwards.
 StartLimitIntervalSec=120
 StartLimitBurst=5
 
