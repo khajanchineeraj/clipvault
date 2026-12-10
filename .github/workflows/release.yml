@@ -18,6 +18,11 @@ on:
         description: "Run every check and build the assets, but create no tag or release"
         type: boolean
         default: true
+      commit:
+        description: "Full SHA the dry run tested; required to publish (the run fails if main has moved)"
+        required: false
+        type: string
+        default: ""
 
 permissions: read-all
 
@@ -47,16 +52,29 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Publish only from main
+      - name: Publish only from main, on the tested commit
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
           if [[ "$DRY_RUN" != "true" && "$GITHUB_REF" != "refs/heads/main" ]]; then
             echo "ERROR: a real release must run on main (this run: $GITHUB_REF)" >&2
             exit 1
           fi
+          # Publishing must build the commit the dry run and desktop check used.
+          if [[ "$DRY_RUN" != "true" && -z "$COMMIT" ]]; then
+            echo "ERROR: publishing needs -f commit=<full SHA of the dry run>" >&2
+            exit 1
+          fi
+          if [[ -n "$COMMIT" && "$COMMIT" != "$GITHUB_SHA" ]]; then
+            echo "ERROR: commit input $COMMIT is not this run's commit $GITHUB_SHA" >&2
+            echo "main has moved since the dry run: dry-run and desktop-check again" >&2
+            exit 1
+          fi
           echo "ref=$GITHUB_REF sha=$GITHUB_SHA dry_run=$DRY_RUN"
+          echo "::notice title=Release commit::$GITHUB_SHA (publish with -f commit=$GITHUB_SHA)"
+          echo "Release commit: \`$GITHUB_SHA\`" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Version sync across files
         run: |

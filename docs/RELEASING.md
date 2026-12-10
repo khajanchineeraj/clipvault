@@ -59,12 +59,15 @@ Releases are published only by `.github/workflows/release.yml`, started by hand
    gh run download <run-id> -n release-dry-run -D dist/release-dry-run
    ```
 
+   The run's summary shows the **release commit** (the full SHA it tested).
 3. **Manual desktop check** (section below) with
    `dist/release-dry-run/assets/clipvault_<version>_all.deb`.
-4. **Publish** from the same `main` commit:
+4. **Publish** that same commit. The `commit` input is required, and the run
+   fails if `main` no longer points to it; then dry-run and desktop-check again.
 
    ```bash
-   gh workflow run release.yml --ref main -f version="$VERSION" -f dry_run=false
+   COMMIT=<release commit from the dry run>
+   gh workflow run release.yml --ref main -f version="$VERSION" -f dry_run=false -f commit="$COMMIT"
    ```
 
 What the workflow checks before it creates anything:
