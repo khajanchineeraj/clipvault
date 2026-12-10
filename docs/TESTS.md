@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **816** tests.
+Total: **817** tests.
 
 | Test | Description |
 |------|-------------|
@@ -484,6 +484,7 @@ Total: **816** tests.
 | `tests.test_mutmut_config.TestPreMutation.test_keeps_default_command_for_unknown_file` | test keeps default command for unknown file |
 | `tests.test_mutmut_config.TestPreMutation.test_does_nothing_without_run_mutmut_environment` | test does nothing without run mutmut environment |
 | `tests.test_mutmut_config.TestPreMutation.test_does_nothing_without_coverage_data` | test does nothing without coverage data |
+| `tests.test_mutmut_coverage.TestPerTestContexts.test_shared_line_is_credited_to_every_test` | On Python 3.14 the default sys.monitoring core credited only the first test. |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mask_and_mime_constants` | test mask and mime constants |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_exact_sensitivity_reasons` | test exact sensitivity reasons |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_final_nonsensitive_reason_empty` | test final nonsensitive reason empty |

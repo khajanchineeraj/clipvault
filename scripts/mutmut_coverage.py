@@ -7,17 +7,27 @@ contexts to run only the tests that execute a mutated line. Code that runs
 outside a test (imports, class and module fixtures) keeps the empty context.
 
 Exits non-zero if any test fails, like `coverage run -m unittest discover`.
+
+Coverage runs with its classic C tracer (COVERAGE_CORE=ctrace). On Python 3.14
+its default core is sys.monitoring, which stops watching a line after its first
+hit: a line run by several tests was then credited only to the first, so
+mutmut ran each mutant against one test and ~90 killable mutants "survived".
 """
 
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 
 import coverage
 
+# Per-test contexts need every test that runs a line; see the module docstring.
+CORE = "ctrace"
+
 
 def main() -> int:
+    os.environ["COVERAGE_CORE"] = CORE
     cov = coverage.Coverage(data_file=".coverage")
     cov.erase()
     cov.start()
