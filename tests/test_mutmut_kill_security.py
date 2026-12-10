@@ -452,7 +452,7 @@ class TestLockBehaviour(unittest.TestCase):
 
     def test_constants_defaults(self):
         self.assertEqual(LockManager.MAX_ATTEMPTS, 5)
-        self.assertEqual(LockManager.LOCKOUT_DURATION, 300)
+        self.assertEqual(LockManager.LOCKOUT_DURATIONS, (30, 120, 300))
         lm = LockManager(config_dir=self.root)
         self.assertEqual(lm.auto_lock_minutes, 5)
         self.assertIs(lm.is_locked, False)
@@ -461,6 +461,7 @@ class TestLockBehaviour(unittest.TestCase):
         self.assertEqual(lm.lock_file, self.root / "lock.json")
         self.assertEqual(lm.config_dir, self.root)
         self.assertEqual(lm.lockout_until, 0)
+        self.assertEqual(lm.lockout_count, 0)
         self.assertEqual(lm.failed_attempts, 0)
         sig = inspect.signature(LockManager.enable_lock)
         self.assertIs(sig.parameters["use_system_auth"].default, False)
@@ -474,16 +475,13 @@ class TestLockBehaviour(unittest.TestCase):
             self.assertFalse(ok)
             remaining = LockManager.MAX_ATTEMPTS - (i + 1)
             self.assertEqual(msg, f"Incorrect credential. {remaining} attempts remaining.")
-        ok, msg = lm.unlock("wrong")
-        self.assertFalse(ok)
-        self.assertEqual(
-            msg,
-            f"Too many failed attempts. Locked out for {LockManager.LOCKOUT_DURATION // 60} minutes.",
-        )
-        ok2, msg2 = lm.unlock("1234")
+        with mock.patch("clipvault.lock.time.time", return_value=1_000_000.0):
+            ok, msg = lm.unlock("wrong")
+            self.assertFalse(ok)
+            self.assertEqual(msg, "Too many failed attempts. Try again in 0:30.")
+            ok2, msg2 = lm.unlock("1234")
         self.assertFalse(ok2)
-        self.assertTrue(msg2.startswith("Too many failed attempts. Try again in "))
-        self.assertTrue(msg2.endswith(" seconds."))
+        self.assertEqual(msg2, "Too many failed attempts. Try again in 0:30.")
 
     def test_pin_validation_messages(self):
         lm = LockManager(config_dir=self.root)
@@ -841,11 +839,11 @@ class TestLockMessagesAndPam(unittest.TestCase):
         ):
             for _ in range(LockManager.MAX_ATTEMPTS):
                 self.lm.unlock("0000")
-        with mock.patch("clipvault.lock.time.time", return_value=1_000_030.0):
+        with mock.patch("clipvault.lock.time.time", return_value=1_000_005.5):
             ok, message = self.lm.unlock("1234")
+            self.assertEqual(self.lm.lockout_remaining(), 25)
         self.assertFalse(ok)
-        remaining = LockManager.LOCKOUT_DURATION - 30
-        self.assertEqual(message, f"Too many failed attempts. Try again in {remaining} seconds.")
+        self.assertEqual(message, "Too many failed attempts. Try again in 0:25.")
 
     def test_system_auth_checks_the_current_user(self):
         pam_mod = mock.Mock()

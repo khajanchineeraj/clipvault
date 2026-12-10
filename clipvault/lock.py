@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import time
 from pathlib import Path
@@ -28,9 +29,11 @@ except ImportError:  # pragma: no cover  # argon2-cffi is a required runtime dep
 class LockManager:
     """Manages app lock state and authentication."""
 
-    # Rate limiting
+    # Rate limiting: every MAX_ATTEMPTS wrong credentials in a row lock the
+    # entry for the next duration (30 s, 2 min, then 5 min for every later
+    # lockout). A correct credential resets the escalation. Kept in memory only.
     MAX_ATTEMPTS = 5
-    LOCKOUT_DURATION = 300  # 5 minutes
+    LOCKOUT_DURATIONS = (30, 120, 300)
 
     def __init__(self, config_dir: Path | None = None):
         """Initialize lock manager.
@@ -54,6 +57,7 @@ class LockManager:
         # Rate limiting
         self.failed_attempts = 0
         self.lockout_until = 0
+        self.lockout_count = 0
 
         self._load_config()
 
@@ -172,8 +176,7 @@ class LockManager:
 
         # Check rate limiting
         if self._is_locked_out():
-            remaining = int(self.lockout_until - time.time())
-            return False, f"Too many failed attempts. Try again in {remaining} seconds."
+            return False, self.lockout_message()
 
         # Verify credential
         if self.use_system_auth:
@@ -186,18 +189,19 @@ class LockManager:
             self.last_unlock_time = time.time()
             self.failed_attempts = 0
             self.lockout_until = 0
+            self.lockout_count = 0
             logger.info("App unlocked")
             return True, ""
         else:
             self.failed_attempts += 1
 
             if self.failed_attempts >= self.MAX_ATTEMPTS:
-                self.lockout_until = time.time() + self.LOCKOUT_DURATION
-                logger.warning(f"Max attempts reached, locked out until {self.lockout_until}")
-                return (
-                    False,
-                    f"Too many failed attempts. Locked out for {self.LOCKOUT_DURATION // 60} minutes.",
-                )
+                step = min(self.lockout_count, len(self.LOCKOUT_DURATIONS) - 1)
+                duration = self.LOCKOUT_DURATIONS[step]
+                self.lockout_count += 1
+                self.lockout_until = time.time() + duration
+                logger.warning(f"Max attempts reached, locked out for {duration} s")
+                return False, self.lockout_message()
 
             remaining_attempts = self.MAX_ATTEMPTS - self.failed_attempts
             logger.warning(f"Failed unlock attempt {self.failed_attempts}/{self.MAX_ATTEMPTS}")
@@ -352,6 +356,18 @@ class LockManager:
         self.lockout_until = 0
         self.failed_attempts = 0
         return False
+
+    def lockout_remaining(self) -> int:
+        """Whole seconds left in the current lockout (0 when not locked out)."""
+        if not self._is_locked_out():
+            return 0
+        return math.ceil(self.lockout_until - time.time())
+
+    def lockout_message(self) -> str:
+        """Lock-screen text for the current lockout, e.g. "... Try again in 1:05."."""
+        remaining = self.lockout_remaining()
+        minutes, seconds = divmod(remaining, 60)
+        return f"Too many failed attempts. Try again in {minutes}:{seconds:02d}."
 
     def set_auto_lock_minutes(self, minutes: int):
         """Set auto-lock timeout in minutes.

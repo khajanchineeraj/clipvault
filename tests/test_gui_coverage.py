@@ -303,6 +303,35 @@ class TestGuiCoverage(unittest.TestCase):
         texts = [e.get("text") for e in self.storage.get_history()]
         self.assertIn("keep-me-while-locked", texts)
 
+    def test_lockout_disables_entry_and_counts_down(self):
+        """CV-15: a lockout disables the PIN entry and shows a live countdown."""
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.lock.lock()
+        self.win._update_lock_visibility()
+        now = 1_000_000.0
+        with mock.patch("clipvault.lock.time.time", return_value=now):
+            for _ in range(LockManager.MAX_ATTEMPTS):
+                self.win.unlock_entry.set_text("0000")
+                self.win._on_unlock_activate()
+            self.assertFalse(self.win.unlock_entry.get_sensitive())
+            self.assertFalse(self.win.unlock_btn.get_sensitive())
+            self.assertEqual(self.win.unlock_error.get_label(), self.lock.lockout_message())
+            timer = self.win._lockout_timer
+            self.assertTrue(timer)
+            # Reopening the popup during a lockout keeps the countdown going.
+            self.win._update_lock_visibility()
+            self.assertFalse(self.win.unlock_entry.get_sensitive())
+        with mock.patch("clipvault.lock.time.time", return_value=now + 5):
+            self.assertTrue(self.win._on_lockout_tick())
+            self.assertIn("0:25", self.win.unlock_error.get_label())
+        with mock.patch("clipvault.lock.time.time", return_value=now + 30):
+            self.assertFalse(self.win._on_lockout_tick())
+        GLib.source_remove(timer)  # the real 1 s source; ticks were driven by hand
+        self.assertEqual(self.win._lockout_timer, 0)
+        self.assertTrue(self.win.unlock_entry.get_sensitive())
+        self.assertTrue(self.win.unlock_btn.get_sensitive())
+        self.assertEqual(self.win.unlock_error.get_label(), "")
+
     def test_relative_time_branches(self):
         now = datetime.now()
         self.assertIn("s ago", _relative_time((now - timedelta(seconds=12)).isoformat()))

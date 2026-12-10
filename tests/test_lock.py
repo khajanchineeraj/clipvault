@@ -130,6 +130,53 @@ class TestLockManager(unittest.TestCase):
         self.lock_mgr.unlock("wrong")
         self.assertTrue(self.lock_mgr._is_locked_out())
 
+    def _fail_until_locked_out(self, now):
+        with mock.patch("clipvault.lock.time.time", return_value=now):
+            for _i in range(LockManager.MAX_ATTEMPTS):
+                ok, msg = self.lock_mgr.unlock("wrong")
+                self.assertFalse(ok)
+        return msg
+
+    def test_lockout_escalates_30s_2min_then_5min(self):
+        """CV-15: lockouts grow 30 s -> 2 min -> 5 min and stay at 5 min."""
+        self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
+        now = 1_000_000.0
+        for expected in (30, 120, 300, 300):
+            msg = self._fail_until_locked_out(now)
+            self.assertEqual(self.lock_mgr.lockout_until, now + expected)
+            minutes, seconds = divmod(expected, 60)
+            self.assertEqual(
+                msg, f"Too many failed attempts. Try again in {minutes}:{seconds:02d}."
+            )
+            with mock.patch("clipvault.lock.time.time", return_value=now + expected - 1):
+                self.assertEqual(self.lock_mgr.lockout_remaining(), 1)
+            now += expected
+            with mock.patch("clipvault.lock.time.time", return_value=now):
+                self.assertEqual(self.lock_mgr.lockout_remaining(), 0)
+        self.assertEqual(self.lock_mgr.lockout_count, 4)
+
+    def test_correct_pin_resets_lockout_escalation(self):
+        """CV-15: after a successful unlock the next lockout is 30 s again."""
+        self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
+        now = 1_000_000.0
+        self._fail_until_locked_out(now)
+        now += 30
+        with mock.patch("clipvault.lock.time.time", return_value=now):
+            ok, _msg = self.lock_mgr.unlock("correct")
+        self.assertTrue(ok)
+        self.assertEqual(self.lock_mgr.lockout_count, 0)
+        self.lock_mgr.lock()
+        self._fail_until_locked_out(now)
+        self.assertEqual(self.lock_mgr.lockout_until, now + 30)
+
+    def test_lockout_is_not_persisted(self):
+        """CV-15 decision: the lockout is memory-only; lock.json never stores it."""
+        self.lock_mgr.enable_lock(use_system_auth=False, pin="correct")
+        self._fail_until_locked_out(time.time())
+        saved = self.lock_mgr.lock_file.read_text()
+        self.assertNotIn("lockout", saved)
+        self.assertEqual(LockManager(config_dir=self.config_dir).lockout_remaining(), 0)
+
     def test_lock_and_unlock(self):
         """Test manual locking and unlocking."""
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
