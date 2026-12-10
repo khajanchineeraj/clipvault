@@ -22,6 +22,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10; requires-python is >=3.10
+    tomllib = None  # type: ignore[assignment]
+
 ROOT = Path(__file__).resolve().parents[1]
 _SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
@@ -76,8 +81,13 @@ def plan(version: str, pyproject_version: str, tags: list[str]) -> dict[str, str
 
 
 def _pyproject_version() -> str:
-    # No TOML parser: tomllib is Python 3.11+, and requires-python is >=3.10.
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    if tomllib is not None:
+        try:
+            return str(tomllib.loads(text)["project"]["version"])
+        except (tomllib.TOMLDecodeError, KeyError) as e:
+            raise PlanError(f"no [project] version in pyproject.toml: {e}") from e
+    # Python 3.10 has no TOML parser; CI and releases run 3.11+ and use tomllib.
     project = re.search(r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
     m = re.search(r'^version\s*=\s*"([^"]+)"', project.group(1) if project else "", re.M)
     if not m:

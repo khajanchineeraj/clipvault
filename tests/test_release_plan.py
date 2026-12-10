@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -91,6 +92,21 @@ class TestMain(unittest.TestCase):
         ):
             self.assertEqual(release_plan.main(["0.3.9"]), 1)
         self.assertIn("ERROR: tag v0.3.9 already exists", err.getvalue())
+
+    @unittest.skipIf(
+        release_plan.tomllib is None, "EXPLICIT: Python 3.10 has no tomllib (CI runs 3.11+)"
+    )
+    def test_pyproject_version_is_the_toml_value(self):
+        text = (
+            "[project]\n"
+            'description = """\nversion = "9.9.9"\n"""\n'
+            "version = '0.4.0'\n"
+            '[tool.x]\nversion = "1.0.0"\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "pyproject.toml").write_text(text, encoding="utf-8")
+            with mock.patch.object(release_plan, "ROOT", Path(tmp)):
+                self.assertEqual(release_plan._pyproject_version(), "0.4.0")
 
     def test_reads_pyproject_version(self):
         self.assertIsNotNone(release_plan.parse_version(release_plan._pyproject_version()))
