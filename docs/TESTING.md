@@ -17,7 +17,7 @@ test suite **plus** mutation testing). On GitHub, `ci.yml` runs that test suite
 (without mutmut) on every pull request to `main` and every push to `main`. Exit 0 only when every **required**
 step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
 `CLIPVAULT_CI_QUICK=1` skips mutmut for day-to-day / PR-style checks; mutation
-testing is release/full-ci + weekly only (see below).
+testing is full-ci and major/minor releases only (see below).
 
 ### Run everything in Docker (no host packages)
 
@@ -343,11 +343,15 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
 |------|-----|
 | Full local CI / release | `./scripts/ci_local.sh` (default) → `scripts/run_mutmut.sh`; `release_local.sh` always uses this |
 | Quick / PR-style local | `CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh` — **skips** mutmut |
-| Weekly scheduled GHA | `.github/workflows/mutmut.yml` (Mondays) + `workflow_dispatch` |
-| GHA release | `release.yml` calls `mutmut.yml` as a required job (separate from `test-suite.yml`) |
+| GHA release, major/minor | `release.yml` calls `mutmut.yml` (`workflow_call` only) as a required job; `scripts/release_plan.py` sets `run_mutmut` from the version bump against the latest `v*` tag |
+| GHA release, patch | mutmut is **skipped**; the CI report marks it SKIP ("not run for a patch release") |
+
+There is no scheduled or manual mutmut workflow. `release_plan.py` also
+rejects a release version that is not `MAJOR.MINOR.PATCH`, differs from
+`pyproject.toml`, already has a tag, or is not newer than the latest tag.
 
 - **Command:** `bash scripts/run_mutmut.sh` (full run, every security module;
-  releases and the weekly job use this)
+  major/minor releases use this)
 - **Changed-files mode:** `bash scripts/run_mutmut.sh --changed <ref>` mutates
   only the security modules changed since `<ref>` (committed and uncommitted),
   e.g. `--changed origin/main` before opening a PR. It exits 0 with
@@ -367,7 +371,7 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
   whole set.
 - **Isolation:** runs in throwaway copies of the checkout (tracked + untracked,
   not ignored), one per module, each with an **empty** `.mutmut-cache` and
-  freshly generated coverage, so release and weekly evidence comes only from
+  freshly generated coverage, so release evidence comes only from
   the current tests. The developer checkout is never mutated, restored or
   cleaned. Timeout or suspicious mutants fail the gate. Each module's cache is
   kept as `dist/mutmut-cache-<module>.sqlite`.

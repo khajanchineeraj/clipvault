@@ -100,9 +100,13 @@ Do not add `continue-on-error` to those jobs/steps; do not wrap test commands in
 `|| true`; shell scripts must use `set -euo pipefail`; fail if zero tests are
 collected; treat unexpected skips as failures (only `EXPLICIT: …` skips are
 allowed — Wayland/X11/GUI suites must run in CI, not skip); fail on Python
-tracebacks in smoke logs. The Release workflow `needs:` the reusable test suite
-so a release cannot publish if tests fail. Only build-provenance attestation may
-stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTING.md).
+tracebacks in smoke logs. The Release workflow (`release.yml`, started by hand
+from `main` with a `version` input) first checks the version
+(`scripts/release_plan.py`: `MAJOR.MINOR.PATCH`, equal to `pyproject.toml`,
+no existing tag, newer than the latest `v*` tag), then `needs:` the reusable
+test suite, mutation testing for major/minor releases, and a `.deb` build with
+build-provenance attestation, so a release cannot publish if any of them fail.
+Details: [docs/TESTING.md](docs/TESTING.md).
 
 **Safeguards (required for PRs):**
 
@@ -119,7 +123,8 @@ stay non-fatal while the repo is private. Details: [docs/TESTING.md](docs/TESTIN
    added to a tier. Raise a tier minimum or `.coveragerc` `fail_under` by
    editing it; lowering one needs a stated reason in the PR.
 5. **Mutation testing.** Security-critical modules run under mutmut in
-   **full** `ci_local` / `release_local` and a weekly GHA job — not on every
+   **full** `ci_local` and in `release.yml` for **major and minor** releases
+   only (patch releases skip it; there is no scheduled run) — not on every
    PR or `CLIPVAULT_CI_QUICK=1`. Survivors ≤ `tests/mutmut_threshold.txt`;
    every survivor must be listed in `tests/mutmut_equivalent_survivors.toml`
    with a reason or killed by a **behavioural** test (no source-literal
