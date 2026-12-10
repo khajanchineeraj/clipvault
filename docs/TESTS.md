@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **849** tests.
+Total: **850** tests.
 
 | Test | Description |
 |------|-------------|
@@ -407,6 +407,7 @@ Total: **849** tests.
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_non_object_json_fails_closed` | test non object json fails closed |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_damaged_system_auth_file_does_not_try_pam` | test damaged system auth file does not try pam |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_unreadable_file_fails_closed` | test unreadable file fails closed |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_turning_the_lock_off_or_setting_a_new_pin_recovers` | test turning the lock off or setting a new pin recovers |
 | `tests.test_lock.TestDamagedLockFileFailsClosed.test_new_pin_clears_damage_without_disabling_first` | test new pin clears damage without disabling first |

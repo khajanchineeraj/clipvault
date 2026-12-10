@@ -169,6 +169,11 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
         self.assertTrue(lm.config_damaged)
         self.assertTrue(lm.lock_enabled)
         self.assertTrue(lm.is_locked)
+        self.assertFalse(lm.get_lock_status()["use_system_auth"])
+        self.assertEqual(
+            lm.unlock("1234")[1],
+            "Lock settings are damaged. Turn the lock off in Preferences and set a new PIN.",
+        )
         for pin in ("", "1234", "anything"):
             self.assertEqual(lm.unlock(pin), (False, lock_module.DAMAGED_MESSAGE))
         self.assertEqual(lm.failed_attempts, 0)
@@ -186,6 +191,15 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
     def test_non_object_json_fails_closed(self):
         self.file.write_text('"enabled"')
         self._assert_fails_closed(LockManager(config_dir=self.dir))
+
+    def test_damaged_system_auth_file_does_not_try_pam(self):
+        LockManager(config_dir=self.dir)  # dir exists
+        self.file.write_text('{"enabled": true, "use_system_auth": tru')
+        lm = LockManager(config_dir=self.dir)
+        with mock.patch.object(lm, "_verify_system_auth", return_value=True) as pam:
+            self.assertEqual(lm.unlock("pw"), (False, lock_module.DAMAGED_MESSAGE))
+        pam.assert_not_called()
+        self.assertFalse(lm.get_lock_status()["use_system_auth"])
 
     def test_unreadable_file_fails_closed(self):
         self.file.write_text('{"enabled": false}')
