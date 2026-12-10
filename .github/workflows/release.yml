@@ -1,150 +1,360 @@
 name: Release
 
-# Prefer scripts/release_local.sh when Actions minutes are exhausted.
-# Tag pushes no longer auto-publish (avoids burning the full test suite + builds).
+# The only release path (CV-13). Start it by hand on main:
+#   gh workflow run release.yml -f version=0.4.0 -f dry_run=false
+# Every check runs first; the v<version> tag and the GitHub Release are created
+# only when all pass. A dry run (the default) runs the same checks and builds
+# the same assets, uploads them as a workflow artifact, and creates nothing.
+# Mutation testing runs for major and minor releases only, compared with the
+# latest published release (scripts/release_plan.py).
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version to release, e.g. 0.4.0 (must equal pyproject.toml)"
+        required: true
+        type: string
       dry_run:
-        description: "Build and sign assets but do not create a GitHub Release"
+        description: "Run every check and build the assets, but create no tag or release"
         type: boolean
         default: true
+      commit:
+        description: "Full SHA the dry run tested; required to publish (the run fails if main has moved)"
+        required: false
+        type: string
+        default: ""
 
 permissions: read-all
 
+# One release at a time; never cancel one that is running.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  # Hard-fail: release cannot publish unless every CI test job passes on this commit.
-  ci:
-    name: Test suite
-    uses: ./.github/workflows/test-suite.yml
-
-  # Mutation testing is a release gate (not part of the shared PR test-suite).
-  mutmut:
-    name: Mutation testing
-    uses: ./.github/workflows/mutmut.yml
-
   meta:
+    name: Release plan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
+      checks: read
     outputs:
-      version: ${{ steps.ver.outputs.version }}
-      dry_run: ${{ steps.ver.outputs.dry_run }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      prev_tag: ${{ steps.plan.outputs.prev_tag }}
+      bump: ${{ steps.plan.outputs.bump }}
+      run_mutmut: ${{ steps.plan.outputs.run_mutmut }}
     steps:
-      - name: Checkout
+      - name: Checkout with tags
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Resolve version
-        id: ver
+      - name: Publish only from main, on the tested commit
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          VERSION="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
-          DRY_RUN="${{ github.event.inputs.dry_run }}"
-          if [[ "$DRY_RUN" == "true" || "$DRY_RUN" == "True" ]]; then
-            DRY_RUN=true
-          else
-            DRY_RUN=false
+          if [[ "$DRY_RUN" != "true" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "ERROR: a real release must run on main (this run: $GITHUB_REF)" >&2
+            exit 1
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
-          echo "Resolved version=$VERSION dry_run=$DRY_RUN"
+          # Publishing must build the commit the dry run and desktop check used.
+          if [[ "$DRY_RUN" != "true" && -z "$COMMIT" ]]; then
+            echo "ERROR: publishing needs -f commit=<full SHA of the dry run>" >&2
+            exit 1
+          fi
+          if [[ -n "$COMMIT" && "$COMMIT" != "$GITHUB_SHA" ]]; then
+            echo "ERROR: commit input $COMMIT is not this run's commit $GITHUB_SHA" >&2
+            echo "main has moved since the dry run: dry-run and desktop-check again" >&2
+            exit 1
+          fi
+          echo "ref=$GITHUB_REF sha=$GITHUB_SHA dry_run=$DRY_RUN"
+          echo "::notice title=Release commit::$GITHUB_SHA (publish with -f commit=$GITHUB_SHA)"
+          echo "Release commit: \`$GITHUB_SHA\`" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Version sync across files
+        run: |
+          set -euo pipefail
+          python3 ./scripts/check_version_sync.py
+
+      - name: Plan (version, previous release, mutmut)
+        id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Patch vs minor/major is decided against the latest published
+          # release (drafts and pre-releases excluded), not the newest tag.
+          # Only "no release yet" (HTTP 404) may give an empty value.
+          err=$(mktemp)
+          if LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$err"); then
+            :
+          elif grep -q 'HTTP 404' "$err"; then
+            LATEST=""
+          else
+            cat "$err" >&2
+            exit 1
+          fi
+          echo "latest published release: ${LATEST:-none}"
+          python3 ./scripts/release_plan.py "$VERSION" --latest-release "$LATEST" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Live repo-access check passed on this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 ./scripts/require_repo_access_check.py "$GITHUB_SHA"
+
+  ci:
+    name: Test suite
+    needs: meta
+    uses: ./.github/workflows/test-suite.yml
+
+  mutmut:
+    name: Mutation testing
+    needs: meta
+    if: needs.meta.outputs.run_mutmut == 'true'
+    uses: ./.github/workflows/mutmut.yml
 
   build-deb:
+    name: Build .deb
     needs: [meta, ci, mutmut]
+    # Runs after a skipped mutmut only when the plan said to skip it (patch).
+    if: >-
+      always() &&
+      needs.meta.result == 'success' &&
+      needs.ci.result == 'success' &&
+      (needs.mutmut.result == 'success' ||
+       (needs.mutmut.result == 'skipped' && needs.meta.outputs.run_mutmut == 'false'))
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
       attestations: write
-    outputs:
-      deb_name: ${{ steps.meta.outputs.deb_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: 1
 
-      - name: Install system packages
+      - name: Install build tools
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
-          sudo apt-get install -y \
-            python3 python3-gi python3-gi-cairo \
-            python3-cryptography python3-secretstorage python3-argon2 python3-yaml \
-            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
-            gir1.2-secret-1 \
-            libgirepository1.0-dev \
-            adwaita-icon-theme librsvg2-common \
-            dpkg-dev gzip appstream
+          sudo apt-get install -y dpkg-dev gzip
 
       - name: Build release .deb
-        id: meta
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
           chmod +x scripts/build_deb.sh scripts/build_icon_theme.py
           ./scripts/build_deb.sh
-          debs=(dist/clipvault_*_all.deb)
-          if [[ ! -f "${debs[0]}" ]]; then
-            echo "ERROR: build_deb.sh produced no dist/clipvault_*_all.deb" >&2
+          DEB="dist/clipvault_${VERSION}_all.deb"
+          if [[ ! -f "$DEB" ]]; then
+            echo "ERROR: build_deb.sh did not produce $DEB" >&2
+            ls -la dist >&2
             exit 1
           fi
-          DEB_NAME="$(basename "${debs[0]}")"
-          echo "deb_name=$DEB_NAME" >> "$GITHUB_OUTPUT"
-          echo "DEB_PATH=dist/$DEB_NAME" >> "$GITHUB_ENV"
+          echo "DEB_PATH=$DEB" >> "$GITHUB_ENV"
 
       - name: Attest build provenance (.deb)
-        id: attest
-        continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ env.DEB_PATH }}
-
-      - name: Note attestation result
-        run: |
-          set -euo pipefail
-          if [[ "${{ steps.attest.outcome }}" != "success" ]]; then
-            echo "::warning::Build provenance attestation failed or is unavailable (common on private repos)."
-          fi
 
       - name: Upload .deb
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-deb
-          path: dist/${{ steps.meta.outputs.deb_name }}
+          path: ${{ env.DEB_PATH }}
           if-no-files-found: error
 
   publish:
+    name: Publish
     needs: [meta, ci, mutmut, build-deb]
+    if: >-
+      always() &&
+      needs.meta.result == 'success' &&
+      needs.ci.result == 'success' &&
+      needs.build-deb.result == 'success' &&
+      (needs.mutmut.result == 'success' ||
+       (needs.mutmut.result == 'skipped' && needs.meta.outputs.run_mutmut == 'false'))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
+      checks: read
       id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      TAG: ${{ needs.meta.outputs.tag }}
+      BUMP: ${{ needs.meta.outputs.bump }}
+      PREV_TAG: ${{ needs.meta.outputs.prev_tag }}
+      RUN_MUTMUT: ${{ needs.meta.outputs.run_mutmut }}
+      DRY_RUN: ${{ inputs.dry_run }}
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
 
-      - name: Download artifacts
+      - name: Download .deb
         uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
-          path: dist
-          merge-multiple: true
+          name: release-deb
+          path: assets
 
-      - name: Normalize and checksum
-        working-directory: dist
+      - name: Download unit-test and coverage reports
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: unit-coverage-reports
+          path: assets
+
+      - name: Download mutmut report
+        if: env.RUN_MUTMUT == 'true'
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: mutmut-survivors
+          path: assets
+
+      - name: Check the expected files are present
         run: |
           set -euo pipefail
-          find . -type f \( -name '*.deb' -o -name '*.flatpak' -o -name '*.snap' \) -exec mv -n {} . \; 2>/dev/null || true
-          rm -f SHA256SUMS
-          sha256sum -- *.deb 2>/dev/null | sort -k2 > SHA256SUMS || true
-          cat SHA256SUMS
+          expected=("clipvault_${VERSION}_all.deb" unit-tests.junit.xml coverage.xml coverage.txt)
+          if [[ "$RUN_MUTMUT" == "true" ]]; then
+            expected+=(mutmut-survivors.txt mutmut.stdout)
+          fi
+          for f in "${expected[@]}"; do
+            if [[ ! -f "assets/$f" ]]; then
+              echo "ERROR: missing release asset $f" >&2
+              ls -la assets >&2
+              exit 1
+            fi
+          done
+          # mutmut.stderr is a debug log, not a release asset.
+          rm -f assets/mutmut.stderr
+          ls -la assets
 
-      - name: Dry-run / publish note
+      - name: CI report from this run's jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo "GHA Release is manual-only. Prefer scripts/release_local.sh when minutes are limited."
-          echo "dry_run=${{ needs.meta.outputs.dry_run }} version=${{ needs.meta.outputs.version }}"
+          # One row per finished job of this run (publish itself is still running).
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" \
+            --jq '.jobs[] | select(.status == "completed") | [.name, .conclusion] | @tsv' \
+            | while IFS=$'\t' read -r name conclusion; do
+                case "$conclusion" in
+                  success) printf '%s\tPASS\t\n' "$name" ;;
+                  skipped) printf '%s\tSKIP\t%s\n' "$name" "not run for a ${BUMP} release (mutmut runs for major/minor only)" ;;
+                  *) printf '%s\tFAIL\t%s\n' "$name" "$conclusion" ;;
+                esac
+              done >results.tsv
+          cat results.tsv
+          if grep -qP '\tFAIL\t' results.tsv; then
+            echo "ERROR: a job in this run did not pass" >&2
+            exit 1
+          fi
+          COVERAGE="$(awk '$1 == "TOTAL" {print $NF}' assets/coverage.txt)"
+          if [[ -z "$COVERAGE" ]]; then
+            echo "ERROR: no TOTAL line in coverage.txt" >&2
+            exit 1
+          fi
+          python3 ./scripts/write_ci_report.py \
+            --results results.tsv \
+            --md assets/ci-report.md \
+            --junit assets/ci-report.junit.xml \
+            --sha "$GITHUB_SHA" \
+            --coverage "$COVERAGE" \
+            --ubuntu "runner ubuntu-latest; .deb smokes 24.04, 25.10, 26.04"
+          python3 ./scripts/require_repo_access_check.py "$GITHUB_SHA" \
+            --annotate-md assets/ci-report.md \
+            --annotate-junit assets/ci-report.junit.xml
+          if [[ "$RUN_MUTMUT" == "true" ]]; then
+            {
+              echo ""
+              echo "## Mutation testing"
+              echo ""
+              echo '```'
+              cat assets/mutmut-survivors.txt
+              echo '```'
+            } >>assets/ci-report.md
+          fi
+
+      - name: Checksums and release notes
+        run: |
+          set -euo pipefail
+          # Hash into a file outside assets/, so the manifest never lists itself.
+          (cd assets && sha256sum -- * | sort -k2 >../SHA256SUMS)
+          mv SHA256SUMS assets/SHA256SUMS
+          cat assets/SHA256SUMS
+          {
+            python3 ./scripts/changelog_excerpt.py "$VERSION"
+            echo ""
+            echo "### Assets"
+            echo ""
+            echo "- \`clipvault_${VERSION}_all.deb\` (reproducible; GitHub build provenance attestation)"
+            echo "- \`SHA256SUMS\` (GitHub build provenance attestation; covers every asset)"
+            echo "- \`ci-report.md\`, \`ci-report.junit.xml\`, unit-test JUnit and coverage reports"
+            if [[ "$RUN_MUTMUT" == "true" ]]; then
+              echo "- \`mutmut-survivors.txt\`, \`mutmut.stdout\` (mutation testing, ${BUMP} release)"
+            fi
+            echo ""
+            echo "### Verify"
+            echo ""
+            echo '```'
+            cat assets/SHA256SUMS
+            echo '```'
+            echo ""
+            SIGNER="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+            echo "Verify provenance (GitHub CLI 2.51+), then \`sha256sum -c SHA256SUMS\`:"
+            echo ""
+            echo '```'
+            echo "gh attestation verify clipvault_${VERSION}_all.deb -R ${GITHUB_REPOSITORY} --cert-identity ${SIGNER}"
+            echo "gh attestation verify SHA256SUMS -R ${GITHUB_REPOSITORY} --cert-identity ${SIGNER}"
+            echo '```'
+            echo ""
+            echo "Published by the Release workflow on \`${GITHUB_SHA}\` (${BUMP} release after ${PREV_TAG:-no earlier tag})."
+          } >release-notes.md
+          cat release-notes.md
+
+      # SHA256SUMS lists every asset, so attesting it covers the reports too.
+      # A hard gate, like the .deb attestation in build-deb.
+      - name: Attest build provenance (SHA256SUMS)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: assets/SHA256SUMS
+
+      - name: Upload dry-run output
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-dry-run
+          path: |
+            assets/
+            release-notes.md
+          if-no-files-found: error
+
+      - name: Create tag and GitHub Release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "ClipVault $VERSION" \
+            --notes-file release-notes.md
+          echo "Released $TAG at $GITHUB_SHA"

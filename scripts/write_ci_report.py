@@ -46,7 +46,7 @@ def write_markdown(
     result = "PASS" if failed == 0 else "FAIL"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = [
-        "# ClipVault local CI report",
+        "# ClipVault CI report",
         "",
         f"- **Commit:** `{sha}`",
         f"- **Tree:** `{tree or 'n/a'}`",

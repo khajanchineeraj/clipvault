@@ -161,9 +161,8 @@ jobs:
           export CLIPVAULT_REGRESSION_BASE="$BASE"
           python3 ./scripts/check_fix_has_regression.py --base "$BASE"
 
-      # Mutation testing is NOT on the PR / shared test-suite path.
-      # It runs only in release_local / full ci_local, and the weekly
-      # scheduled workflow (.github/workflows/mutmut.yml).
+      # Mutation testing is NOT on the PR / shared test-suite path: release.yml
+      # runs .github/workflows/mutmut.yml for major and minor releases.
 
       - name: Daemon smoke (Xvfb + dbus)
         run: |

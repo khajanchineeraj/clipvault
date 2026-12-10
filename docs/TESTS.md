@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **806** tests.
+Total: **823** tests.
 
 | Test | Description |
 |------|-------------|
@@ -484,6 +484,7 @@ Total: **806** tests.
 | `tests.test_mutmut_config.TestPreMutation.test_keeps_default_command_for_unknown_file` | test keeps default command for unknown file |
 | `tests.test_mutmut_config.TestPreMutation.test_does_nothing_without_run_mutmut_environment` | test does nothing without run mutmut environment |
 | `tests.test_mutmut_config.TestPreMutation.test_does_nothing_without_coverage_data` | test does nothing without coverage data |
+| `tests.test_mutmut_coverage.TestPerTestContexts.test_shared_line_is_credited_to_every_test` | On Python 3.14 the default sys.monitoring core credited only the first test. |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mask_and_mime_constants` | test mask and mime constants |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_exact_sensitivity_reasons` | test exact sensitivity reasons |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_final_nonsensitive_reason_empty` | test final nonsensitive reason empty |
@@ -491,6 +492,7 @@ Total: **806** tests.
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_mixed_charset_boundaries` | test mixed charset boundaries |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_should_mask_defaults_and_matrix` | test should mask defaults and matrix |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_preview_and_notification_exact` | test preview and notification exact |
+| `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_dictionary_read_as_utf8_from_a_real_file` | test dictionary read as utf8 from a real file |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_cache_maxsize_runtime` | test cache maxsize runtime |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_heuristics_off` | test heuristics off |
 | `tests.test_mutmut_kill_security.TestSecretsBehaviour.test_api_prefix_rejects_whitespace_and_tab` | test api prefix rejects whitespace and tab |
@@ -519,6 +521,7 @@ Total: **806** tests.
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_cycle_and_pin_toggle` | test cycle and pin toggle |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_clear_history_keeps_pinned_default` | test clear history keeps pinned default |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_db_file_chmod` | test db file chmod |
+| `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_entry_type_hints_resolve` | test entry type hints resolve |
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_entry_defaults_and_dict_keys` | test entry defaults and dict keys |
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_store_ids_order_and_overrides` | test store ids order and overrides |
 | `tests.test_mutmut_kill_security.TestMemoryBehaviour.test_mlock_flag_is_bool` | test mlock flag is bool |
@@ -593,6 +596,20 @@ Total: **806** tests.
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_show_everything_and_masking_refresh` | test show everything and masking refresh |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_lock_panic_shortcuts` | test incognito auto clear lock panic shortcuts |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_duration_and_expire_combos` | test duration and expire combos |
+| `tests.test_release_plan.TestPlan.test_patch_skips_mutmut` | test patch skips mutmut |
+| `tests.test_release_plan.TestPlan.test_minor_runs_mutmut` | test minor runs mutmut |
+| `tests.test_release_plan.TestPlan.test_major_runs_mutmut` | test major runs mutmut |
+| `tests.test_release_plan.TestPlan.test_first_release_counts_as_major` | test first release counts as major |
+| `tests.test_release_plan.TestPlan.test_numeric_not_lexical_ordering` | test numeric not lexical ordering |
+| `tests.test_release_plan.TestPlan.test_stray_tag_does_not_make_a_minor_release_a_patch` | test stray tag does not make a minor release a patch |
+| `tests.test_release_plan.TestPlan.test_no_release_yet_counts_as_major_even_with_tags` | test no release yet counts as major even with tags |
+| `tests.test_release_plan.TestPlan.test_refusals` | test refusals |
+| `tests.test_release_plan.TestPlan.test_latest_release_must_be_an_existing_v_tag` | test latest release must be an existing v tag |
+| `tests.test_release_plan.TestMain.test_prints_github_output_lines` | test prints github output lines |
+| `tests.test_release_plan.TestMain.test_error_exits_1` | test error exits 1 |
+| `tests.test_release_plan.TestMain.test_pyproject_version_is_the_toml_value` | test pyproject version is the toml value |
+| `tests.test_release_plan.TestMain.test_reads_pyproject_version` | test reads pyproject version |
+| `tests.test_release_plan.TestMain.test_git_tags_parses_tag_list` | test git tags parses tag list |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_success_newest_named_run` | test success newest named run |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_missing_named_run_fails` | test missing named run fails |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_pending_fails` | test pending fails |

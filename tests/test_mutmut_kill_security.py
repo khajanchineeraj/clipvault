@@ -176,6 +176,21 @@ class TestSecretsBehaviour(unittest.TestCase):
         self.assertTrue(out.endswith("..."))
         self.assertEqual(len(out), 53)
 
+    def test_dictionary_read_as_utf8_from_a_real_file(self):
+        # A real file, not a mock: the open() arguments must work on any host,
+        # with or without /usr/share/dict (GitHub runners have none).
+        from clipvault import secrets as sec
+
+        with tempfile.TemporaryDirectory() as tmp:
+            words = Path(tmp) / "words"
+            words.write_bytes("Apple\nÜnïcode\nx1\n".encode())
+            with mock.patch.object(sec, "Path", return_value=words):
+                _load_dictionary_words.cache_clear()
+                try:
+                    self.assertEqual(_load_dictionary_words(), frozenset({"apple", "ünïcode"}))
+                finally:
+                    _load_dictionary_words.cache_clear()
+
     def test_cache_maxsize_runtime(self):
         self.assertEqual(_load_dictionary_words.cache_info().maxsize, 1)
         self.assertEqual(_path_executables.cache_info().maxsize, 1)
@@ -606,6 +621,16 @@ class TestStorageBehaviour(unittest.TestCase):
 
 
 class TestMemoryBehaviour(unittest.TestCase):
+    def test_entry_type_hints_resolve(self):
+        # Type checkers and dataclass tooling evaluate these hints. On Python
+        # 3.14 annotations are lazy (PEP 649), so a broken hint such as
+        # `str & None` only fails when something resolves it.
+        import typing
+
+        hints = typing.get_type_hints(MemoryEntry)
+        self.assertEqual(hints["text"], str | None)
+        self.assertEqual(hints["data"], bytearray | None)
+
     def test_entry_defaults_and_dict_keys(self):
         e = MemoryEntry(id="mem-1", content_type="text", text="secret")
         self.assertIsNone(e.data)
