@@ -4,9 +4,14 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
+import tempfile
 import time
 from pathlib import Path
+
+from . import paths
+from .config import _fsync_dir
 
 logger = logging.getLogger(__name__)
 
@@ -23,22 +28,64 @@ except ImportError:  # pragma: no cover  # argon2-cffi is a required runtime dep
     VerifyMismatchError = type("VerifyMismatchError", (Exception,), {})  # type: ignore[misc, assignment]
 
 
+DAMAGED_MESSAGE = "Lock settings are damaged. Turn the lock off in Preferences and set a new PIN."
+
+
+def _read_lock_json(path: Path) -> dict | None:
+    """The settings in ``path``, or None if it is missing, unreadable or not a JSON object."""
+    try:
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        # RecursionError: deeply nested JSON. Treat it as damaged, never crash startup.
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write_private_atomic(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` (0600) so ``path`` is never left partly written.
+
+    The bytes go to a temp file in the same directory, are fsynced, then
+    os.replace() swaps it in and the directory is fsynced. On an error before
+    the swap only that temp file is removed and the error is raised; an
+    existing ``path`` is left as it was. After the swap the write counts as
+    done; a directory-sync error is only logged (CV-15).
+    """
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    # The new file is in place now; a failed directory sync only weakens crash
+    # durability, so it must not look like a failed write to callers.
+    try:
+        _fsync_dir(path.parent)
+    except OSError as e:
+        logger.warning(f"Lock settings saved, but the folder could not be synced: {e}")
+
+
 class LockManager:
     """Manages app lock state and authentication."""
 
-    # Rate limiting
+    # Rate limiting: every MAX_ATTEMPTS wrong credentials in a row lock the
+    # entry for the next duration (30 s, 2 min, then 5 min for every later
+    # lockout). A correct credential resets the escalation. Kept in memory only.
     MAX_ATTEMPTS = 5
-    LOCKOUT_DURATION = 300  # 5 minutes
+    LOCKOUT_DURATIONS = (30, 120, 300)
 
     def __init__(self, config_dir: Path | None = None):
         """Initialize lock manager.
 
         Args:
-            config_dir: Configuration directory (defaults to ~/.config/clipvault)
+            config_dir: Configuration directory (defaults to paths.config_dir(),
+                which honours XDG_CONFIG_HOME)
         """
         if config_dir is None:
-            config_dir = Path.home() / ".config" / "clipvault"
-            config_dir.mkdir(parents=True, exist_ok=True)
+            config_dir = self._carry_over_legacy_lock(paths.config_dir())
 
         self.config_dir = config_dir
         self.lock_file = config_dir / "lock.json"
@@ -52,6 +99,9 @@ class LockManager:
         # Rate limiting
         self.failed_attempts = 0
         self.lockout_until = 0
+        self.lockout_count = 0
+        # lock.json exists but cannot be read: stay locked, no credential unlocks.
+        self.config_damaged = False
 
         self._load_config()
 
@@ -66,32 +116,70 @@ class LockManager:
         else:
             self.ph = None
 
+    @staticmethod
+    def _carry_over_legacy_lock(config_dir: Path) -> Path:
+        """Keep a lock set up under ~/.config when XDG_CONFIG_HOME points elsewhere.
+
+        Before 0.3.10 lock.json always lived in ~/.config/clipvault. If the XDG
+        config dir has no lock.json yet, copy the old one there (0600) so an
+        enabled lock is never dropped by the move. If the copy fails, use the
+        old directory. A readable lock.json in the XDG dir always wins; a
+        damaged one is replaced by a readable old one (CV-15, fail closed).
+        """
+        target = config_dir / "lock.json"
+        legacy = Path.home() / ".config" / "clipvault" / "lock.json"
+        if _read_lock_json(target) is not None or not legacy.is_file():
+            return config_dir
+        if _read_lock_json(legacy) is None:
+            # Both damaged or only a damaged old file: load it so it fails closed.
+            return config_dir if target.exists() else legacy.parent
+        try:
+            _write_private_atomic(target, legacy.read_bytes())
+        except OSError as e:
+            logger.warning(f"Could not copy the old lock settings, using them in place: {e}")
+            return legacy.parent
+        logger.info("Copied lock settings from ~/.config/clipvault to the XDG config dir")
+        return config_dir
+
     def _load_config(self):
         """Load lock configuration from file."""
         if not self.lock_file.exists():
             return
 
-        try:
-            with open(self.lock_file) as f:
-                config = json.load(f)
+        config = _read_lock_json(self.lock_file)
+        if config is None:
+            # Fail closed (CV-15): a damaged file must never turn the lock off.
+            logger.error("Lock settings file is damaged; staying locked")
+            self.config_damaged = True
+            self.lock_enabled = True
+            self.is_locked = True
+            self.use_system_auth = False
+            self.pin_hash = None
+            return
 
-            self.lock_enabled = config.get("enabled", False)
-            self.use_system_auth = config.get("use_system_auth", False)
-            self.pin_hash = config.get("pin_hash")
-            self.auto_lock_minutes = config.get("auto_lock_minutes", 5)
+        self.lock_enabled = config.get("enabled", False)
+        self.use_system_auth = config.get("use_system_auth", False)
+        self.pin_hash = config.get("pin_hash")
+        self.auto_lock_minutes = config.get("auto_lock_minutes", 5)
 
-            # Start locked if enabled
-            self.is_locked = self.lock_enabled
+        # Start locked if enabled
+        self.is_locked = self.lock_enabled
 
-            logger.info(
-                f"Lock config loaded: enabled={self.lock_enabled}, system_auth={self.use_system_auth}"
-            )
-
-        except Exception as e:
-            logger.error(f"Failed to load lock config: {e}")
+        logger.info(
+            f"Lock config loaded: enabled={self.lock_enabled}, system_auth={self.use_system_auth}"
+        )
 
     def _save_config(self):
-        """Save lock configuration to file."""
+        """Save lock configuration to file.
+
+        Skipped while the file is damaged: saving the locked placeholder would
+        replace the damaged file with one that looks valid but no PIN opens,
+        and the recovery message would be gone (CV-15). enable_lock() and
+        disable_lock() clear the damaged state first, so they still save.
+        """
+        if self.config_damaged:
+            logger.warning("Lock settings are damaged; not saving until the lock is reset")
+            return
         try:
             config = {
                 "enabled": self.lock_enabled,
@@ -100,11 +188,7 @@ class LockManager:
                 "auto_lock_minutes": self.auto_lock_minutes,
             }
 
-            with open(self.lock_file, "w") as f:
-                json.dump(config, f, indent=2)
-
-            # Restrict permissions
-            os.chmod(self.lock_file, 0o600)
+            _write_private_atomic(self.lock_file, json.dumps(config, indent=2).encode())
 
         except Exception as e:
             logger.error(f"Failed to save lock config: {e}")
@@ -136,6 +220,7 @@ class LockManager:
 
         self.lock_enabled = True
         self.is_locked = True
+        self.config_damaged = False
         self._save_config()
 
         logger.info(f"App lock enabled (system_auth={use_system_auth})")
@@ -145,6 +230,7 @@ class LockManager:
         self.lock_enabled = False
         self.is_locked = False
         self.pin_hash = None
+        self.config_damaged = False
         self._save_config()
 
         logger.info("App lock disabled")
@@ -168,10 +254,12 @@ class LockManager:
         if not self.lock_enabled:
             return True, ""
 
+        if self.config_damaged:
+            return False, DAMAGED_MESSAGE
+
         # Check rate limiting
         if self._is_locked_out():
-            remaining = int(self.lockout_until - time.time())
-            return False, f"Too many failed attempts. Try again in {remaining} seconds."
+            return False, self.lockout_message()
 
         # Verify credential
         if self.use_system_auth:
@@ -184,18 +272,19 @@ class LockManager:
             self.last_unlock_time = time.time()
             self.failed_attempts = 0
             self.lockout_until = 0
+            self.lockout_count = 0
             logger.info("App unlocked")
             return True, ""
         else:
             self.failed_attempts += 1
 
             if self.failed_attempts >= self.MAX_ATTEMPTS:
-                self.lockout_until = time.time() + self.LOCKOUT_DURATION
-                logger.warning(f"Max attempts reached, locked out until {self.lockout_until}")
-                return (
-                    False,
-                    f"Too many failed attempts. Locked out for {self.LOCKOUT_DURATION // 60} minutes.",
-                )
+                step = min(self.lockout_count, len(self.LOCKOUT_DURATIONS) - 1)
+                duration = self.LOCKOUT_DURATIONS[step]
+                self.lockout_count += 1
+                self.lockout_until = time.time() + duration
+                logger.warning(f"Max attempts reached, locked out for {duration} s")
+                return False, self.lockout_message()
 
             remaining_attempts = self.MAX_ATTEMPTS - self.failed_attempts
             logger.warning(f"Failed unlock attempt {self.failed_attempts}/{self.MAX_ATTEMPTS}")
@@ -350,6 +439,18 @@ class LockManager:
         self.lockout_until = 0
         self.failed_attempts = 0
         return False
+
+    def lockout_remaining(self) -> int:
+        """Whole seconds left in the current lockout (0 when not locked out)."""
+        if not self._is_locked_out():
+            return 0
+        return math.ceil(self.lockout_until - time.time())
+
+    def lockout_message(self) -> str:
+        """Lock-screen text for the current lockout, e.g. "... Try again in 1:05."."""
+        remaining = self.lockout_remaining()
+        minutes, seconds = divmod(remaining, 60)
+        return f"Too many failed attempts. Try again in {minutes}:{seconds:02d}."
 
     def set_auto_lock_minutes(self, minutes: int):
         """Set auto-lock timeout in minutes.

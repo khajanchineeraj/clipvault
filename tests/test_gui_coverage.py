@@ -24,6 +24,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
+import clipvault.lock as lock_module  # noqa: E402
 from clipvault.autoclear import AutoClearManager  # noqa: E402
 from clipvault.config import RESTORE_NOTICE_KEY, Config, restore_notice_message  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
@@ -283,6 +284,83 @@ class TestGuiCoverage(unittest.TestCase):
         except Exception:
             pass
         self._env_patch.stop()
+
+    def test_locked_window_leaves_editing_keys_to_unlock_entry(self):
+        """CV-15: Backspace/Delete/Return must reach the PIN entry, not the history."""
+        self.storage.add_text("keep-me-while-locked")
+        self.win.refresh_history()
+        row = self.win.history_list.get_row_at_index(0)
+        self.assertIsNotNone(row)
+        self.win.history_list.select_row(row)
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.lock.lock()
+        self.win._update_lock_visibility()
+        self.assertTrue(self.win.unlock_box.get_visible())
+        none = Gdk.ModifierType(0)
+        for key in (Gdk.KEY_BackSpace, Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_Return):
+            self.assertFalse(self.win._on_key_pressed(None, key, 0, none), key)
+        ctrl = Gdk.ModifierType.CONTROL_MASK
+        self.assertFalse(self.win._on_key_pressed(None, Gdk.KEY_p, 0, ctrl))
+        texts = [e.get("text") for e in self.storage.get_history()]
+        self.assertIn("keep-me-while-locked", texts)
+
+    def test_lockout_disables_entry_and_counts_down(self):
+        """CV-15: a lockout disables the PIN entry and shows a live countdown."""
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.lock.lock()
+        self.win._update_lock_visibility()
+        now = 1_000_000.0
+        with mock.patch("clipvault.lock.time.time", return_value=now):
+            for _ in range(LockManager.MAX_ATTEMPTS):
+                self.win.unlock_entry.set_text("0000")
+                self.win._on_unlock_activate()
+            self.assertFalse(self.win.unlock_entry.get_sensitive())
+            self.assertFalse(self.win.unlock_btn.get_sensitive())
+            self.assertEqual(self.win.unlock_error.get_label(), self.lock.lockout_message())
+            timer = self.win._lockout_timer
+            self.assertTrue(timer)
+            # Reopening the popup during a lockout keeps the countdown going.
+            self.win._update_lock_visibility()
+            self.assertFalse(self.win.unlock_entry.get_sensitive())
+        with mock.patch("clipvault.lock.time.time", return_value=now + 5):
+            self.assertTrue(self.win._on_lockout_tick())
+            self.assertIn("0:25", self.win.unlock_error.get_label())
+        with mock.patch("clipvault.lock.time.time", return_value=now + 30):
+            self.assertFalse(self.win._on_lockout_tick())
+        GLib.source_remove(timer)  # the real 1 s source; ticks were driven by hand
+        self.assertEqual(self.win._lockout_timer, 0)
+        self.assertTrue(self.win.unlock_entry.get_sensitive())
+        self.assertTrue(self.win.unlock_btn.get_sensitive())
+        self.assertEqual(self.win.unlock_error.get_label(), "")
+
+    def test_backspace_in_search_box_edits_text_not_history(self):
+        """CV-15: Backspace in the search box must not remove the selected clip."""
+        self.storage.add_text("keep-me-while-searching")
+        self.win.refresh_history()
+        row = self.win.history_list.get_row_at_index(0)
+        self.assertIsNotNone(row)
+        self.win.history_list.select_row(row)
+        search_text = self.win.search_entry.get_delegate()
+        none = Gdk.ModifierType(0)
+        with mock.patch.object(self.win, "get_focus", return_value=search_text):
+            self.assertFalse(self.win._on_key_pressed(None, Gdk.KEY_BackSpace, 0, none))
+        texts = [e.get("text") for e in self.storage.get_history()]
+        self.assertIn("keep-me-while-searching", texts)
+        # With focus on the list, Backspace still removes the selected clip.
+        with mock.patch.object(self.win, "get_focus", return_value=row):
+            self.assertTrue(self.win._on_key_pressed(None, Gdk.KEY_BackSpace, 0, none))
+
+    def test_damaged_lock_settings_show_recovery_message(self):
+        """CV-15: a damaged lock.json opens on the lock screen with a recovery hint."""
+        self.lock.lock_file.write_text("{damaged")
+        self.lock._load_config()
+        self.win._update_lock_visibility()
+        self.assertTrue(self.win.unlock_box.get_visible())
+        self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
+        self.win.unlock_entry.set_text("9999")
+        self.win._on_unlock_activate()
+        self.assertTrue(self.lock.is_locked)
+        self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
 
     def test_relative_time_branches(self):
         now = datetime.now()

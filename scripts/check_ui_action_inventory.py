@@ -31,6 +31,7 @@ NOT_USER_ACTIONS = {
     "_on_capture_text_secret": "D-Bus capture action called by the GNOME Shell extension",
     "_on_capture_image": "D-Bus capture action called by the GNOME Shell extension",
     "_on_map": "window map signal; no user control",
+    "_on_lockout_tick": "1 s lock-screen countdown timer; no user control",
     "_on_row_changed": "list selection bookkeeping; no user control",
     "_on_row_state_flags": "row hover/focus styling; no user control",
     "_on_thumb_hover_enter": "thumbnail hover styling; no user control",
