@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from . import APP_ID, APP_PATH
 from .paths import (
@@ -377,20 +378,34 @@ def _print_tray_status() -> None:
                 print(f"Tray helper log: {log}")
 
 
+def _pid_in_unit(pid: int) -> bool | None:
+    """True if ``pid`` runs inside clipvault.service (its cgroup); None if unknown."""
+    try:
+        text = Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    return any(line.endswith("/clipvault.service") for line in text.splitlines())
+
+
 def status():
-    # Prefer systemd status when the user unit is active
-    if _systemd_is_active():
-        pid = _resolve_daemon_pid()
-        if pid is not None:
+    pid = _resolve_daemon_pid()
+    if pid is not None:
+        in_unit = _pid_in_unit(pid)
+        if in_unit:
             print(f"ClipVault daemon is running (systemd, PID {pid})")
+        elif in_unit is False and _systemd_unit_available():
+            print(
+                f"ClipVault daemon is running (PID {pid}) outside clipvault.service: "
+                "no network sandbox"
+            )
+            print("Move it under the service: clipvault stop && clipvault launch")
         else:
-            print("ClipVault daemon is running (systemd)")
+            print(f"ClipVault daemon is running (PID {pid})")
         _print_tray_status()
         return 0
 
-    pid = _resolve_daemon_pid()
-    if pid is not None:
-        print(f"ClipVault daemon is running (PID {pid})")
+    if _systemd_is_active():
+        print("ClipVault daemon is running (systemd)")
         _print_tray_status()
         return 0
 

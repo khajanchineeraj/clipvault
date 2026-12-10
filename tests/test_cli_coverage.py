@@ -208,10 +208,52 @@ class TestCliLaunchAndStop(unittest.TestCase):
 
 
 class TestCliStatusTrayAutostart(unittest.TestCase):
+    def _status_output(self, *, in_unit, unit_available=True):
+        with (
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=55),
+            mock.patch("clipvault.cli._pid_in_unit", return_value=in_unit),
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=unit_available),
+            mock.patch("clipvault.cli._print_tray_status"),
+            mock.patch("sys.stdout", new_callable=io.StringIO) as out,
+        ):
+            self.assertEqual(cli.status(), 0)
+        return out.getvalue()
+
+    def test_status_says_when_daemon_runs_outside_unit(self):
+        out = self._status_output(in_unit=False)
+        self.assertIn("outside clipvault.service", out)
+        self.assertIn("no network sandbox", out)
+
+    def test_status_managed_daemon(self):
+        out = self._status_output(in_unit=True)
+        self.assertIn("(systemd, PID 55)", out)
+        self.assertNotIn("outside", out)
+
+    def test_status_no_unit_or_unknown_cgroup_is_plain(self):
+        for in_unit, unit_available in ((False, False), (None, True)):
+            out = self._status_output(in_unit=in_unit, unit_available=unit_available)
+            self.assertIn("running (PID 55)", out)
+            self.assertNotIn("outside", out)
+
+    def test_pid_in_unit_reads_cgroup(self):
+        cases = (
+            (
+                "0::/user.slice/user-1000.slice/user@1000.service/app.slice/clipvault.service\n",
+                True,
+            ),
+            ("0::/user.slice/user-1000.slice/session-2.scope\n", False),
+        )
+        for text, expected in cases:
+            with mock.patch("clipvault.cli.Path.read_text", return_value=text):
+                self.assertIs(cli._pid_in_unit(1), expected)
+        with mock.patch("clipvault.cli.Path.read_text", side_effect=OSError):
+            self.assertIsNone(cli._pid_in_unit(1))
+
     def test_status_systemd_with_pid(self):
         with (
             mock.patch("clipvault.cli._systemd_is_active", return_value=True),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=55),
+            mock.patch("clipvault.cli._pid_in_unit", return_value=True),
             mock.patch("clipvault.cli._print_tray_status"),
         ):
             self.assertEqual(cli.status(), 0)

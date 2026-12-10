@@ -79,6 +79,7 @@ class TestCliHelpers(unittest.TestCase):
         with (
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=12345),
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._pid_in_unit", return_value=None),
         ):
             self.assertEqual(cli.status(), 0)
 
