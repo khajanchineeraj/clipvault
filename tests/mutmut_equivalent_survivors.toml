@@ -135,6 +135,7 @@ version = 3
 2067 = "clipvault/lock.py:145:0 — log message text only; no behavioural assert on log strings"
 2114 = "clipvault/lock.py:216:1 — config_damaged reset False→None; both falsy and the GUI checks `is True`"
 2075 = "clipvault/lock.py:149:1 — damaged-state use_system_auth False→None; both falsy and unlock() returns before any auth check"
+2090 = "clipvault/lock.py:174:0 — log message text only; no behavioural assert on log strings"
 2122 = "clipvault/lock.py:226:1 — config_damaged reset False→None; both falsy and the GUI checks `is True`"
 552 = "clipvault/lock.py:162:0 — log message text only; no behavioural assert on log strings"
 559 = "clipvault/lock.py:184:0 — JSON dump whitespace indent only; loader ignores indent"
