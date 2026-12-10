@@ -22,7 +22,18 @@ export CLIPVAULT_FORCE_FILE_KEYRING="${CLIPVAULT_FORCE_FILE_KEYRING:-1}"
 unset COVERAGE_PROCESS_START || true
 
 OUT="$(mktemp)"
-trap 'rm -f "$OUT"' EXIT
+# Tests run with a throwaway HOME and XDG dirs so none can write the user's real
+# ~/.config/clipvault (CV-15). PYTHONUSERBASE keeps pip --user packages visible.
+TEST_HOME="$(mktemp -d /tmp/clipvault-unit-home.XXXXXX)"
+trap 'rm -rf "$OUT" "$TEST_HOME"' EXIT
+TEST_ENV=(
+  "PYTHONUSERBASE=${PYTHONUSERBASE:-$(python3 -m site --user-base)}"
+  "HOME=$TEST_HOME"
+  "XDG_CONFIG_HOME=$TEST_HOME/.config"
+  "XDG_DATA_HOME=$TEST_HOME/.local/share"
+  "XDG_CACHE_HOME=$TEST_HOME/.cache"
+  "XDG_STATE_HOME=$TEST_HOME/.local/state"
+)
 mkdir -p dist
 
 write_junit_from_out() {
@@ -39,10 +50,11 @@ write_junit_from_out() {
 python3 -m coverage erase
 set +e
 if command -v xvfb-run >/dev/null 2>&1; then
-  xvfb-run -a -s '-screen 0 1280x800x24' \
+  env "${TEST_ENV[@]}" xvfb-run -a -s '-screen 0 1280x800x24' \
     python3 -m coverage run --parallel-mode -m unittest discover -s tests -v >"$OUT" 2>&1
 else
-  python3 -m coverage run --parallel-mode -m unittest discover -s tests -v >"$OUT" 2>&1
+  env "${TEST_ENV[@]}" \
+    python3 -m coverage run --parallel-mode -m unittest discover -s tests -v >"$OUT" 2>&1
 fi
 rc=$?
 set -e

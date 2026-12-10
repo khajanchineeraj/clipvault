@@ -501,9 +501,9 @@ class TestLockFull(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_default_config_dir(self):
-        with mock.patch.object(Path, "home", return_value=self.cfg):
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.cfg)}):
             lm = LockManager()
-        self.assertEqual(lm.config_dir, self.cfg / ".config" / "clipvault")
+        self.assertEqual(lm.config_dir, self.cfg / "clipvault")
         self.assertEqual(lm.lock_file, lm.config_dir / "lock.json")
         self.assertTrue(lm.config_dir.is_dir())
         self.assertFalse(lm.lock_enabled)
@@ -512,8 +512,10 @@ class TestLockFull(unittest.TestCase):
     def test_corrupt_lock_file(self):
         (self.cfg / "lock.json").write_text("{bad")
         lm = LockManager(config_dir=self.cfg)
-        self.assertFalse(lm.lock_enabled)
-        self.assertFalse(lm.is_locked)
+        # CV-15: fail closed — a damaged file keeps the lock on.
+        self.assertTrue(lm.config_damaged)
+        self.assertTrue(lm.lock_enabled)
+        self.assertTrue(lm.is_locked)
         self.assertIsNone(lm.pin_hash)
         self.assertEqual(lm.auto_lock_minutes, 5)
 
@@ -521,11 +523,12 @@ class TestLockFull(unittest.TestCase):
         lm = LockManager(config_dir=self.cfg)
         lm.lock_enabled = True
         lm.pin_hash = "abc"
-        with mock.patch("builtins.open", side_effect=OSError("x")):
+        with mock.patch("clipvault.lock.os.fsync", side_effect=OSError("x")):
             lm._save_config()  # logs, does not raise
         self.assertTrue(lm.lock_enabled)
         self.assertEqual(lm.pin_hash, "abc")
         self.assertFalse(lm.lock_file.exists())
+        self.assertEqual(list(self.cfg.iterdir()), [])  # temp file removed
 
     def test_pam_enable_and_paths(self):
         lm = LockManager(config_dir=self.cfg)

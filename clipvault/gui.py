@@ -18,6 +18,7 @@ from .image_preview import (
     load_scaled_texture,
     make_picture,
 )
+from .lock import DAMAGED_MESSAGE
 from .secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
     MASK_OVERRIDE_ALWAYS_SHOW,
@@ -471,10 +472,11 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.unlock_error.add_css_class("error")
         self.unlock_box.append(self.unlock_error)
 
-        unlock_btn = Gtk.Button(label="Unlock")
-        unlock_btn.add_css_class("suggested-action")
-        unlock_btn.connect("clicked", self._on_unlock_activate)
-        self.unlock_box.append(unlock_btn)
+        self.unlock_btn = Gtk.Button(label="Unlock")
+        self.unlock_btn.add_css_class("suggested-action")
+        self.unlock_btn.connect("clicked", self._on_unlock_activate)
+        self.unlock_box.append(self.unlock_btn)
+        self._lockout_timer = 0
 
         self.root.append(self.unlock_box)
 
@@ -758,8 +760,10 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.main_box.set_visible(not locked)
         if locked:
             self.unlock_entry.set_text("")
-            self.unlock_error.set_label("")
-            GLib.idle_add(self.unlock_entry.grab_focus)
+            damaged = getattr(self.lock_mgr, "config_damaged", False) is True
+            self.unlock_error.set_label(DAMAGED_MESSAGE if damaged else "")
+            if not self._start_lockout_countdown():
+                GLib.idle_add(self.unlock_entry.grab_focus)
         else:
             self.refresh_history()
             self._update_whats_new_banner()
@@ -777,6 +781,33 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         else:
             self.unlock_error.set_label(msg)
             self.unlock_entry.select_region(0, -1)
+            self._start_lockout_countdown()
+
+    def _start_lockout_countdown(self) -> bool:
+        """While a lockout runs, disable the PIN entry and count down live.
+
+        Returns True when a lockout is active.
+        """
+        if not self.lock_mgr or self.lock_mgr.lockout_remaining() <= 0:
+            return False
+        self.unlock_entry.set_text("")
+        self.unlock_entry.set_sensitive(False)
+        self.unlock_btn.set_sensitive(False)
+        self.unlock_error.set_label(self.lock_mgr.lockout_message())
+        if not self._lockout_timer:
+            self._lockout_timer = GLib.timeout_add_seconds(1, self._on_lockout_tick)
+        return True
+
+    def _on_lockout_tick(self) -> bool:
+        if self.lock_mgr.lockout_remaining() > 0:
+            self.unlock_error.set_label(self.lock_mgr.lockout_message())
+            return GLib.SOURCE_CONTINUE
+        self._lockout_timer = 0
+        self.unlock_error.set_label("")
+        self.unlock_entry.set_sensitive(True)
+        self.unlock_btn.set_sensitive(True)
+        self.unlock_entry.grab_focus()
+        return GLib.SOURCE_REMOVE
 
     def _on_filter_toggled(self, button, fid):
         if not button.get_active():
@@ -1059,12 +1090,20 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         if keyval == Gdk.KEY_Escape:
             self._hide_popup()
             return True
+        # Locked: the history shortcuts below must not steal keys (Backspace,
+        # Delete, Return) from the unlock entry (CV-15).
+        if self.unlock_box.get_visible():
+            return False
         # Ctrl+P pin selected
         if keyval in (Gdk.KEY_p, Gdk.KEY_P) and (state & Gdk.ModifierType.CONTROL_MASK):
             row = self.history_list.get_selected_row()
             if row and hasattr(row, "_on_pin_clicked"):
                 row._on_pin_clicked(None)
             return True
+        # Backspace edits a focused text field (the search box); it removes the
+        # selected clip only when no text field has focus (CV-15).
+        if keyval == Gdk.KEY_BackSpace and isinstance(self.get_focus(), Gtk.Editable):
+            return False
         # Delete
         if keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_BackSpace):
             row = self.history_list.get_selected_row()
