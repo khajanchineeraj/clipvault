@@ -16,6 +16,13 @@ from pathlib import Path
 APP_ID = "io.github.khajanchineeraj.ClipVault"
 
 
+def _sm_disable_flag() -> list[str]:
+    """``--sm-disable`` where gnome-shell still has it (removed in GNOME 50)."""
+    # check=True: a failed probe must fail the smoke, not silently drop the flag.
+    out = subprocess.run(["gnome-shell", "--help-all"], capture_output=True, text=True, check=True)
+    return ["--sm-disable"] if "--sm-disable" in (out.stdout + out.stderr) else []
+
+
 def _gdbus_activate_action(app_id: str, action: str, param: str | None = None) -> None:
     args = [
         "gdbus",
@@ -129,7 +136,7 @@ def _start_shell(
             "1280x800",
             "--wayland-display",
             wayland_name,
-            "--sm-disable",
+            *_sm_disable_flag(),
         ],
         stdout=shell_out.open("w"),
         stderr=shell_err.open("w"),

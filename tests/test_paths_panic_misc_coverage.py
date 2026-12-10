@@ -679,7 +679,7 @@ class TestImagePreviewCoverage(unittest.TestCase):
                 mock.patch("gi.repository.GdkPixbuf.InterpType") as it,
             ):
                 it.BILINEAR = 2
-                return load_scaled_texture(b"fakepng", max_edge=50)
+                return load_scaled_texture(b"\x89PNG\r\n\x1a\nfake", max_edge=50)
 
         def ctor_mode(mode, **kw):
             def ctor():
@@ -729,7 +729,7 @@ class TestImagePreviewCoverage(unittest.TestCase):
         self.assertIsNone(run_with(ctor_retry_reject))
 
         with mock.patch("gi.require_version", side_effect=RuntimeError("no gi")):
-            self.assertIsNone(load_scaled_texture(b"fakepng"))
+            self.assertIsNone(load_scaled_texture(b"\x89PNG\r\n\x1a\nfake"))
 
         def ctor_both_fail():
             x = L()

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import struct
+import sys
 import tempfile
+import types
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 from clipvault.config import Config
 from clipvault.crypto import CryptoManager
@@ -128,6 +131,25 @@ class TestSecretsFuzzGuards(unittest.TestCase):
                 show_everything=True,
             )
         )
+
+
+class TestImageFormatFuzzGuard(unittest.TestCase):
+    # fuzz_image: glycin-jxl spins forever on the JPEG XL header ff0a0800fe.
+    def test_unsupported_format_never_reaches_decoder(self):
+        """JPEG XL (and unknown bytes) must be refused before GdkPixbuf is touched."""
+        # Stand-in decoder: records the call instead of spinning like glycin-jxl.
+        loader_cls = mock.Mock(side_effect=RuntimeError("stand-in decoder was called"))
+        fake_repo = types.SimpleNamespace(
+            Gdk=mock.Mock(), GdkPixbuf=mock.Mock(PixbufLoader=loader_cls)
+        )
+        fake_gi = types.SimpleNamespace(require_version=mock.Mock(), repository=fake_repo)
+        with mock.patch.dict(sys.modules, {"gi": fake_gi, "gi.repository": fake_repo}):
+            for data in (bytes.fromhex("ff0a0800fe"), b"\x00\x01\x02\x03 not an image"):
+                with self.subTest(data=data[:8]):
+                    with self.assertLogs("clipvault.image_preview", "WARNING") as logs:
+                        self.assertIsNone(load_scaled_texture(data))
+                    self.assertIn("unsupported image format", logs.output[0])
+        loader_cls.assert_not_called()
 
 
 if __name__ == "__main__":

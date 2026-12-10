@@ -24,6 +24,7 @@ jobs:
       - name: Install system packages
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
           sudo apt-get install -y \
             python3 python3-gi python3-gi-cairo \
@@ -227,6 +228,7 @@ jobs:
       - name: Install build tools
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
           sudo apt-get install -y dpkg-dev gzip diffoscope || sudo apt-get install -y dpkg-dev gzip
 
@@ -235,6 +237,12 @@ jobs:
           set -euo pipefail
           chmod +x scripts/check_reproducible_deb.sh scripts/build_deb.sh scripts/build_icon_theme.py
           ./scripts/check_reproducible_deb.sh
+
+      - name: .deb ships exactly one visible launcher
+        run: |
+          set -euo pipefail
+          chmod +x scripts/check_deb_desktop_entries.sh
+          SKIP_BUILD=1 ./scripts/check_deb_desktop_entries.sh
 
   installed-deb:
     name: Installed .deb smoke (${{ matrix.image }})
@@ -248,6 +256,7 @@ jobs:
         image:
           - ubuntu:24.04
           - ubuntu:25.10
+          - ubuntu:26.04
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -257,6 +266,7 @@ jobs:
       - name: Install host build deps
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
           sudo apt-get install -y dpkg-dev gzip
 
@@ -265,6 +275,114 @@ jobs:
           set -euo pipefail
           chmod +x scripts/smoke_installed_deb.sh scripts/_smoke_installed_inner.sh scripts/build_deb.sh scripts/build_icon_theme.py
           ./scripts/smoke_installed_deb.sh "${{ matrix.image }}"
+
+  upgrade-deb:
+    name: Upgrade .deb smoke (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:24.04
+          - ubuntu:25.10
+          - ubuntu:26.04
+    steps:
+      - name: Checkout with tags (previous release is built from its tag)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install host build deps
+        run: |
+          set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev gzip
+
+      - name: Previous release -> HEAD upgrade inside ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          chmod +x scripts/*.sh scripts/build_icon_theme.py
+          ./scripts/smoke_upgrade_deb.sh "${{ matrix.image }}"
+
+  fuzz:
+    name: Atheris fuzz (60 s per target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install system packages
+        run: |
+          set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-gi python3-gi-cairo \
+            python3-cryptography python3-secretstorage python3-argon2 python3-yaml \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 gir1.2-secret-1 \
+            libgirepository1.0-dev librsvg2-common xvfb
+
+      - name: Install Python deps + atheris
+        run: |
+          set -euo pipefail
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt 'atheris>=2.3.0'
+
+      - name: Fuzz all targets
+        run: |
+          set -euo pipefail
+          chmod +x scripts/run_fuzz.sh
+          ./scripts/run_fuzz.sh 60
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-crash-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: warn
+
+  gnome-wayland:
+    name: GNOME Shell Wayland smoke (installed .deb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install GNOME Shell + build deps
+        run: |
+          set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gnome-shell mutter dbus-x11 libgtk-3-bin libglib2.0-bin wl-clipboard \
+            xvfb x11-utils imagemagick \
+            python3 python3-gi python3-gi-cairo \
+            python3-cryptography python3-secretstorage python3-argon2 python3-yaml \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 gir1.2-secret-1 \
+            gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 \
+            adwaita-icon-theme librsvg2-common dpkg-dev gzip
+
+      - name: Fresh install -> daemon enables the extension -> capture
+        run: |
+          set -euo pipefail
+          chmod +x scripts/smoke_gnome_wayland.sh scripts/build_deb.sh scripts/build_icon_theme.py
+          ./scripts/smoke_gnome_wayland.sh
 
   flatpak:
     name: Flatpak (no network)
@@ -344,6 +462,7 @@ jobs:
       - name: Install squashfs-tools
         run: |
           set -euo pipefail
+          bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update && sudo apt-get install -y squashfs-tools
 
       - name: Build snap

@@ -7,7 +7,15 @@ import unittest
 import zlib
 from pathlib import Path
 
-from clipvault.image_preview import ROW_THUMB_MAX, _scale_to_max, load_scaled_texture
+from clipvault.image_preview import (
+    ROW_THUMB_MAX,
+    _scale_to_max,
+    is_supported_image,
+    load_scaled_texture,
+)
+
+# Fuzz-found input: the system JPEG XL decoder (glycin-jxl) spins forever on it.
+JXL_HANG = bytes.fromhex("ff0a0800fe")
 
 
 def _png(width: int, height: int, rgb=(0x20, 0xA0, 0xE0)) -> bytes:
@@ -72,6 +80,35 @@ class TestImagePreview(unittest.TestCase):
 
     def test_load_rejects_empty(self):
         self.assertIsNone(load_scaled_texture(b""))
+
+    def test_is_supported_image_magic(self):
+        supported = {
+            "png": _png(1, 1),
+            "jpeg": b"\xff\xd8\xff\xe0" + b"\x00" * 8,
+            "gif87a": b"GIF87a" + b"\x00" * 8,
+            "gif89a": b"GIF89a" + b"\x00" * 8,
+            "webp": b"RIFF\x00\x00\x00\x00WEBPVP8 ",
+            "svg": b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+            "svg-leading-space": b"\n  <?xml version='1.0'?><svg/>",
+            "svg-utf8-bom": b"\xef\xbb\xbf<?xml version='1.0'?><svg/>",
+            "svg-doctype": b'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x"><svg/>',
+            "svg-comment": b"<!-- Inkscape --><svg/>",
+        }
+        for name, data in supported.items():
+            with self.subTest(name):
+                self.assertTrue(is_supported_image(data))
+        unsupported = {
+            "jxl-codestream": JXL_HANG,
+            "jxl-container": b"\x00\x00\x00\x0cJXL \r\n\x87\n",
+            "riff-not-webp": b"RIFF\x00\x00\x00\x00WAVEfmt ",
+            "riff-short": b"RIFF\x00\x00\x00\x00WEB",
+            "svg-after-256-bytes": b" " * 256 + b"<svg/>",
+            "bmp": b"BM" + b"\x00" * 12,
+            "empty": b"",
+        }
+        for name, data in unsupported.items():
+            with self.subTest(name):
+                self.assertFalse(is_supported_image(data))
 
 
 if __name__ == "__main__":
