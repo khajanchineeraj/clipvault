@@ -22,8 +22,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import tomllib
-
 ROOT = Path(__file__).resolve().parents[1]
 _SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
@@ -78,8 +76,13 @@ def plan(version: str, pyproject_version: str, tags: list[str]) -> dict[str, str
 
 
 def _pyproject_version() -> str:
-    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    return str(data["project"]["version"])
+    # No TOML parser: tomllib is Python 3.11+, and requires-python is >=3.10.
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    project = re.search(r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    m = re.search(r'^version\s*=\s*"([^"]+)"', project.group(1) if project else "", re.M)
+    if not m:
+        raise PlanError("no [project] version in pyproject.toml")
+    return m.group(1)
 
 
 def _git_tags() -> list[str]:
