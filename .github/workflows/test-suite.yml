@@ -275,6 +275,45 @@ jobs:
           chmod +x scripts/smoke_installed_deb.sh scripts/_smoke_installed_inner.sh scripts/build_deb.sh scripts/build_icon_theme.py
           ./scripts/smoke_installed_deb.sh "${{ matrix.image }}"
 
+  systemd-user-unit:
+    # CV-16: start clipvault.service's hardening under a real `systemd --user`
+    # on the systemd versions Ubuntu LTS ships (22.04: 249, 24.04: 255).
+    name: systemd user unit smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Start the runner's systemd user manager
+        run: |
+          set -euo pipefail
+          sudo loginctl enable-linger "$USER"
+          uid="$(id -u)"
+          for _ in $(seq 1 30); do
+            if [ -S "/run/user/$uid/bus" ]; then break; fi
+            sleep 1
+          done
+          test -S "/run/user/$uid/bus"
+
+      - name: Smoke the user units
+        run: |
+          set -euo pipefail
+          uid="$(id -u)"
+          export XDG_RUNTIME_DIR="/run/user/$uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          ./scripts/smoke_systemd_user_unit.sh
+
   upgrade-deb:
     name: Upgrade .deb smoke (${{ matrix.image }})
     runs-on: ubuntu-latest

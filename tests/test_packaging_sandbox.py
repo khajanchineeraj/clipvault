@@ -106,9 +106,66 @@ class TestSnapcraft(unittest.TestCase):
             self.assertIn(required, plugs)
 
 
+USER_UNITS = ("clipvault.service", "debian/clipvault.user.service")
+# Directives that change the capability bounding/ambient set. A systemd user
+# manager cannot do that; systemd 259 refuses to start the unit with
+# 218/CAPABILITIES (CV-16). Checked with `systemd-run --user -p ... /bin/true`.
+USER_MANAGER_CAPABILITY_DIRECTIVES = (
+    "AmbientCapabilities",
+    "CapabilityBoundingSet",
+    "PrivateDevices",
+    "ProtectClock",
+    "ProtectKernelLogs",
+    "ProtectKernelModules",
+)
+
+
+def _unit_directives(text: str) -> dict[str, list[str]]:
+    directives: dict[str, list[str]] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";", "[")) or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        directives.setdefault(key.strip(), []).append(value.strip())
+    return directives
+
+
 class TestSystemdUserUnit(unittest.TestCase):
+    def test_no_capability_directives_a_user_manager_cannot_apply(self):
+        for rel in USER_UNITS:
+            directives = _unit_directives((ROOT / rel).read_text(encoding="utf-8"))
+            for key in USER_MANAGER_CAPABILITY_DIRECTIVES:
+                self.assertNotIn(
+                    key,
+                    directives,
+                    msg=f"{rel}: {key}= changes capabilities; user units fail (CV-16)",
+                )
+
+    def test_keeps_hardening_and_no_network(self):
+        for rel in USER_UNITS:
+            directives = _unit_directives((ROOT / rel).read_text(encoding="utf-8"))
+            self.assertEqual(directives.get("IPAddressDeny"), ["any"], msg=rel)
+            self.assertEqual(directives.get("RestrictAddressFamilies"), ["AF_UNIX"], msg=rel)
+            # What ProtectKernelModules= did, minus the capability drop.
+            self.assertIn("~@module", directives.get("SystemCallFilter", []), msg=rel)
+            self.assertIn("-/usr/lib/modules", directives.get("InaccessiblePaths", []), msg=rel)
+            self.assertEqual(directives.get("NoNewPrivileges"), ["true"], msg=rel)
+
+    def test_start_limit_stops_a_crash_loop(self):
+        for rel in USER_UNITS:
+            directives = _unit_directives((ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIn("StartLimitBurst", directives, msg=rel)
+            self.assertIn("StartLimitIntervalSec", directives, msg=rel)
+            burst = int(directives["StartLimitBurst"][-1])
+            interval = int(directives["StartLimitIntervalSec"][-1])
+            restart_sec = int(directives["RestartSec"][-1])
+            # The limit must be reachable: `burst` restarts fit inside the interval.
+            self.assertGreater(burst, 0, msg=rel)
+            self.assertLess(burst * restart_sec, interval, msg=rel)
+
     def test_no_memory_deny_write_execute(self):
-        for rel in ("clipvault.service", "debian/clipvault.user.service"):
+        for rel in USER_UNITS:
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn(
                 "MemoryDenyWriteExecute=true",

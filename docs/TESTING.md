@@ -78,6 +78,7 @@ stale.
 | `x11-clipboard` | Real Gdk clipboard capture under Xvfb (callback readiness; no paste-back race) |
 | `wayland-clipboard` | `wl-paste`/`wl-copy` monitor path |
 | `gnome-wayland` | GNOME/Mutter-oriented clipboard helper smoke |
+| `systemd-user-unit` | `clipvault.service` (and the Debian copy) starts with its hardening under a real `systemd --user` on Ubuntu 22.04/24.04 (`scripts/smoke_systemd_user_unit.sh`, CV-16) |
 
 ### Network isolation (strace)
 
