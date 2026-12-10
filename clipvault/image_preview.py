@@ -20,6 +20,18 @@ MAX_DECODE_DIMENSION = 16384
 MAX_DECODE_PIXELS = 4096 * 4096
 MAX_INPUT_BYTES = 32 * 1024 * 1024
 
+# Magic-byte prefixes of the formats ClipVault captures (as labelled by
+# gnome_monitor._image_format). Anything else never reaches GdkPixbuf: its
+# system decoders sniff the content themselves, and some hang on tiny crafted
+# input (glycin-jxl spins forever on the 5-byte JPEG XL header ff0a0800fe).
+_RASTER_MAGIC = (
+    b"\x89PNG\r\n\x1a\n",  # PNG
+    b"\xff\xd8\xff",  # JPEG
+    b"GIF87a",
+    b"GIF89a",
+)
+_SVG_MAGIC = (b"<svg", b"<?xml")
+
 
 @dataclass(frozen=True)
 class ImageTexture:
@@ -42,6 +54,15 @@ def _scale_to_max(width: int, height: int, max_edge: int) -> tuple[int, int]:
     return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
 
 
+def is_supported_image(data: bytes) -> bool:
+    """True if *data* starts like PNG, JPEG, GIF, WebP or SVG."""
+    if data.startswith(_RASTER_MAGIC):
+        return True
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    return data[:256].lstrip().startswith(_SVG_MAGIC)
+
+
 def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> ImageTexture | None:
     """Decode *image_data* in memory and return a scaled Gdk.Texture.
 
@@ -52,6 +73,9 @@ def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> Ima
         return None
     if len(image_data) > MAX_INPUT_BYTES:
         logger.warning("Image preview skipped: input too large (%d bytes)", len(image_data))
+        return None
+    if not is_supported_image(image_data):
+        logger.warning("Image preview skipped: unsupported image format")
         return None
     try:
         import gi

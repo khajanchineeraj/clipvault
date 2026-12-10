@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **804** tests.
+Total: **806** tests.
 
 | Test | Description |
 |------|-------------|
@@ -333,6 +333,7 @@ Total: **804** tests.
 | `tests.test_fuzz_regressions.TestConfigFuzzGuards.test_bad_types_coerced` | test bad types coerced |
 | `tests.test_fuzz_regressions.TestConfigFuzzGuards.test_non_object_json_uses_defaults` | test non object json uses defaults |
 | `tests.test_fuzz_regressions.TestSecretsFuzzGuards.test_show_everything_never_masks` | test show everything never masks |
+| `tests.test_fuzz_regressions.TestImageFormatFuzzGuard.test_unsupported_format_never_reaches_decoder` | JPEG XL (and unknown bytes) must be refused before GdkPixbuf is touched. |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_requires_start` | test ingest requires start |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_duplicate_text_ignored` | test duplicate text ignored |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_paused_blocks` | test paused blocks |
@@ -377,6 +378,7 @@ Total: **804** tests.
 | `tests.test_image_preview.TestImagePreview.test_scale_to_max_keeps_aspect` | test scale to max keeps aspect |
 | `tests.test_image_preview.TestImagePreview.test_load_scaled_texture_in_memory` | test load scaled texture in memory |
 | `tests.test_image_preview.TestImagePreview.test_load_rejects_empty` | test load rejects empty |
+| `tests.test_image_preview.TestImagePreview.test_is_supported_image_magic` | test is supported image magic |
 | `tests.test_incognito.TestIncognitoTimer.test_until_off_never_expires` | test until off never expires |
 | `tests.test_incognito.TestIncognitoTimer.test_five_minute_expiry` | test five minute expiry |
 | `tests.test_incognito.TestIncognitoTimer.test_disable_clears_deadline` | test disable clears deadline |

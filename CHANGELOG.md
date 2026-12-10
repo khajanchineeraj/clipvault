@@ -4,6 +4,10 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Image previews now decode only PNG, JPEG, GIF, WebP and SVG, recognised by their first bytes; other data gets no preview. A 5-byte JPEG XL header copied as an image could make the system's JPEG XL decoder run forever (found by the new GitHub fuzz job, CV-13)
+
 ### Fixed
 
 - Turning on GNOME's "Use Extensions" switch while ClipVault is running now enables the ClipVault extension straight away, without restarting ClipVault; the "extensions are turned off" banner goes away, and the "log out and back in" banner clears once GNOME Shell has loaded the extension. The banner now says the ClipVault switch alone has no effect while "Use Extensions" is off, and no longer asks you to log out (CV-9, CV-10)
