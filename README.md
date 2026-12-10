@@ -85,7 +85,10 @@ From the release asset directory (example for `v0.3.9`):
 VERSION=0.3.9
 DEB=clipvault_${VERSION}_all.deb
 
-# 1) Build provenance (GitHub CLI ≥ 2.49): both files were built and signed by
+# 0) Download every asset of the release (SHA256SUMS lists them all)
+gh release download "v${VERSION}" -R khajanchineeraj/clipvault
+
+# 1) Build provenance (GitHub CLI ≥ 2.51, for --signer-workflow): both files were built and signed by
 #    this repo's release workflow (Sigstore keyless, via GitHub attestations)
 gh attestation verify "$DEB" -R khajanchineeraj/clipvault \
   --signer-workflow khajanchineeraj/clipvault/.github/workflows/release.yml

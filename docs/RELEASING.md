@@ -53,7 +53,8 @@ Releases are published only by `.github/workflows/release.yml`, started by hand
    published.
 
    ```bash
-   gh workflow run release.yml --ref main -f version=0.2.0
+   VERSION=0.2.0   # the version in pyproject.toml
+   gh workflow run release.yml --ref main -f version="$VERSION"
    gh run watch "$(gh run list --workflow release.yml -L1 --json databaseId -q '.[0].databaseId')"
    gh run download <run-id> -n release-dry-run -D dist/release-dry-run
    ```
@@ -63,7 +64,7 @@ Releases are published only by `.github/workflows/release.yml`, started by hand
 4. **Publish** from the same `main` commit:
 
    ```bash
-   gh workflow run release.yml --ref main -f version=0.2.0 -f dry_run=false
+   gh workflow run release.yml --ref main -f version="$VERSION" -f dry_run=false
    ```
 
 What the workflow checks before it creates anything:
@@ -97,7 +98,8 @@ container). It never runs on a real logged-in desktop. On an Ubuntu GNOME
 desktop with the previous release installed (~10 minutes):
 
 - [ ] Copy a plain text (e.g. `clipvault-release-check`)
-- [ ] `sudo apt install ./dist/clipvault_<version>_all.deb` (upgrade in place)
+- [ ] `sudo apt install ./dist/release-dry-run/assets/clipvault_<version>_all.deb`
+      (upgrade in place)
 - [ ] Log out and back in; open ClipVault from the shortcut
 - [ ] Old history is readable: the plain text from before the upgrade is
       there (key came from the login keyring, no

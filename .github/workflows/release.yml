@@ -277,7 +277,10 @@ jobs:
       - name: Checksums and release notes
         run: |
           set -euo pipefail
-          (cd assets && sha256sum -- * | sort -k2 >SHA256SUMS && cat SHA256SUMS)
+          # Hash into a file outside assets/, so the manifest never lists itself.
+          (cd assets && sha256sum -- * | sort -k2 >../SHA256SUMS)
+          mv SHA256SUMS assets/SHA256SUMS
+          cat assets/SHA256SUMS
           {
             python3 ./scripts/changelog_excerpt.py "$VERSION"
             echo ""
