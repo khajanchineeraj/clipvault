@@ -90,6 +90,7 @@ class TestImagePreview(unittest.TestCase):
             "webp": b"RIFF\x00\x00\x00\x00WEBPVP8 ",
             "svg": b"<svg xmlns='http://www.w3.org/2000/svg'/>",
             "svg-leading-space": b"\n  <?xml version='1.0'?><svg/>",
+            "svg-utf8-bom": b"\xef\xbb\xbf<?xml version='1.0'?><svg/>",
         }
         for name, data in supported.items():
             with self.subTest(name):

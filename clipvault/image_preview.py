@@ -60,7 +60,8 @@ def is_supported_image(data: bytes) -> bool:
         return True
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return True
-    return data[:256].lstrip().startswith(_SVG_MAGIC)
+    # XML allows a UTF-8 byte-order mark before the first tag.
+    return data[:256].removeprefix(b"\xef\xbb\xbf").lstrip().startswith(_SVG_MAGIC)
 
 
 def load_scaled_texture(image_data: bytes, max_edge: int = ROW_THUMB_MAX) -> ImageTexture | None:
