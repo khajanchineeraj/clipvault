@@ -12,7 +12,7 @@
 - Lock screen: Backspace, Delete and Enter now reach the PIN field; the history shortcuts no longer catch them while ClipVault is locked, so Enter unlocks (CV-15)
 - Lock screen: wrong PINs now lock the entry for 30 seconds, then 2 minutes, then 5 minutes for each later lockout, instead of a fixed 5 minutes; a correct PIN resets this. While locked out, the PIN field and Unlock button are disabled and the time left counts down live. The lockout is still kept in memory only (CV-15)
 - Backspace in the history search box edits the search again; it removed the selected clip (CV-15)
-- The lock settings file (`lock.json`) now follows `XDG_CONFIG_HOME` like the other settings, and the test and mutation-testing runs use a throwaway home folder, so they can no longer write a test `lock.json` into your real settings (CV-15)
+- The lock settings file (`lock.json`) now follows `XDG_CONFIG_HOME` (an existing lock in `~/.config/clipvault` is carried over, so it stays on), and the test and mutation-testing runs use a throwaway home folder, so they can no longer write a test `lock.json` into your real settings (CV-15)
 - UI action inventory check: PyYAML (`python3-yaml`) is now required, with a clear error when it is missing, instead of a fallback parser that could read a malformed value differently; a click test whose only "activation" is text inside a string is rejected (now tested for unittest ids too)
 
 ### Changed

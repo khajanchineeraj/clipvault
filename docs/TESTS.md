@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **830** tests.
+Total: **834** tests.
 
 | Test | Description |
 |------|-------------|
@@ -394,6 +394,10 @@ Total: **830** tests.
 | `tests.test_launch.TestLaunchApp.test_launch_fails_when_daemon_never_ready` | test launch fails when daemon never ready |
 | `tests.test_launch.TestLaunchApp.test_main_launch_subcommand` | test main launch subcommand |
 | `tests.test_lock.TestLockDefaultPath.test_default_lock_file_honours_xdg_config_home` | test default lock file honours xdg config home |
+| `tests.test_lock.TestLegacyLockCarryOver.test_enabled_legacy_lock_is_copied_and_stays_locked` | test enabled legacy lock is copied and stays locked |
+| `tests.test_lock.TestLegacyLockCarryOver.test_existing_xdg_lock_file_wins_over_legacy` | test existing xdg lock file wins over legacy |
+| `tests.test_lock.TestLegacyLockCarryOver.test_copy_failure_uses_legacy_lock_in_place` | test copy failure uses legacy lock in place |
+| `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
 | `tests.test_lock.TestLockManager.test_initial_state` | Test initial lock state. |
 | `tests.test_lock.TestLockManager.test_enable_lock_with_pin` | Test enabling lock with PIN. |
 | `tests.test_lock.TestLockManager.test_pin_too_short` | Test that short PINs are rejected. |
