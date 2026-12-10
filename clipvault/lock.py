@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from . import paths
+from .config import _fsync_dir
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,8 @@ def _read_lock_json(path: Path) -> dict | None:
     """The settings in ``path``, or None if it is missing, unreadable or not a JSON object."""
     try:
         data = json.loads(path.read_bytes())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
+        # RecursionError: deeply nested JSON. Treat it as damaged, never crash startup.
         return None
     return data if isinstance(data, dict) else None
 
@@ -43,8 +45,9 @@ def _write_private_atomic(path: Path, data: bytes) -> None:
     """Write ``data`` to ``path`` (0600) so ``path`` is never left partly written.
 
     The bytes go to a temp file in the same directory, are fsynced, then
-    os.replace() swaps it in. On any error only that temp file is removed and
-    the error is raised; an existing ``path`` is left as it was (CV-15).
+    os.replace() swaps it in and the directory is fsynced. On an error before
+    the swap only that temp file is removed and the error is raised; an
+    existing ``path`` is left as it was (CV-15).
     """
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
@@ -56,6 +59,7 @@ def _write_private_atomic(path: Path, data: bytes) -> None:
     except BaseException:
         os.unlink(tmp)
         raise
+    _fsync_dir(path.parent)
 
 
 class LockManager:
@@ -160,7 +164,16 @@ class LockManager:
         )
 
     def _save_config(self):
-        """Save lock configuration to file."""
+        """Save lock configuration to file.
+
+        Skipped while the file is damaged: saving the locked placeholder would
+        replace the damaged file with one that looks valid but no PIN opens,
+        and the recovery message would be gone (CV-15). enable_lock() and
+        disable_lock() clear the damaged state first, so they still save.
+        """
+        if self.config_damaged:
+            logger.warning("Lock settings are damaged; not saving until the lock is reset")
+            return
         try:
             config = {
                 "enabled": self.lock_enabled,

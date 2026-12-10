@@ -146,6 +146,31 @@ class TestLegacyLockCarryOver(unittest.TestCase):
         self.assertTrue(lm.config_damaged)
         self.assertTrue(lm.is_locked)
 
+    def test_saves_fsync_the_directory_after_the_swap(self):
+        """CodeRabbit on PR #49: the rename itself must be durable too."""
+        import stat
+
+        real_fsync = os.fsync
+        synced_dirs = []
+
+        def fsync(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                synced_dirs.append(fd)
+            return real_fsync(fd)
+
+        lm = LockManager(config_dir=self.legacy_dir)
+        with mock.patch("clipvault.lock.os.fsync", side_effect=fsync):
+            lm.set_auto_lock_minutes(7)
+        self.assertEqual(len(synced_dirs), 1)
+        self.assertEqual(LockManager(config_dir=self.legacy_dir).auto_lock_minutes, 7)
+
+    def test_directory_sync_failure_after_swap_keeps_the_new_file(self):
+        lm = LockManager(config_dir=self.legacy_dir)
+        with mock.patch("clipvault.lock._fsync_dir", side_effect=OSError("eio")):
+            lm.set_auto_lock_minutes(8)
+        self.assertEqual(sorted(p.name for p in self.legacy_dir.iterdir()), ["lock.json"])
+        self.assertEqual(LockManager(config_dir=self.legacy_dir).auto_lock_minutes, 8)
+
     def test_no_legacy_lock_uses_xdg_dir_unlocked(self):
         (self.legacy_dir / "lock.json").unlink()
         lm = LockManager()
@@ -200,6 +225,20 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
             self.assertEqual(lm.unlock("pw"), (False, lock_module.DAMAGED_MESSAGE))
         pam.assert_not_called()
         self.assertFalse(lm.get_lock_status()["use_system_auth"])
+
+    def test_deeply_nested_json_fails_closed_instead_of_crashing(self):
+        """CodeRabbit on PR #49: RecursionError from the decoder must not stop startup."""
+        self.file.write_bytes(b'{"x":' * 100_000 + b"0" + b"}" * 100_000)
+        self._assert_fails_closed(LockManager(config_dir=self.dir))
+
+    def test_settings_change_while_damaged_keeps_the_damaged_file(self):
+        """CodeRabbit on PR #49: an auto-lock change must not save the locked
+        placeholder over the damaged file and hide the recovery message."""
+        self.file.write_text("{bad")
+        lm = LockManager(config_dir=self.dir)
+        lm.set_auto_lock_minutes(9)
+        self.assertEqual(self.file.read_text(), "{bad")
+        self._assert_fails_closed(LockManager(config_dir=self.dir))
 
     def test_unreadable_file_fails_closed(self):
         self.file.write_text('{"enabled": false}')
