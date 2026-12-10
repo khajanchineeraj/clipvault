@@ -43,7 +43,7 @@ class LockManager:
                 which honours XDG_CONFIG_HOME)
         """
         if config_dir is None:
-            config_dir = paths.config_dir()
+            config_dir = self._carry_over_legacy_lock(paths.config_dir())
 
         self.config_dir = config_dir
         self.lock_file = config_dir / "lock.json"
@@ -71,6 +71,30 @@ class LockManager:
             )
         else:
             self.ph = None
+
+    @staticmethod
+    def _carry_over_legacy_lock(config_dir: Path) -> Path:
+        """Keep a lock set up under ~/.config when XDG_CONFIG_HOME points elsewhere.
+
+        Before 0.3.10 lock.json always lived in ~/.config/clipvault. If the XDG
+        config dir has no lock.json yet, copy the old one there (0600) so an
+        enabled lock is never dropped by the move. If the copy fails, use the
+        old directory. An existing lock.json in the XDG dir always wins.
+        """
+        target = config_dir / "lock.json"
+        legacy = Path.home() / ".config" / "clipvault" / "lock.json"
+        if target.exists() or not legacy.is_file():
+            return config_dir
+        try:
+            data = legacy.read_bytes()
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+        except OSError as e:
+            logger.warning(f"Could not copy the old lock settings, using them in place: {e}")
+            return legacy.parent
+        logger.info("Copied lock settings from ~/.config/clipvault to the XDG config dir")
+        return config_dir
 
     def _load_config(self):
         """Load lock configuration from file."""

@@ -27,6 +27,64 @@ class TestLockDefaultPath(unittest.TestCase):
             self.assertFalse((Path(home) / ".config" / "clipvault" / "lock.json").exists())
 
 
+class TestLegacyLockCarryOver(unittest.TestCase):
+    """CV-15 review: moving lock.json to XDG_CONFIG_HOME must not drop an enabled lock."""
+
+    def setUp(self):
+        self._home = tempfile.TemporaryDirectory()
+        self._xdg = tempfile.TemporaryDirectory()
+        self.home = Path(self._home.name)
+        self.xdg = Path(self._xdg.name)
+        self.legacy_dir = self.home / ".config" / "clipvault"
+        self.legacy_dir.mkdir(parents=True)
+        legacy = LockManager(config_dir=self.legacy_dir)
+        legacy.enable_lock(use_system_auth=False, pin="2468")
+        env = {"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.xdg)}
+        self._patches = [
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(Path, "home", return_value=self.home),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self._patches):
+            p.stop()
+        self._home.cleanup()
+        self._xdg.cleanup()
+
+    def test_enabled_legacy_lock_is_copied_and_stays_locked(self):
+        lm = LockManager()
+        new_file = self.xdg / "clipvault" / "lock.json"
+        self.assertEqual(lm.lock_file, new_file)
+        self.assertTrue(lm.lock_enabled)
+        self.assertTrue(lm.is_locked)
+        self.assertEqual(oct(new_file.stat().st_mode & 0o777), "0o600")
+        self.assertEqual(new_file.read_bytes(), (self.legacy_dir / "lock.json").read_bytes())
+        self.assertTrue(lm.unlock("2468")[0])
+
+    def test_existing_xdg_lock_file_wins_over_legacy(self):
+        (self.xdg / "clipvault").mkdir()
+        (self.xdg / "clipvault" / "lock.json").write_text('{"enabled": false}')
+        lm = LockManager()
+        self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
+        self.assertFalse(lm.lock_enabled)
+
+    def test_copy_failure_uses_legacy_lock_in_place(self):
+        with mock.patch("clipvault.lock.os.open", side_effect=PermissionError("ro")):
+            lm = LockManager()
+        self.assertEqual(lm.lock_file, self.legacy_dir / "lock.json")
+        self.assertTrue(lm.is_locked)
+        self.assertFalse((self.xdg / "clipvault" / "lock.json").exists())
+
+    def test_no_legacy_lock_uses_xdg_dir_unlocked(self):
+        (self.legacy_dir / "lock.json").unlink()
+        lm = LockManager()
+        self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
+        self.assertFalse(lm.lock_enabled)
+        self.assertFalse(lm.lock_file.exists())
+
+
 class TestLockManager(unittest.TestCase):
     """Test LockManager functionality."""
 
