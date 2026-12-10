@@ -332,6 +332,23 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertTrue(self.win.unlock_btn.get_sensitive())
         self.assertEqual(self.win.unlock_error.get_label(), "")
 
+    def test_backspace_in_search_box_edits_text_not_history(self):
+        """CV-15: Backspace in the search box must not remove the selected clip."""
+        self.storage.add_text("keep-me-while-searching")
+        self.win.refresh_history()
+        row = self.win.history_list.get_row_at_index(0)
+        self.assertIsNotNone(row)
+        self.win.history_list.select_row(row)
+        search_text = self.win.search_entry.get_delegate()
+        none = Gdk.ModifierType(0)
+        with mock.patch.object(self.win, "get_focus", return_value=search_text):
+            self.assertFalse(self.win._on_key_pressed(None, Gdk.KEY_BackSpace, 0, none))
+        texts = [e.get("text") for e in self.storage.get_history()]
+        self.assertIn("keep-me-while-searching", texts)
+        # With focus on the list, Backspace still removes the selected clip.
+        with mock.patch.object(self.win, "get_focus", return_value=row):
+            self.assertTrue(self.win._on_key_pressed(None, Gdk.KEY_BackSpace, 0, none))
+
     def test_relative_time_branches(self):
         now = datetime.now()
         self.assertIn("s ago", _relative_time((now - timedelta(seconds=12)).isoformat()))

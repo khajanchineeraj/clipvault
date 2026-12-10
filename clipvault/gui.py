@@ -1098,6 +1098,10 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             if row and hasattr(row, "_on_pin_clicked"):
                 row._on_pin_clicked(None)
             return True
+        # Backspace edits a focused text field (the search box); it removes the
+        # selected clip only when no text field has focus (CV-15).
+        if keyval == Gdk.KEY_BackSpace and isinstance(self.get_focus(), Gtk.Editable):
+            return False
         # Delete
         if keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_BackSpace):
             row = self.history_list.get_selected_row()
