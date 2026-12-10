@@ -17,7 +17,8 @@ class TestLaunchApp(unittest.TestCase):
             ("_systemd_reset_failed", None),
             ("_upgrade_user_autostart", None),
         ):
-            patcher = mock.patch(f"clipvault.cli.{name}", return_value=value)
+            # create=True: these helpers are absent on older commits (regression gate).
+            patcher = mock.patch(f"clipvault.cli.{name}", return_value=value, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
 
