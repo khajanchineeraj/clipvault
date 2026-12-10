@@ -26,10 +26,17 @@ jobs:
           set -euo pipefail
           bash ./scripts/ci_apt_sources.sh  # actions/runner-images#15501
           sudo apt-get update
+          # Same set as the test-suite job: run_mutmut.sh's coverage baseline
+          # (scripts/mutmut_coverage.py) runs the whole unit suite, GUI tests included.
           sudo apt-get install -y \
-            python3 python3-gi python3-cryptography python3-argon2 \
-            python3-secretstorage python3-yaml gir1.2-secret-1 \
-            libgirepository1.0-dev
+            python3 python3-gi python3-gi-cairo \
+            python3-cryptography python3-secretstorage python3-argon2 python3-yaml \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
+            gir1.2-secret-1 \
+            gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 \
+            libgirepository1.0-dev \
+            adwaita-icon-theme librsvg2-common \
+            xvfb x11-utils dbus-x11 gnome-keyring xclip libglib2.0-bin
 
       - name: Install Python deps + mutmut
         run: |
@@ -38,27 +45,14 @@ jobs:
           python3 -m pip install -r requirements.txt
           python3 -m pip install 'mutmut>=2.4,<3' coverage
 
-      - name: Coverage baseline for --use-coverage
-        env:
-          CLIPVAULT_FORCE_FILE_KEYRING: "1"
-        run: |
-          set -euo pipefail
-          export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
-          python3 -m coverage run -m unittest \
-            tests.test_mutmut_kill_security \
-            tests.test_secrets tests.test_secrets_detection_extra \
-            tests.test_memory_store tests.test_memory_store_images \
-            tests.test_lock tests.test_lock_pin_paths \
-            tests.test_crypto_keyring tests.test_storage \
-            tests.test_sandbox_full tests.test_security_critical_coverage -q
-
       - name: Run mutmut (security modules)
         env:
           CLIPVAULT_FORCE_FILE_KEYRING: "1"
         run: |
           set -euo pipefail
           export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
-          bash ./scripts/run_mutmut.sh
+          # GUI tests in the baseline need a display, as in run_unit_tests.sh.
+          xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash ./scripts/run_mutmut.sh
 
       - name: Upload mutmut survivors report
         if: always()
