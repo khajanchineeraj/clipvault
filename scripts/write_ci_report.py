@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write ci_local summary artifacts (markdown + JUnit XML).
+"""Write CI summary artifacts (markdown + JUnit XML).
 
 Reads a simple TSV of step results from stdin or ``--results`` file:
   name<TAB>STATUS<TAB>note

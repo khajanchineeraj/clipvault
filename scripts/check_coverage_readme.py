@@ -3,7 +3,7 @@
 
 Looks for ``<!-- COVERAGE_PCT:NN -->`` (integer percent) in README.md and
 compares it to ``coverage report`` total for the configured ``.coveragerc``.
-Must run after ``coverage run`` (ci_local runs unit tests first).
+Must run after ``coverage run`` (``scripts/run_unit_tests.sh``).
 """
 
 from __future__ import annotations

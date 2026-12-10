@@ -8,7 +8,7 @@ Secure, offline clipboard history for Ubuntu/GNOME (Python 3.10+, GTK4/Libadwait
 - Runtime deps come from apt (`python3-gi`, `python3-cryptography`, `python3-secretstorage`, `python3-argon2`). `install.sh` and the `.deb` must never pip-install.
 - Conventional Commits (commitlint, `commitlint.config.cjs`); keep version in sync across files (`scripts/check_version_sync.py`).
 - Hard-fail CI: no `|| true`, retries-until-green or silent skips. A `fix:` commit needs a regression test that fails on its parent (`scripts/check_fix_has_regression.py`); use `docs:`/`ci:`/`chore:` otherwise.
-- Release gate is the full `ci_local.sh` (mutmut included) green on the exact HEAD.
+- Releases run only through `.github/workflows/release.yml` by hand from main (dry run first; never tag by hand). Every Test suite job is a required check; mutmut runs for major/minor releases.
 
 ## Entry points
 | Command | Module |
@@ -50,19 +50,16 @@ Secure, offline clipboard history for Ubuntu/GNOME (Python 3.10+, GTK4/Libadwait
 
 ## Other directories
 - `tests/` — `unittest` suite, one `test_<module>.py` per module plus packaging/no-network/log-safety tests; `coverage_floors.toml`, `mutmut_equivalent_survivors.toml`, `ui_actions.yaml`
-- `scripts/` — CI, smokes, build, release (`ci_local.sh`, `ci_docker.sh`, `run_unit_tests.sh`, `run_mutmut.sh`, `build_deb.sh`, `release_local.sh`, `smoke_*.sh`, `check_*.py` gates)
-- `docker/ci/` — local CI runner image used by `scripts/ci_docker.sh`
+- `scripts/` — CI, smokes, build, release helpers (`run_unit_tests.sh`, `run_mutmut.sh`, `build_deb.sh`, `release_plan.py`, `smoke_*.sh`, `check_*.py` gates)
 - `fuzz/` — Atheris harnesses (secrets, crypto/storage, image, config) + seed corpus
 - `debian/`, `flathub/`, `packaging/` (Flatpak manifest), `snap/` — distribution packaging
 - `data/` — `.desktop`, metainfo, D-Bus service; `clipvault.service` — systemd user unit (`IPAddressDeny=any`)
 - `docs/` — `TESTING.md`, `TESTS.md` (generated catalog), `test-plans/`, `RELEASING.md`, `DEBIAN.md`, `FLATHUB_SUBMISSION.md`, `SNAP_STORE.md`
-- `.github/workflows/` — ci, test-suite, release, codeql, scorecard, semantic-pr, repo-access, mutmut (weekly)
+- `.github/workflows/` — ci, test-suite, release (manual), mutmut (called by release), codeql, scorecard, semantic-pr, repo-access
 
 ## Commands
 ```bash
-./scripts/ci_local.sh                          # full local matrix (release gate, incl. mutmut)
-./scripts/ci_docker.sh                         # same, inside docker/ci (host needs only Docker)
-CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh     # skip mutmut (PR-style)
+gh workflow run release.yml -f version=X.Y.Z  # release dry run (see docs/RELEASING.md)
 ./scripts/run_unit_tests.sh                    # unit tests + coverage floor (.coveragerc)
 ./scripts/run_mutmut.sh                        # mutation testing on security modules (~6 min on 8 cores)
 ./scripts/run_mutmut.sh --changed origin/main  # only security modules changed since a ref

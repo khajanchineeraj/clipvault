@@ -61,7 +61,7 @@ App lock is a **UI convenience**, not a boundary against other processes running
 ## Requirements
 
 - **Supported / tested:** **Ubuntu 24.04 LTS**, **Ubuntu 25.10**, and **Ubuntu 26.04 LTS**, **GNOME**, on **Wayland** and **X11**
-- **Installed `.deb`:** `./scripts/ci_local.sh` builds the package and smoke-tests it as a **non-root** user under Xvfb + `dbus-run-session` in clean `ubuntu:24.04`, `ubuntu:25.10`, and `ubuntu:26.04` containers (all three required; none are skipped)
+- **Installed `.deb`:** CI builds the package and smoke-tests it as a **non-root** user under Xvfb + `dbus-run-session` in clean `ubuntu:24.04`, `ubuntu:25.10`, and `ubuntu:26.04` containers (all three required; none are skipped)
 - Other Ubuntu/GNOME releases may work; they are not covered by that installed-package gate
 - APT packages pulled in by the `.deb` / `install.sh` (GTK4, libadwaita, `python3-cryptography`, `python3-argon2`, AppIndicator, `adwaita-icon-theme`, `librsvg2-common`, `wl-clipboard`, …)
 
@@ -247,8 +247,8 @@ Run `clipvault shortcut install`. Ubuntu binds **Super+V** to the message tray; 
 Gates: `.coveragerc` `fail_under` overall, per-module tiers in `tests/coverage_floors.toml` (see [docs/TESTING.md](docs/TESTING.md)).
 
 ```bash
-# Full local CI (preferred)
-./scripts/ci_local.sh
+# CI runs on GitHub for every pull request (docs/TESTING.md lists each gate)
+./scripts/run_unit_tests.sh   # unit tests + coverage floor
 
 # Prefer apt runtime deps (see Install from source). Dev extras:
 pip3 install --user -r requirements.txt ruff bandit
@@ -274,7 +274,7 @@ Use the GitHub [issue](https://github.com/khajanchineeraj/clipvault/issues/new/c
 and [PR](https://github.com/khajanchineeraj/clipvault/compare) templates.
 Keep the project offline-only and free of AI/ML dependencies.
 
-Releases: [docs/RELEASING.md](docs/RELEASING.md) and `./scripts/release.sh`.
+Releases: [docs/RELEASING.md](docs/RELEASING.md) (`.github/workflows/release.yml`, run by hand from main).
 
 Official Debian source packaging lives under `debian/` (separate from
 `scripts/build_deb.sh`). Owner upload steps: [docs/DEBIAN.md](docs/DEBIAN.md).

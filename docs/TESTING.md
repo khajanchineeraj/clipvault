@@ -5,79 +5,28 @@ How ClipVault is tested, what each gate proves, and how to run everything.
 **Hard-fail CI.** Any required test/smoke/lint/coverage/security failure must
 fail CI. No `continue-on-error`, no “warn and proceed,” no retries-until-green.
 
-## Run everything
+## Where tests run
 
-```bash
-./scripts/ci_local.sh                 # full suite (includes mutmut)
-CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh   # PR-style: skips mutmut
-```
+CI runs on GitHub Actions. `ci.yml` calls the reusable `test-suite.yml` on
+every pull request to `main` and every push to `main`; every Test suite job is
+a required check in the `protect-main` ruleset, so a PR cannot merge until all
+pass. Exit 0 only when every **required** step passes.
 
-Full `ci_local` is the release gate (same intent as the reusable GitHub Actions
-test suite **plus** mutation testing). On GitHub, `ci.yml` runs that test suite
-(without mutmut) on every pull request to `main` and every push to `main`. Exit 0 only when every **required**
-step passes. Optional host tools (flatpak-builder, snapcraft) may `SKIP`.
-`CLIPVAULT_CI_QUICK=1` skips mutmut for day-to-day / PR-style checks; mutation
-testing is full-ci and major/minor releases only (see below).
+Releases run `release.yml` by hand from main: the same test suite, plus
+mutation testing for major and minor releases (see
+[RELEASING.md](RELEASING.md)).
 
-### Run everything in Docker (no host packages)
-
-```bash
-./scripts/ci_docker.sh                         # full suite (includes mutmut)
-CLIPVAULT_CI_QUICK=1 ./scripts/ci_docker.sh    # PR-style: skips mutmut
-```
-
-Builds `docker/ci/Dockerfile` (Ubuntu 24.04 pinned by digest, same apt set as
-the GitHub test suite plus GNOME Shell, sway and Debian build tools) and runs
-`ci_local.sh` in it as an unprivileged `ci` user with your uid. The host needs
-only Docker: no apt installs, no sudo, no pip. Steps that use `sudo` (GNOME
-Wayland smoke installs the `.deb`) do so inside the throwaway container.
-
-The container is `--privileged` and mounts the host Docker socket (nested
-installed-`.deb`, debian-sid and network-isolation steps run sibling
-containers), so it is host-root equivalent — dev machines only. The repo,
-its git common dir and `/tmp` are mounted at their host paths so nested
-`docker run -v` paths resolve. `CLIPVAULT_CI_QUICK`,
-`CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS`, `CLIPVAULT_FUZZ_SECONDS`, `CLIPVAULT_UPGRADE_FROM` and
-`CLIPVAULT_REPO_ACCESS_TOKEN` are forwarded by name only.
-
-After a green run, release-oriented artifacts under `dist/` include:
+Each run uploads the `unit-coverage-reports` artifact; a release attaches:
 
 | Artifact | Role |
 |----------|------|
-| `ci-report.md` / `ci-report.junit.xml` | High-level step summary (commit + **git tree** hash, run id, PASS/FAIL) |
+| `ci-report.md` / `ci-report.junit.xml` | Step summary of the release run (commit, run id, PASS/FAIL/SKIP per job, repo-access check run) |
 | `unit-tests.junit.xml` | Per-test unittest detail |
 | `coverage.xml` / `coverage.txt` | Coverage measurement used for the floor |
+| `mutmut-survivors.txt` / `mutmut.stdout` | Mutation testing (major/minor releases only) |
 
-`scripts/release_local.sh` attaches these to the GitHub Release when present.
-The high-level report’s **Tree** field is the working tree hashed when the run
-**starts** (a temporary index: tracked changes plus untracked, non-ignored
-files; the real index is not touched), so a PASS pair is tied to the files that
-were tested. It is still not a full content-addressed package input set — see
-“Known limits” below.
-
-### `tree-stable` gate
-
-- **Checkpoints:** `ci_local.sh` re-hashes the working tree and re-reads
-  `HEAD` after unit tests + coverage, after mutation testing (full runs only),
-  and at report time.
-- **Fails when:** `HEAD` moved, any file changed, was added or removed, or a
-  hash could not be computed at the start or at a checkpoint (for example an
-  unreadable, non-ignored file). The FAIL detail names the first checkpoint
-  that saw it (`… (tree hash unavailable)` for the last case). The report then
-  carries no **Tree** value.
-- **Scope:** the gate compares snapshots, so it only sees a change that is
-  still there at a checkpoint. An edit made and reverted between two
-  checkpoints is not detected, even if a step in that window (mutmut, the
-  `.deb` build) read it. It is a guard against accidental edits, not proof
-  that no file changed during the run.
-- **One run per checkout:** `ci_local.sh` refuses to start while another run
-  holds `<git dir>/clipvault-ci.lock` in the same checkout, because a second
-  run would delete the first run's `dist/` detail files before its manifest is
-  written. Separate git worktrees each have their own lock.
-- **Recovery:** do not edit, switch branches or commit in this checkout while
-  CI runs (use a separate worktree for other work). Fix unreadable files
-  (`git status`, check permissions), then rerun the whole suite. A partial
-  rerun cannot turn a drifted run into evidence.
+Run single gates locally with the commands below (for example
+`./scripts/run_unit_tests.sh` or `python3 -m unittest tests.test_storage -v`).
 
 `docs/TESTS.md` is generated from test docstrings
 (`python3 scripts/generate_tests_md.py`). CI runs `--check` and **fails** if
@@ -216,53 +165,21 @@ stale.
   (Actions `GITHUB_TOKEN` cleared on that step so the checker cannot fall back
   to it). Empty secret → **FAIL** (fail closed), including fork PRs. No
   retries.
-- **Local `ci_local`:** may set `CLIPVAULT_CI_SKIP_LIVE_REPO_ACCESS=1` to record
-  an explicit SKIP when no owner PAT is on the host. `ci_local.sh` still unsets
-  `CLIPVAULT_REPO_ACCESS_TOKEN` / `GITHUB_TOKEN` / `GH_TOKEN` from the suite
-  environment and injects a token into that one child only when present. The
-  checker never silently passes.
-- **Release gate:** `scripts/release_local.sh` keeps running the full local
-  suite (including docker `.deb` tests) and **allows** local `repo-access`
-  SKIP. It **refuses to publish** unless the newest GitHub check-run named
+- **Release gate:** `release.yml` runs `scripts/require_repo_access_check.py`
+  and **refuses to publish** unless the newest GitHub check-run named
   `repo access (live)` on the exact release commit SHA has
   `status=completed` and `conclusion=success` (queried via
   `GET /repos/khajanchineeraj/clipvault/commits/<sha>/check-runs`, paginated;
   missing / pending / non-success → fail closed). The check-run id and URL are
-  written into the CI report attached to the release
-  (`scripts/require_repo_access_check.py`).
-- **Release asset cleanup:** when a tag's release already exists,
-  `release_local.sh` deletes a published CI evidence asset (`ci-report.*`,
-  `unit-tests.junit.xml`, `coverage.*`, `mutmut-survivors.txt`,
-  `mutmut.stdout`) only if this run's `ci-artifacts.manifest` (the private
-  copy staged with the CI report, read once, with matching run id and commit
-  and ending with `complete=1`) does not list the file. A failed read is never
-  taken as proof. `ci_local.sh` writes the manifest to a temp file and renames it only
-  after that last line, so an interrupted run never counts as proof. With no such manifest,
-  or when the manifest still lists the file, the asset is kept and the log says
-  `Keeping published <name> (no local proof that this run dropped it)`, even if
-  this upload set leaves it out. On a release retry, a kept asset is therefore
-  normal. Delete it by hand only after checking it is really obsolete.
+  written into the CI report attached to the release.
 - **Credential (Actions):** owner fine-grained PAT with enough Administration /
   ruleset visibility for GitHub to **return** `bypass_actors` (missing field →
   fail closed). Prefer Administration: **Read and write** on this repo.
 - **CI tooling only.** The ClipVault app itself must not use the network.
-- **Known limits (v0.3.7 CodeRabbit advisories — addressed or documented):**
-  1. **Reports vs immutable package inputs:** reports now record commit + 
-     `git write-tree`. They still do not hash every file that `build_deb.sh`
-     may copy from an unclean tree; `release_local.sh` already refuses dirty
-     trees. Edits by concurrent writers in the same checkout fail
-     `tree-stable` (above) only if they are still present at a checkpoint.
-  2. **Early-probe token exposure:** `ci_local.sh` / `release_local.sh` capture
-     then **unset** policy tokens **before** docker probes and pip installs;
-     publication uses a separate `PUBLISH_TOKEN` only inside `gh_publish`.
-  3. **Release notes/assets atomicity:** new releases use one `gh release create`
-     with notes+assets. Existing-tag refresh **uploads assets first**, then
-     edits notes (checksums). GitHub has no transactional notes+assets API;
-     mid-failure requires a retry — never delete the release/tag.
-  4. **App grants outside the gate:** no PAT can inventory installed GitHub Apps
-     on a repo. The gate’s guarantee is **empty `bypass_actors` on
-     `protect-main`** plus deletion / non_fast_forward / pull_request rules —
-     not a full App-grant census. Documented here deliberately.
+- **Known limit:** no PAT can inventory installed GitHub Apps on a repo. The
+  gate’s guarantee is **empty `bypass_actors` on `protect-main`** plus
+  deletion / non_fast_forward / pull_request rules — not a full App-grant
+  census. Documented here deliberately.
 
 ## Coverage floor
 
@@ -341,8 +258,6 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
 
 | When | How |
 |------|-----|
-| Full local CI / release | `./scripts/ci_local.sh` (default) → `scripts/run_mutmut.sh`; `release_local.sh` always uses this |
-| Quick / PR-style local | `CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh` — **skips** mutmut |
 | GHA release, major/minor | `release.yml` calls `mutmut.yml` (`workflow_call` only) as a required job; `scripts/release_plan.py` sets `run_mutmut` from the version bump against the latest **published** GitHub Release (a bare tag does not count) |
 | GHA release, patch | mutmut is **skipped**; the CI report marks it SKIP ("not run for a patch release") |
 

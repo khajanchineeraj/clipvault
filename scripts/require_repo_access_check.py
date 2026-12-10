@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Require GitHub Actions check-run ``repo access (live)`` success on a SHA.
 
-Used by ``scripts/release_local.sh`` before publication. Fail closed when the
+Used by ``.github/workflows/release.yml`` before publication. Fail closed when the
 named check is missing, pending, cancelled, skipped, or not ``success``.
 
 Queries ``GET /repos/{owner}/{repo}/commits/{sha}/check-runs`` with full

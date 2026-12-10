@@ -86,7 +86,7 @@ def scrub_token_env() -> None:
 
     Call after resolve_token() so accidental child processes cannot inherit an
     exported admin-read PAT. Prefer passing CLIPVAULT_REPO_ACCESS_TOKEN only to
-    this script (see scripts/ci_local.sh).
+    this script (as .github/workflows/repo-access.yml does).
     """
     for key in ("CLIPVAULT_REPO_ACCESS_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"):
         os.environ.pop(key, None)

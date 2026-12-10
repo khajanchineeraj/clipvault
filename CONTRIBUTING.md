@@ -123,9 +123,8 @@ Details: [docs/TESTING.md](docs/TESTING.md).
    added to a tier. Raise a tier minimum or `.coveragerc` `fail_under` by
    editing it; lowering one needs a stated reason in the PR.
 5. **Mutation testing.** Security-critical modules run under mutmut in
-   **full** `ci_local` and in `release.yml` for **major and minor** releases
-   only (patch releases skip it; there is no scheduled run) — not on every
-   PR or `CLIPVAULT_CI_QUICK=1`. Survivors ≤ `tests/mutmut_threshold.txt`;
+   `release.yml` for **major and minor** releases only (patch releases skip
+   it; there is no scheduled run) — not on PRs. Survivors ≤ `tests/mutmut_threshold.txt`;
    every survivor must be listed in `tests/mutmut_equivalent_survivors.toml`
    with a reason or killed by a **behavioural** test (no source-literal
    freezes). When a PR changes a security module, run
@@ -219,26 +218,13 @@ linter).
 
 ### Testing
 
-Plain-language overview of every `ci_local.sh` gate:
+CI runs on GitHub Actions for every pull request and push to `main`; every
+Test suite job is a required check. Plain-language overview of every gate:
 [docs/TESTING.md](docs/TESTING.md).
-
-Two gates guard the evidence a run produces (details in TESTING.md):
-
-- **`tree-stable`:** the working tree and `HEAD` must not change from the start
-  of `ci_local.sh` until its report (checked after unit tests, after mutmut and
-  at report time; an edit reverted between checkpoints is not caught). Don't
-  edit or switch branches in that checkout while CI runs.
-  If it fails, fix the cause and rerun the whole suite.
-- **Release asset cleanup:** `release_local.sh` removes an already published
-  CI evidence asset (report, JUnit, coverage, mutmut files) only when this run's CI manifest proves it was dropped. Otherwise it
-  keeps the asset and logs `Keeping published …`.
 
 #### Running Tests
 
 ```bash
-# Full local CI (release gate; GitHub runs the same test suite, without mutmut, on every PR)
-./scripts/ci_local.sh
-
 # Unit tests + coverage floor only
 ./scripts/run_unit_tests.sh
 

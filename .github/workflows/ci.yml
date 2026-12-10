@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every PR to main and every push to main (public repo: GitHub-hosted
-# runners are free). Full scripts/ci_local.sh (with mutmut) stays the release gate.
+# runners are free). Releases run .github/workflows/release.yml by hand from main.
 # pull_request, never pull_request_target: fork PRs get no secrets.
 on:
   pull_request:
