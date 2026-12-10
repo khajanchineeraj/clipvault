@@ -13,7 +13,6 @@ build/
 mutants/
 *.bak
 htmlcov/
-.ci_local_green_*
 *.log
 .env
 .env.*

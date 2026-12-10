@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mutation testing for ALL security-critical ClipVault modules (mutmut 2.x).
-# Release / full ci_local / weekly GHA only — not on PR or CLIPVAULT_CI_QUICK=1.
+# Major/minor releases (release.yml → mutmut.yml) and local runs only; not on PRs.
 # Every surviving mutant must be killed by a behavioural test OR listed in
 # tests/mutmut_equivalent_survivors.toml under [equivalent] (truly no observable
 # behaviour change) or [accepted_untested] (behaviour differs; impractical to

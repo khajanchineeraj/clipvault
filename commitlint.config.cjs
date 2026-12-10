@@ -1,4 +1,4 @@
-/** Conventional Commits — used by commitlint in ci_local and the PR workflow. */
+/** Conventional Commits — used by commitlint in the pre-commit hook and the PR workflow. */
 module.exports = {
   extends: ["@commitlint/config-conventional"],
   rules: {

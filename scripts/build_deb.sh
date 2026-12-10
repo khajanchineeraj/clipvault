@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Keep in sync with pyproject.toml / clipvault/__init__.py (release.sh checks this).
+# The package version is read from pyproject.toml.
 VERSION="$(python3 -c "import tomllib; print(tomllib.load(open('$ROOT/pyproject.toml','rb'))['project']['version'])")"
 PKG="clipvault_${VERSION}_all"
 APP_ID="io.github.khajanchineeraj.ClipVault"
