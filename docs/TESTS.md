@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **842** tests.
+Total: **843** tests.
 
 | Test | Description |
 |------|-------------|
@@ -118,6 +118,7 @@ Total: **842** tests.
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_systemd_fails` | test stop systemd fails |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_via_pid_kill` | test stop via pid kill |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_fails_when_daemon_does_not_exit` | test stop fails when daemon does not exit |
+| `tests.test_cli_coverage.TestCliLaunchAndStop.test_stale_cleanup_keeps_a_live_replacements_pid_file` | stop must not unlink a PID file a new daemon claimed meanwhile. |
 | `tests.test_cli_coverage.TestCliLaunchAndStop.test_stop_pid_kill_fails` | test stop pid kill fails |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_says_when_daemon_runs_outside_unit` | test status says when daemon runs outside unit |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_managed_daemon` | test status managed daemon |

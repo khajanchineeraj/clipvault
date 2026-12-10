@@ -14,7 +14,6 @@ from .paths import (
     pid_file_path,
     pid_is_alive,
     read_pid_file,
-    remove_pid_file,
 )
 
 
@@ -81,6 +80,20 @@ def _resolve_daemon_pid() -> int | None:
             with contextlib.suppress(OSError):
                 path.unlink(missing_ok=True)
     return None
+
+
+def _remove_stale_pid_files() -> None:
+    """Remove PID files whose process is gone; keep one a live daemon owns.
+
+    A new daemon may claim the PID file between our check and the cleanup
+    (e.g. D-Bus activation right after ``stop``); never unlink its record.
+    """
+    for path in (pid_file_path(), legacy_pid_file_path()):
+        pid = read_pid_file(path)
+        if pid is not None and pid_is_alive(pid):
+            continue
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
 
 
 def _dbus_name_has_owner() -> bool:
@@ -331,7 +344,7 @@ def stop_daemon():
         print(f"Stopped ClipVault daemon (PID {pid})")
         stopped = True
 
-    remove_pid_file()
+    _remove_stale_pid_files()
     if stopped:
         return 0
 
@@ -418,7 +431,7 @@ def status():
         return 0
 
     # Clean any leftover stale files
-    remove_pid_file()
+    _remove_stale_pid_files()
     print("ClipVault daemon is not running")
     return 1
 
