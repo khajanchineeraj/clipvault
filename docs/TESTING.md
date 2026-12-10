@@ -343,7 +343,7 @@ Mutation testing is **not** on the PR / shared test-suite path. It runs only:
 |------|-----|
 | Full local CI / release | `./scripts/ci_local.sh` (default) → `scripts/run_mutmut.sh`; `release_local.sh` always uses this |
 | Quick / PR-style local | `CLIPVAULT_CI_QUICK=1 ./scripts/ci_local.sh` — **skips** mutmut |
-| GHA release, major/minor | `release.yml` calls `mutmut.yml` (`workflow_call` only) as a required job; `scripts/release_plan.py` sets `run_mutmut` from the version bump against the latest `v*` tag |
+| GHA release, major/minor | `release.yml` calls `mutmut.yml` (`workflow_call` only) as a required job; `scripts/release_plan.py` sets `run_mutmut` from the version bump against the latest **published** GitHub Release (a bare tag does not count) |
 | GHA release, patch | mutmut is **skipped**; the CI report marks it SKIP ("not run for a patch release") |
 
 There is no scheduled or manual mutmut workflow. `release_plan.py` also

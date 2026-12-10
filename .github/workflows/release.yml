@@ -5,7 +5,8 @@ name: Release
 # Every check runs first; the v<version> tag and the GitHub Release are created
 # only when all pass. A dry run (the default) runs the same checks and builds
 # the same assets, uploads them as a workflow artifact, and creates nothing.
-# Mutation testing runs for major and minor releases only (scripts/release_plan.py).
+# Mutation testing runs for major and minor releases only, compared with the
+# latest published release (scripts/release_plan.py).
 on:
   workflow_dispatch:
     inputs:
@@ -62,13 +63,27 @@ jobs:
           set -euo pipefail
           python3 ./scripts/check_version_sync.py
 
-      - name: Plan (version, previous tag, mutmut)
+      - name: Plan (version, previous release, mutmut)
         id: plan
         env:
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 ./scripts/release_plan.py "$VERSION" | tee -a "$GITHUB_OUTPUT"
+          # Patch vs minor/major is decided against the latest published
+          # release (drafts and pre-releases excluded), not the newest tag.
+          # Only "no release yet" (HTTP 404) may give an empty value.
+          err=$(mktemp)
+          if LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$err"); then
+            :
+          elif grep -q 'HTTP 404' "$err"; then
+            LATEST=""
+          else
+            cat "$err" >&2
+            exit 1
+          fi
+          echo "latest published release: ${LATEST:-none}"
+          python3 ./scripts/release_plan.py "$VERSION" --latest-release "$LATEST" | tee -a "$GITHUB_OUTPUT"
 
       - name: Live repo-access check passed on this commit
         env:

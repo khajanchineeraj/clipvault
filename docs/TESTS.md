@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **820** tests.
+Total: **823** tests.
 
 | Test | Description |
 |------|-------------|
@@ -601,7 +601,10 @@ Total: **820** tests.
 | `tests.test_release_plan.TestPlan.test_major_runs_mutmut` | test major runs mutmut |
 | `tests.test_release_plan.TestPlan.test_first_release_counts_as_major` | test first release counts as major |
 | `tests.test_release_plan.TestPlan.test_numeric_not_lexical_ordering` | test numeric not lexical ordering |
+| `tests.test_release_plan.TestPlan.test_stray_tag_does_not_make_a_minor_release_a_patch` | test stray tag does not make a minor release a patch |
+| `tests.test_release_plan.TestPlan.test_no_release_yet_counts_as_major_even_with_tags` | test no release yet counts as major even with tags |
 | `tests.test_release_plan.TestPlan.test_refusals` | test refusals |
+| `tests.test_release_plan.TestPlan.test_latest_release_must_be_an_existing_v_tag` | test latest release must be an existing v tag |
 | `tests.test_release_plan.TestMain.test_prints_github_output_lines` | test prints github output lines |
 | `tests.test_release_plan.TestMain.test_error_exits_1` | test error exits 1 |
 | `tests.test_release_plan.TestMain.test_pyproject_version_is_the_toml_value` | test pyproject version is the toml value |

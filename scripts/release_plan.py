@@ -5,10 +5,14 @@ Used by .github/workflows/release.yml (meta job). Fails (exit 1) when:
 - the version is not MAJOR.MINOR.PATCH,
 - it differs from pyproject.toml,
 - its tag ``v<version>`` already exists,
-- it is not newer than every existing ``v*`` release tag.
+- it is not newer than every existing ``v*`` tag,
+- ``--latest-release`` is neither empty nor a ``v*`` tag that exists.
 
 Mutation testing runs for major and minor releases only (patch releases skip
-it), decided against the newest existing release tag.
+it), decided against the latest **published** GitHub Release
+(``--latest-release``, which release.yml reads from the API), not the newest
+tag: a tag pushed without a release must not turn a minor release into a patch.
+An empty ``--latest-release`` (no release yet) counts as a major release.
 
 Prints ``key=value`` lines (version, tag, prev_tag, bump, run_mutmut), ready to
 append to ``$GITHUB_OUTPUT``.
@@ -43,7 +47,9 @@ def parse_version(text: str) -> tuple[int, int, int] | None:
     return major, minor, patch
 
 
-def plan(version: str, pyproject_version: str, tags: list[str]) -> dict[str, str]:
+def plan(
+    version: str, pyproject_version: str, tags: list[str], latest_release: str
+) -> dict[str, str]:
     """Return the release plan, or raise PlanError."""
     new = parse_version(version)
     if new is None or version.startswith("v"):
@@ -59,12 +65,13 @@ def plan(version: str, pyproject_version: str, tags: list[str]) -> dict[str, str
     releases = sorted(
         (parsed, t) for t in tags if t.startswith("v") and (parsed := parse_version(t)) is not None
     )
-    prev_tag = ""
+    if releases and new <= releases[-1][0]:
+        raise PlanError(f"version {version} is not newer than the latest tag {releases[-1][1]}")
     bump = "major"
-    if releases:
-        prev, prev_tag = releases[-1]
-        if new <= prev:
-            raise PlanError(f"version {version} is not newer than the latest release {prev_tag}")
+    if latest_release:
+        prev = parse_version(latest_release)
+        if prev is None or not latest_release.startswith("v") or latest_release not in tags:
+            raise PlanError(f"latest release {latest_release!r} is not an existing v* tag")
         if new[0] != prev[0]:
             bump = "major"
         elif new[1] != prev[1]:
@@ -74,7 +81,7 @@ def plan(version: str, pyproject_version: str, tags: list[str]) -> dict[str, str
     return {
         "version": version,
         "tag": tag,
-        "prev_tag": prev_tag,
+        "prev_tag": latest_release,
         "bump": bump,
         "run_mutmut": "false" if bump == "patch" else "true",
     }
@@ -105,9 +112,14 @@ def _git_tags() -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("version", help="Release version, e.g. 0.4.0")
+    p.add_argument(
+        "--latest-release",
+        required=True,
+        help="Tag of the latest published GitHub Release ('' if none yet)",
+    )
     args = p.parse_args(argv)
     try:
-        result = plan(args.version, _pyproject_version(), _git_tags())
+        result = plan(args.version, _pyproject_version(), _git_tags(), args.latest_release)
     except PlanError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
