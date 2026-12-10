@@ -132,10 +132,11 @@ def main() -> int:
             # Toggle lock views if available
             win._update_lock_visibility()
             win.refresh_history()
-            # Preferences (menu.preferences): the app action opens the window.
-            app.activate_action("preferences", None)  # preferences
-            prefs = getattr(app, "prefs_window", None)
-            assert isinstance(prefs, PreferencesWindow), "preferences action opened no window"
+            # Locked: Preferences must not open; the unlock screen shows (CV-20).
+            # It opens after the unlock in step_dialogs.
+            app.activate_action("preferences", None)
+            assert getattr(app, "prefs_window", None) is None, "preferences opened while locked"
+            assert win.unlock_box.get_visible(), "locked preferences did not show unlock"
             # About (menu.about)
             before = set(Gtk.Window.list_toplevels())
             app.activate_action("about", None)  # about
@@ -191,6 +192,11 @@ def main() -> int:
                 assert app.window._on_key_pressed(None, Gdk.KEY_p, 0, ctrl) is False
                 assert lock_mgr.unlock("1234")[0], "smoke PIN did not unlock"
                 app.window._update_lock_visibility()
+                # Preferences (menu.preferences): once unlocked, the action opens it.
+                app.activate_action("preferences", None)  # preferences
+                prefs = getattr(app, "prefs_window", None)
+                assert isinstance(prefs, PreferencesWindow), "preferences action opened no window"
+                prefs.close()
                 # Documented shortcuts still wired (Ctrl+P / Delete / Enter return True)
                 app.window.refresh_history()
                 row = app.window.history_list.get_row_at_index(0)
