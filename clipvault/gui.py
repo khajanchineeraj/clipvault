@@ -476,6 +476,14 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.unlock_btn.add_css_class("suggested-action")
         self.unlock_btn.connect("clicked", self._on_unlock_activate)
         self.unlock_box.append(self.unlock_btn)
+
+        # Only for a damaged lock.json: no PIN can be checked, so this is the
+        # way back in (CV-15, CV-20).
+        self.reset_lock_btn = Gtk.Button(label="Turn lock off")
+        self.reset_lock_btn.add_css_class("destructive-action")
+        self.reset_lock_btn.connect("clicked", self._on_reset_damaged_lock)
+        self.reset_lock_btn.set_visible(False)
+        self.unlock_box.append(self.reset_lock_btn)
         self._lockout_timer = 0
 
         self.root.append(self.unlock_box)
@@ -758,11 +766,16 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)
         self.unlock_box.set_visible(locked)
         self.main_box.set_visible(not locked)
+        damaged = locked and getattr(self.lock_mgr, "config_damaged", False) is True
+        self.reset_lock_btn.set_visible(damaged)
+        self.unlock_entry.set_visible(not damaged)
+        self.unlock_btn.set_visible(not damaged)
         if locked:
             self.unlock_entry.set_text("")
-            damaged = getattr(self.lock_mgr, "config_damaged", False) is True
             self.unlock_error.set_label(DAMAGED_MESSAGE if damaged else "")
-            if not self._start_lockout_countdown():
+            if damaged:
+                GLib.idle_add(self.reset_lock_btn.grab_focus)
+            elif not self._start_lockout_countdown():
                 GLib.idle_add(self.unlock_entry.grab_focus)
         else:
             self.refresh_history()
@@ -782,6 +795,11 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self.unlock_error.set_label(msg)
             self.unlock_entry.select_region(0, -1)
             self._start_lockout_countdown()
+
+    def _on_reset_damaged_lock(self, *_):
+        if self.lock_mgr and self.lock_mgr.reset_damaged_lock():
+            self.unlock_error.set_label("")
+            self._update_lock_visibility()
 
     def _start_lockout_countdown(self) -> bool:
         """While a lockout runs, disable the PIN entry and count down live.
@@ -1361,6 +1379,16 @@ class ClipVaultApp(Adw.Application):
 
     def _on_preferences(self, action, param):
         from .preferences import PreferencesWindow
+
+        # Locked: show the unlock screen instead, so the lock cannot be
+        # switched off or weakened without the PIN (CV-20).
+        if self.lock_mgr:
+            self.lock_mgr.check_auto_lock()
+            if self.lock_mgr.lock_enabled and self.lock_mgr.is_locked:
+                self._ensure_window()
+                self.window._update_lock_visibility()
+                self.window.present()
+                return
 
         stats = self.storage.get_stats()
         self.prefs_window = PreferencesWindow(

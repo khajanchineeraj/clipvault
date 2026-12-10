@@ -18,7 +18,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw, GLib  # noqa: E402
 
 from clipvault.config import Config  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
@@ -68,6 +68,13 @@ class FakeDaemon:
 
     def disable_incognito(self):
         self.disabled += 1
+
+
+def _pump(rounds: int = 50) -> None:
+    """Run pending GTK work, so deferred widget notifications fire."""
+    ctx = GLib.MainContext.default()
+    for _ in range(rounds):
+        ctx.iteration(False)
 
 
 def _temp_env():
@@ -333,8 +340,14 @@ class TestPreferencesCoverage(unittest.TestCase):
         lock_row = self._find_switch_row(prefs, "Require unlock to view history")
         self.assertIsNotNone(lock_row)
         prefs.pin_row.set_text("12")
+        self._dialogs.clear()
         lock_row.set_active(True)
+        _pump()
         self.assertFalse(lock_row.get_active())
+        # CV-20: reverting the switch must not ask for a PIN to turn off a lock
+        # that never went on (it re-entered the handler and hung the suite).
+        self.assertEqual(self._dialogs, [])
+        self.assertFalse(self.lock.lock_enabled)
 
         # Lock enable success
         prefs.pin_row.set_text("1234")
@@ -342,16 +355,39 @@ class TestPreferencesCoverage(unittest.TestCase):
         self.assertTrue(self.lock.lock_enabled)
         self.assertFalse(prefs.pin_row.get_sensitive())
 
-        # Lock disable
+        # Lock disable needs the current PIN (CV-20): wrong PIN and Cancel keep it on
+        for pin, response in (("0000", "off"), ("1234", "cancel"), ("1234", "close")):
+            self._dialogs.clear()
+            lock_row.set_active(False)
+            _pump()
+            self.assertTrue(lock_row.get_active())
+            # Exactly one dialog: the switch's echo after the revert must not
+            # start another round (it looped forever and hung CI, CV-20).
+            self.assertEqual(len(self._dialogs), 1)
+            prefs._lock_off_entry.set_text(pin)
+            self._dialogs[-1].emit("response", response)
+            self.assertEqual(prefs._lock_off_entry.get_text(), "")
+            self.assertTrue(self.lock.lock_enabled)
+            self.assertTrue(lock_row.get_active())
+            self.assertFalse(prefs.pin_row.get_sensitive())
+        self.assertEqual(self.lock.failed_attempts, 1)
+
+        # Correct PIN turns it off
+        self._dialogs.clear()
         lock_row.set_active(False)
+        prefs._lock_off_entry.set_text("1234")
+        self._dialogs[-1].emit("response", "off")
         self.assertFalse(self.lock.lock_enabled)
+        self.assertFalse(lock_row.get_active())
         self.assertTrue(prefs.pin_row.get_sensitive())
 
         # Lock enable exception
         prefs.pin_row.set_text("5678")
+        self._dialogs.clear()
         with mock.patch.object(self.lock, "enable_lock", side_effect=RuntimeError("nope")):
             lock_row.set_active(True)
             self.assertFalse(lock_row.get_active())
+        self.assertEqual(self._dialogs, [])
 
         # No lock_mgr early return — lock state unchanged
         was_enabled = self.lock.lock_enabled

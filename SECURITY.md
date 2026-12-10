@@ -189,7 +189,10 @@ ClipVault **cannot** protect against attackers who:
 - Optional UI lock requiring a PIN (Argon2id, or scrypt fallback) or system login password via PAM when available
 - Auto-locks after configurable idle minutes, on GNOME ScreenSaver lock, and on logind suspend
 - While locked: popup shows an unlock screen; tray/UI show no previews; **daemon keeps recording** unless incognito
-- Failed unlock attempts are rate-limited (5 tries → 5 minute lockout)
+- Failed unlock attempts are rate-limited: every 5 wrong tries in a row lock the entry for 30 s, then 2 min, then 5 min for each later lockout (kept in memory only)
+- Turning the lock off needs the current PIN or password, and wrong tries count toward the same lockout. Preferences cannot be opened while ClipVault is locked, and a new PIN can only be set after turning the lock off
+- A damaged `lock.json` keeps ClipVault locked; since no PIN can be checked against it, the lock screen then offers "Turn lock off" instead of a PIN field
+- Forgot the PIN: stop ClipVault (`clipvault stop`), delete `lock.json` from the ClipVault settings folder (`~/.config/clipvault/` by default), and start it again. This works because the lock is a UI convenience (see below)
 
 Limitation: App lock is a **UI convenience**, not a security boundary against the same user. Any process running as your user can still read ClipVault's memory, the keyring, and the clipboard. Encryption at rest protects against disk access; the lock only slows casual shoulder-surfing and quick physical access to an unlocked session.
 

@@ -178,6 +178,7 @@ class TestLegacyLockCarryOver(unittest.TestCase):
             lm = LockManager()
         self.assertEqual(lm.lock_file, self.xdg / "clipvault" / "lock.json")
         self.assertTrue(lm.unlock("2468")[0])
+        self.assertEqual(lm.disable_lock("2468"), (True, ""))
         lm.enable_lock(use_system_auth=False, pin="1357")
         again = LockManager()
         self.assertEqual(again.lock_file, self.xdg / "clipvault" / "lock.json")
@@ -209,7 +210,7 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
         self.assertFalse(lm.get_lock_status()["use_system_auth"])
         self.assertEqual(
             lm.unlock("1234")[1],
-            "Lock settings are damaged. Turn the lock off in Preferences and set a new PIN.",
+            "Lock settings are damaged. Turn the lock off below, then set a new PIN in Preferences.",
         )
         for pin in ("", "1234", "anything"):
             self.assertEqual(lm.unlock(pin), (False, lock_module.DAMAGED_MESSAGE))
@@ -266,7 +267,7 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
     def test_turning_the_lock_off_or_setting_a_new_pin_recovers(self):
         self.file.write_text("{bad")
         lm = LockManager(config_dir=self.dir)
-        lm.disable_lock()
+        self.assertTrue(lm.reset_damaged_lock())
         self.assertFalse(lm.config_damaged)
         self.assertEqual(lm.unlock("x"), (True, ""))
         lm.enable_lock(use_system_auth=False, pin="5678")
@@ -280,6 +281,98 @@ class TestDamagedLockFileFailsClosed(unittest.TestCase):
         lm.enable_lock(use_system_auth=False, pin="5678")
         self.assertFalse(lm.config_damaged)
         self.assertTrue(lm.unlock("5678")[0])
+
+
+class TestTurningLockOffNeedsCredential(unittest.TestCase):
+    """CV-20: the lock can only be turned off or re-keyed with the current credential."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.lm = LockManager(config_dir=self.dir)
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _assert_still_on(self):
+        self.assertTrue(self.lm.lock_enabled)
+        self.assertIsNotNone(self.lm.pin_hash)
+        again = LockManager(config_dir=self.dir)
+        self.assertTrue(again.lock_enabled)
+        self.assertTrue(again.unlock("1234")[0])
+
+    def test_wrong_or_empty_pin_keeps_the_lock_on(self):
+        for wrong in ("", "0000", "12345"):
+            ok, msg = self.lm.disable_lock(wrong)
+            self.assertFalse(ok)
+            self.assertTrue(msg.startswith("Incorrect credential."), msg)
+        self._assert_still_on()
+
+    def test_wrong_pins_count_toward_the_lockout(self):
+        for _ in range(LockManager.MAX_ATTEMPTS):
+            self.lm.disable_lock("0000")
+        ok, msg = self.lm.disable_lock("1234")
+        self.assertFalse(ok)
+        self.assertTrue(msg.startswith("Too many failed attempts."), msg)
+        self.assertEqual(self.lm.unlock("1234")[1], msg)
+        self._assert_still_on()
+
+    def test_correct_pin_turns_the_lock_off_and_saves_it(self):
+        self.lm.disable_lock("0000")
+        self.assertEqual(self.lm.disable_lock("1234"), (True, ""))
+        self.assertFalse(self.lm.lock_enabled)
+        self.assertFalse(self.lm.is_locked)
+        self.assertIsNone(self.lm.pin_hash)
+        self.assertEqual(self.lm.failed_attempts, 0)
+        self.assertFalse(LockManager(config_dir=self.dir).lock_enabled)
+
+    def test_turning_off_does_not_unlock_or_record_an_unlock(self):
+        self.lm.last_unlock_time = 0
+        self.assertFalse(self.lm.disable_lock("0000")[0])
+        self.assertTrue(self.lm.is_locked)
+        self.assertEqual(self.lm.last_unlock_time, 0)
+
+    def test_system_password_lock_needs_the_password(self):
+        with mock.patch.object(self.lm, "_verify_system_auth", return_value=False) as auth:
+            self.lm.use_system_auth = True
+            self.assertFalse(self.lm.disable_lock("secret")[0])
+            auth.assert_called_once_with("secret")
+        self.assertTrue(self.lm.lock_enabled)
+        with mock.patch.object(self.lm, "_verify_system_auth", return_value=True):
+            self.assertEqual(self.lm.disable_lock("secret"), (True, ""))
+        self.assertFalse(self.lm.lock_enabled)
+
+    def test_turning_off_an_unset_lock_needs_nothing(self):
+        lm = LockManager(config_dir=self.dir / "fresh")
+        (self.dir / "fresh").mkdir()
+        self.assertEqual(lm.disable_lock(""), (True, ""))
+        self.assertFalse(lm.lock_enabled)
+
+    def test_new_pin_while_on_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "current PIN"):
+            self.lm.enable_lock(use_system_auth=False, pin="9999")
+        self.lm.lock()
+        self.assertFalse(self.lm.unlock("9999")[0])
+        self._assert_still_on()
+
+    def test_reset_is_refused_for_a_working_lock(self):
+        self.assertFalse(self.lm.reset_damaged_lock())
+        self._assert_still_on()
+
+    def test_damaged_lock_refuses_every_pin_but_can_be_reset(self):
+        (self.dir / "lock.json").write_text("{bad")
+        lm = LockManager(config_dir=self.dir)
+        self.assertEqual(lm.disable_lock("1234"), (False, lock_module.DAMAGED_MESSAGE))
+        self.assertTrue(lm.lock_enabled)
+        self.assertEqual((self.dir / "lock.json").read_text(), "{bad")
+        self.assertTrue(lm.reset_damaged_lock())
+        self.assertFalse(lm.lock_enabled)
+        self.assertFalse(lm.is_locked)
+        self.assertFalse(lm.config_damaged)
+        again = LockManager(config_dir=self.dir)
+        self.assertFalse(again.config_damaged)
+        self.assertFalse(again.lock_enabled)
 
 
 class TestLockManager(unittest.TestCase):
@@ -453,7 +546,7 @@ class TestLockManager(unittest.TestCase):
         self.lock_mgr.enable_lock(use_system_auth=False, pin="1234")
         self.assertTrue(self.lock_mgr.lock_enabled)
 
-        self.lock_mgr.disable_lock()
+        self.assertEqual(self.lock_mgr.disable_lock("1234"), (True, ""))
 
         self.assertFalse(self.lock_mgr.lock_enabled)
         self.assertFalse(self.lock_mgr.is_locked)
