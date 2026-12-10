@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **834** tests.
+Total: **846** tests.
 
 | Test | Description |
 |------|-------------|
@@ -351,6 +351,7 @@ Total: **834** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_window_leaves_editing_keys_to_unlock_entry` | CV-15: Backspace/Delete/Return must reach the PIN entry, not the history. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_lockout_disables_entry_and_counts_down` | CV-15: a lockout disables the PIN entry and shows a live countdown. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_backspace_in_search_box_edits_text_not_history` | CV-15: Backspace in the search box must not remove the selected clip. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_damaged_lock_settings_show_recovery_message` | CV-15: a damaged lock.json opens on the lock screen with a recovery hint. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
 | `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
 | `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
@@ -397,7 +398,18 @@ Total: **834** tests.
 | `tests.test_lock.TestLegacyLockCarryOver.test_enabled_legacy_lock_is_copied_and_stays_locked` | test enabled legacy lock is copied and stays locked |
 | `tests.test_lock.TestLegacyLockCarryOver.test_existing_xdg_lock_file_wins_over_legacy` | test existing xdg lock file wins over legacy |
 | `tests.test_lock.TestLegacyLockCarryOver.test_copy_failure_uses_legacy_lock_in_place` | test copy failure uses legacy lock in place |
+| `tests.test_lock.TestLegacyLockCarryOver.test_copy_failing_mid_write_leaves_no_partial_lock_file` | A copy that dies part-way must not leave a truncated lock.json that a |
+| `tests.test_lock.TestLegacyLockCarryOver.test_failed_save_keeps_the_previous_lock_file` | A save that fails part-way leaves the old lock.json intact. |
+| `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_lock_is_replaced_by_readable_legacy_lock` | test damaged xdg lock is replaced by readable legacy lock |
+| `tests.test_lock.TestLegacyLockCarryOver.test_damaged_legacy_lock_without_xdg_file_fails_closed` | test damaged legacy lock without xdg file fails closed |
+| `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_and_legacy_locks_fail_closed_on_xdg_file` | test damaged xdg and legacy locks fail closed on xdg file |
 | `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_non_object_json_fails_closed` | test non object json fails closed |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_unreadable_file_fails_closed` | test unreadable file fails closed |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_turning_the_lock_off_or_setting_a_new_pin_recovers` | test turning the lock off or setting a new pin recovers |
+| `tests.test_lock.TestDamagedLockFileFailsClosed.test_new_pin_clears_damage_without_disabling_first` | test new pin clears damage without disabling first |
 | `tests.test_lock.TestLockManager.test_initial_state` | Test initial lock state. |
 | `tests.test_lock.TestLockManager.test_enable_lock_with_pin` | Test enabling lock with PIN. |
 | `tests.test_lock.TestLockManager.test_pin_too_short` | Test that short PINs are rejected. |
