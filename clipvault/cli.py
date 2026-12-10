@@ -316,16 +316,20 @@ def stop_daemon():
         try:
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
             subprocess.run(["kill", str(pid)], check=True)
-            # Wait briefly for clean exit / PID file removal
-            for _ in range(20):
+            # Wait for a clean exit (the daemon removes its own PID file)
+            for _ in range(50):
                 if not pid_is_alive(pid):
                     break
                 time.sleep(0.1)
-            print(f"Stopped ClipVault daemon (PID {pid})")
-            stopped = True
         except Exception as e:
             print(f"Failed to stop daemon PID {pid}: {e}")
             return 1
+        if pid_is_alive(pid):
+            # Keep its PID file: a new daemon must not start next to it.
+            print(f"ClipVault daemon (PID {pid}) did not exit within 5 s; it is still running")
+            return 1
+        print(f"Stopped ClipVault daemon (PID {pid})")
+        stopped = True
 
     remove_pid_file()
     if stopped:

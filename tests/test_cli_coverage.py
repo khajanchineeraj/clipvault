@@ -189,13 +189,26 @@ class TestCliLaunchAndStop(unittest.TestCase):
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=4242),
             mock.patch("clipvault.cli.subprocess.run") as run,
-            mock.patch("clipvault.cli.pid_is_alive", side_effect=[True, False]),
+            mock.patch("clipvault.cli.pid_is_alive", side_effect=[True, False, False]),
             mock.patch("clipvault.cli.time.sleep"),
             mock.patch("clipvault.cli.remove_pid_file"),
             mock.patch("clipvault.cli.signal.signal"),
         ):
             run.return_value = mock.Mock(returncode=0)
             self.assertEqual(cli.stop_daemon(), 0)
+
+    def test_stop_fails_when_daemon_does_not_exit(self):
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=4242),
+            mock.patch("clipvault.cli.subprocess.run", return_value=mock.Mock(returncode=0)),
+            mock.patch("clipvault.cli.pid_is_alive", return_value=True),
+            mock.patch("clipvault.cli.time.sleep"),
+            mock.patch("clipvault.cli.remove_pid_file") as remove,
+            mock.patch("clipvault.cli.signal.signal"),
+        ):
+            self.assertEqual(cli.stop_daemon(), 1)
+        remove.assert_not_called()
 
     def test_stop_pid_kill_fails(self):
         with (
