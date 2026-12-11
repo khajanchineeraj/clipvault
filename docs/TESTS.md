@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **932** tests.
+Total: **933** tests.
 
 | Test | Description |
 |------|-------------|
@@ -378,6 +378,7 @@ Total: **932** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_old_extensions_banner_dismissal_does_not_hide_corrected_banner` | test old extensions banner dismissal does not hide corrected banner |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
+| `tests.test_gui_coverage.TestGuiCoverage.test_lock_and_unlock_rebuild_the_tray_recent_action` | CV-25: the app's own lock listener empties the tray on lock, refills on unlock. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_paste_recent_while_locked_does_not_touch_the_clipboard` | CV-25: a tray paste while locked shows the unlock screen instead. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
 | `tests.test_icons.TestIconThemePaths.test_packaged_theme_is_prebuilt` | test packaged theme is prebuilt |

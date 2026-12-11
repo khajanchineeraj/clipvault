@@ -888,6 +888,38 @@ class TestGuiCoverage(unittest.TestCase):
         self.win._on_row_activated(self.win.history_list, plain)
         self.assertEqual(self.monitor.last_text, before_text)
 
+    def test_lock_and_unlock_rebuild_the_tray_recent_action(self):
+        """CV-25: the app's own lock listener empties the tray on lock, refills on unlock."""
+        import json
+
+        def drain():
+            # Bounded: GTK can keep sources pending, so never loop until empty.
+            ctx = GLib.MainContext.default()
+            for _ in range(200):
+                if not ctx.pending():
+                    break
+                ctx.iteration(False)
+
+        def tray_state():
+            drain()
+            return json.loads(self.app._tray_recent.get_state().get_string())
+
+        self.storage.add_text("tray-visible-before-lock")
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.lock.unlock("9999")
+        self.app.refresh_tray_recent()
+        self.assertEqual([i["label"] for i in tray_state()["items"]], ["tray-visible-before-lock"])
+
+        self.lock.lock()
+        locked = tray_state()
+        self.assertTrue(locked["locked"])
+        self.assertEqual(locked["items"], [])
+
+        self.lock.unlock("9999")
+        unlocked = tray_state()
+        self.assertFalse(unlocked["locked"])
+        self.assertEqual([i["label"] for i in unlocked["items"]], ["tray-visible-before-lock"])
+
     def test_paste_recent_while_locked_does_not_touch_the_clipboard(self):
         """CV-25: a tray paste while locked shows the unlock screen instead."""
         self.storage.add_text("locked-paste-target")
