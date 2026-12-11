@@ -4,8 +4,9 @@
 Takes the same arguments as ``python -m unittest`` (e.g. ``discover -s tests -v``).
 If no test starts for CLIPVAULT_TEST_TIMEOUT seconds (default 30), faulthandler
 dumps every thread's Python stack to stderr and the process exits with status 1.
-The timer is re-armed at the start of each test, so it bounds the slowest single
-test plus its class/module fixtures, and it also covers discovery/imports.
+The timer is re-armed at the start of each test, so one window holds a test plus
+any class/module fixtures run before the next test starts (tearDownClass, the
+next setUpClass, ...). A hang in any of them, or in discovery/imports, trips it.
 
 Why: a test stuck in a loop (e.g. a GTK notify echo) used to grow until the CI
 runner was killed, with no hint of which test hung. Now it fails fast with a

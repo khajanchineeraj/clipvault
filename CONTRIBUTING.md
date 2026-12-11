@@ -239,6 +239,13 @@ python3 -m unittest tests.test_storage -v
 ./scripts/smoke_installed_deb.sh    # needs Docker
 ```
 
+**Hang watchdog:** `run_unit_tests.sh` runs the suite through
+`scripts/unittest_watchdog.py`. If no new test starts for
+`CLIPVAULT_TEST_TIMEOUT` seconds (default 30), all thread stacks are printed
+and the run fails; GUI smokes stop after `GUI_SMOKE_TIMEOUT` seconds (default
+60) the same way. Treat a timeout as a failing test: find the hang from the
+stack and fix it. Don't raise the limit or re-run to get green.
+
 **Coverage:** gated in CI via `.coveragerc` `fail_under` and per-module tiers
 (see [docs/TESTING.md](docs/TESTING.md)). The README coverage percent is kept
 honest by `scripts/check_coverage_readme.py`. `gui.py`, `preferences.py`, and
