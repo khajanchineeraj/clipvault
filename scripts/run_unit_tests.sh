@@ -96,6 +96,10 @@ fi
 
 # Append Xvfb GUI smokes onto the existing .coverage (use -a, never parallel+combine).
 export GUI_SMOKE_TIMEOUT="${GUI_SMOKE_TIMEOUT:-60}"
+if [[ ! "$GUI_SMOKE_TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: GUI_SMOKE_TIMEOUT must be a whole number of seconds > 0, got '$GUI_SMOKE_TIMEOUT'" >&2
+  exit 1
+fi
 run_gui_cov() {
   local script="$1"
   if [[ ! -f "$script" ]]; then
@@ -107,9 +111,9 @@ run_gui_cov() {
   # dump the smoke's Python stacks and `timeout` fails the run (exit 124).
   if command -v xvfb-run >/dev/null 2>&1; then
     PYTHONFAULTHANDLER=1 xvfb-run -a -s '-screen 0 1280x800x24' \
-      timeout -s ABRT "$GUI_SMOKE_TIMEOUT" python3 -m coverage run -a "$script"
+      timeout -s ABRT -- "$GUI_SMOKE_TIMEOUT" python3 -m coverage run -a "$script"
   else
-    PYTHONFAULTHANDLER=1 timeout -s ABRT "$GUI_SMOKE_TIMEOUT" python3 -m coverage run -a "$script"
+    PYTHONFAULTHANDLER=1 timeout -s ABRT -- "$GUI_SMOKE_TIMEOUT" python3 -m coverage run -a "$script"
   fi
 }
 run_gui_cov scripts/smoke_gui_clicks.py
@@ -270,7 +274,7 @@ then
 fi
 
 set +e
-PYTHONFAULTHANDLER=1 timeout -s ABRT "${GUI_SMOKE_TIMEOUT:-60}" python3 -m coverage run -a "$SCRIPT"
+PYTHONFAULTHANDLER=1 timeout -s ABRT -- "${GUI_SMOKE_TIMEOUT:-60}" python3 -m coverage run -a "$SCRIPT"
 trc=$?
 set -e
 if [[ "$trc" -ne 0 ]]; then
