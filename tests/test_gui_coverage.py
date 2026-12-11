@@ -888,6 +888,17 @@ class TestGuiCoverage(unittest.TestCase):
         self.win._on_row_activated(self.win.history_list, plain)
         self.assertEqual(self.monitor.last_text, before_text)
 
+    def test_paste_recent_while_locked_does_not_touch_the_clipboard(self):
+        """CV-25: a tray paste while locked shows the unlock screen instead."""
+        self.storage.add_text("locked-paste-target")
+        disk = self.storage.get_history(limit=1)[0]
+        self.lock.enable_lock(use_system_auth=False, pin="9999")
+        self.app.lock_mgr = self.lock
+        before = self.monitor.last_text
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{disk['id']}"))
+        self.assertEqual(self.monitor.last_text, before)
+        self.assertTrue(self.app.window.unlock_box.get_visible())
+
     def test_app_actions_paste_capture_panic(self):
         self.storage.add_text("disk-paste-target")
         disk = self.storage.get_history(limit=1)[0]
