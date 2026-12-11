@@ -90,6 +90,19 @@ def _thumb_b64_from_image(data: bytes) -> tuple[str | None, int, int]:
         return None, full_w, full_h
 
 
+def paste_allowed(lock_mgr) -> bool:
+    """Return True when a tray paste may touch the clipboard (CV-25).
+
+    Applies any auto-lock that is due first, so an idle app that has not
+    ticked yet still refuses. With no lock manager or the lock off, pasting
+    is allowed.
+    """
+    if lock_mgr is None:
+        return True
+    lock_mgr.check_auto_lock()
+    return not (lock_mgr.lock_enabled and lock_mgr.is_locked)
+
+
 def build_tray_recent_payload(
     *,
     storage,

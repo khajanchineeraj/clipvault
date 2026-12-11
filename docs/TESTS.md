@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **916** tests.
+Total: **933** tests.
 
 | Test | Description |
 |------|-------------|
@@ -378,6 +378,8 @@ Total: **916** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_old_extensions_banner_dismissal_does_not_hide_corrected_banner` | test old extensions banner dismissal does not hide corrected banner |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
+| `tests.test_gui_coverage.TestGuiCoverage.test_lock_and_unlock_rebuild_the_tray_recent_action` | CV-25: the app's own lock listener empties the tray on lock, refills on unlock. |
+| `tests.test_gui_coverage.TestGuiCoverage.test_paste_recent_while_locked_does_not_touch_the_clipboard` | CV-25: a tray paste while locked shows the unlock screen instead. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
 | `tests.test_icons.TestIconThemePaths.test_packaged_theme_is_prebuilt` | test packaged theme is prebuilt |
 | `tests.test_icons.TestIconThemePaths.test_install_icon_theme_never_writes_packaged_tree` | test install icon theme never writes packaged tree |
@@ -471,6 +473,15 @@ Total: **916** tests.
 | `tests.test_lock.TestTurningLockOffNeedsCredential.test_new_pin_while_on_is_refused` | test new pin while on is refused |
 | `tests.test_lock.TestTurningLockOffNeedsCredential.test_reset_is_refused_for_a_working_lock` | test reset is refused for a working lock |
 | `tests.test_lock.TestTurningLockOffNeedsCredential.test_damaged_lock_refuses_every_pin_but_can_be_reset` | test damaged lock refuses every pin but can be reset |
+| `tests.test_lock.TestLockStateListeners.test_turning_the_lock_on_notifies_locked` | test turning the lock on notifies locked |
+| `tests.test_lock.TestLockStateListeners.test_unlock_and_lock_notify_each_change` | test unlock and lock notify each change |
+| `tests.test_lock.TestLockStateListeners.test_lock_while_already_locked_does_not_notify` | test lock while already locked does not notify |
+| `tests.test_lock.TestLockStateListeners.test_lock_with_the_lock_off_does_not_notify` | test lock with the lock off does not notify |
+| `tests.test_lock.TestLockStateListeners.test_wrong_credential_does_not_notify` | test wrong credential does not notify |
+| `tests.test_lock.TestLockStateListeners.test_auto_lock_notifies` | test auto lock notifies |
+| `tests.test_lock.TestLockStateListeners.test_turning_the_lock_off_notifies_unlocked` | test turning the lock off notifies unlocked |
+| `tests.test_lock.TestLockStateListeners.test_resetting_a_damaged_lock_notifies_unlocked` | test resetting a damaged lock notifies unlocked |
+| `tests.test_lock.TestLockStateListeners.test_a_failing_listener_is_logged_and_the_rest_still_run` | test a failing listener is logged and the rest still run |
 | `tests.test_lock.TestLockManager.test_initial_state` | Test initial lock state. |
 | `tests.test_lock.TestLockManager.test_enable_lock_with_pin` | Test enabling lock with PIN. |
 | `tests.test_lock.TestLockManager.test_pin_too_short` | Test that short PINs are rejected. |
@@ -876,6 +887,12 @@ Total: **916** tests.
 | `tests.test_tray_recent.TestTrayRecent.test_disk_marker_survives_always_show_cycle` | A stored sensitive marker is a classification, not a display flag. |
 | `tests.test_tray_recent.TestTrayRecent.test_tray_export_masks_memory_image_on_always_show` | test tray export masks memory image on always show |
 | `tests.test_tray_recent.TestTrayRecent.test_remask_and_delete_refresh_export_state` | After remask/delete, a rebuilt payload must drop prior readable state. |
+| `tests.test_tray_recent.TestTrayAfterLock.test_snapshot_is_empty_after_lock_and_refilled_after_unlock` | test snapshot is empty after lock and refilled after unlock |
+| `tests.test_tray_recent.TestTrayAfterLock.test_idle_auto_lock_empties_the_snapshot` | test idle auto lock empties the snapshot |
+| `tests.test_tray_recent.TestTrayAfterLock.test_paste_allowed_while_unlocked` | test paste allowed while unlocked |
+| `tests.test_tray_recent.TestTrayAfterLock.test_paste_refused_while_locked` | test paste refused while locked |
+| `tests.test_tray_recent.TestTrayAfterLock.test_paste_applies_a_due_auto_lock_first` | test paste applies a due auto lock first |
+| `tests.test_tray_recent.TestTrayAfterLock.test_paste_allowed_with_the_lock_off_or_no_lock_manager` | test paste allowed with the lock off or no lock manager |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_prefers_clipvault_tray_binary` | test prefers clipvault tray binary |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_falls_back_to_python_module` | test falls back to python module |
 | `tests.test_tray_resolve.TestTrayIndicatorExtras.test_log_path_under_xdg_data_home` | test log path under xdg data home |

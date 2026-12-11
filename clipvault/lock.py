@@ -109,6 +109,8 @@ class LockManager:
         self.lockout_count = 0
         # lock.json exists but cannot be read: stay locked, no credential unlocks.
         self.config_damaged = False
+        # Called after every change to is_locked or lock_enabled (CV-25).
+        self._listeners: list = []
 
         self._load_config()
 
@@ -200,6 +202,23 @@ class LockManager:
         except Exception as e:
             logger.error(f"Failed to save lock config: {e}")
 
+    def add_listener(self, callback) -> None:
+        """Call ``callback()`` after each lock-state change (CV-25).
+
+        A change is any switch of ``is_locked`` or ``lock_enabled``: lock,
+        unlock, auto-lock, turning the lock on or off, and resetting a damaged
+        lock. The app uses it to rebuild the tray snapshot, so a locked app
+        never leaves readable clips in the tray menu.
+        """
+        self._listeners.append(callback)
+
+    def _notify(self) -> None:
+        for callback in list(self._listeners):
+            try:
+                callback()
+            except Exception as e:
+                logger.warning("Lock listener failed: %s", e)
+
     def enable_lock(self, use_system_auth: bool = False, pin: str | None = None):
         """Enable app lock.
 
@@ -236,6 +255,7 @@ class LockManager:
         self.is_locked = True
         self.config_damaged = False
         self._save_config()
+        self._notify()
 
         logger.info(f"App lock enabled (system_auth={use_system_auth})")
 
@@ -291,13 +311,17 @@ class LockManager:
         self.pin_hash = None
         self.config_damaged = False
         self._save_config()
+        self._notify()
 
     def lock(self):
         """Lock the application."""
         if self.lock_enabled:
+            was_locked = self.is_locked
             self.is_locked = True
             self.last_unlock_time = 0
             logger.info("App locked")
+            if not was_locked:
+                self._notify()
 
     def unlock(self, credential: str) -> tuple[bool, str]:
         """Attempt to unlock the application.
@@ -316,6 +340,7 @@ class LockManager:
             self.is_locked = False
             self.last_unlock_time = time.time()
             logger.info("App unlocked")
+            self._notify()
         return ok, msg
 
     def _check_credential(self, credential: str) -> tuple[bool, str]:

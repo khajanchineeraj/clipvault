@@ -1221,6 +1221,10 @@ class ClipVaultApp(Adw.Application):
         paste_recent.connect("activate", self._on_paste_recent)
         self.add_action(paste_recent)
         GLib.idle_add(self.refresh_tray_recent)
+        # Every lock-state change rebuilds the tray snapshot, so a lock hides
+        # the recent clips and an unlock shows them again (CV-25).
+        if self.lock_mgr is not None:
+            self.lock_mgr.add_listener(lambda: GLib.idle_add(self.refresh_tray_recent))
 
     def do_activate(self):
         try:
@@ -1347,6 +1351,14 @@ class ClipVaultApp(Adw.Application):
             return
         ref = param.get_string()
         if not ref:
+            return
+        from .tray_recent import paste_allowed
+
+        if not paste_allowed(self.lock_mgr):
+            # Locked: show the unlock screen instead of pasting (CV-25).
+            self._ensure_window()
+            self.window._update_lock_visibility()
+            self.window.present()
             return
         entry = None
         if ref.startswith("m:") and self.memory_store:

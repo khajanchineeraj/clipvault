@@ -410,6 +410,80 @@ class TestTurningLockOffNeedsCredential(unittest.TestCase):
         self.assertFalse(again.lock_enabled)
 
 
+class TestLockStateListeners(unittest.TestCase):
+    """CV-25: every lock-state change calls the listeners (the tray rebuilds its snapshot)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.lm = LockManager(config_dir=self.dir)
+        self.calls = []
+        self.lm.add_listener(lambda: self.calls.append(self.lm.is_locked))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_turning_the_lock_on_notifies_locked(self):
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+        self.assertEqual(self.calls, [True])
+
+    def test_unlock_and_lock_notify_each_change(self):
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+        self.lm.unlock("1234")
+        self.lm.lock()
+        self.assertEqual(self.calls, [True, False, True])
+
+    def test_lock_while_already_locked_does_not_notify(self):
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+        self.lm.lock()
+        self.assertEqual(self.calls, [True])
+
+    def test_lock_with_the_lock_off_does_not_notify(self):
+        self.lm.lock()
+        self.assertEqual(self.calls, [])
+
+    def test_wrong_credential_does_not_notify(self):
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+        self.lm.unlock("0000")
+        self.lm.disable_lock("0000")
+        self.assertEqual(self.calls, [True])
+
+    def test_auto_lock_notifies(self):
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+        self.lm.unlock("1234")
+        self.lm.auto_lock_minutes = 1
+        self.lm.last_unlock_time = time.time() - 61
+        self.lm.check_auto_lock()
+        self.assertEqual(self.calls, [True, False, True])
+
+    def test_turning_the_lock_off_notifies_unlocked(self):
+        self.lm.enable_lock(use_system_auth=False, pin="1234")
+        self.assertEqual(self.lm.disable_lock("1234"), (True, ""))
+        self.assertEqual(self.calls, [True, False])
+
+    def test_resetting_a_damaged_lock_notifies_unlocked(self):
+        (self.dir / "lock.json").write_text("{not json")
+        lm = LockManager(config_dir=self.dir)
+        calls = []
+        lm.add_listener(lambda: calls.append(lm.is_locked))
+        self.assertTrue(lm.reset_damaged_lock())
+        self.assertEqual(calls, [False])
+
+    def test_a_failing_listener_is_logged_and_the_rest_still_run(self):
+        def boom():
+            raise RuntimeError("tray gone")
+
+        lm = LockManager(config_dir=self.dir)
+        calls = []
+        lm.add_listener(boom)
+        lm.add_listener(lambda: calls.append(lm.is_locked))
+        with self.assertLogs("clipvault.lock", level="WARNING") as logs:
+            lm.enable_lock(use_system_auth=False, pin="1234")
+        self.assertEqual(calls, [True])
+        self.assertTrue(lm.is_locked)
+        self.assertIn("tray gone", "\n".join(logs.output))
+
+
 class TestLockManager(unittest.TestCase):
     """Test LockManager functionality."""
 
