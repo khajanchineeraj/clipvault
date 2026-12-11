@@ -48,22 +48,29 @@ write_junit_from_out() {
 }
 
 python3 -m coverage erase
+# unittest_watchdog.py = python -m unittest + a per-test hang watchdog: a test
+# that runs longer than CLIPVAULT_TEST_TIMEOUT (default 30s) dumps all thread
+# stacks and exits 1. The log is streamed (tee) to the job output as well as
+# saved, so a runner that gets killed still shows the last test started.
+UNITTEST_CMD=(python3 -m coverage run --parallel-mode scripts/unittest_watchdog.py discover -s tests -v)
 set +e
 if command -v xvfb-run >/dev/null 2>&1; then
-  env "${TEST_ENV[@]}" xvfb-run -a -s '-screen 0 1280x800x24' \
-    python3 -m coverage run --parallel-mode -m unittest discover -s tests -v >"$OUT" 2>&1
+  env "${TEST_ENV[@]}" xvfb-run -a -s '-screen 0 1280x800x24' "${UNITTEST_CMD[@]}" 2>&1 | tee "$OUT"
 else
-  env "${TEST_ENV[@]}" \
-    python3 -m coverage run --parallel-mode -m unittest discover -s tests -v >"$OUT" 2>&1
+  env "${TEST_ENV[@]}" "${UNITTEST_CMD[@]}" 2>&1 | tee "$OUT"
 fi
-rc=$?
+pipe_rc=("${PIPESTATUS[@]}")
 set -e
+rc="${pipe_rc[0]}"
+if [[ "${pipe_rc[1]}" -ne 0 ]]; then
+  echo "ERROR: could not save the unittest log (tee exit ${pipe_rc[1]})" >&2
+  exit 1
+fi
 # Write this run's per-test JUnit now, before coverage combine and the GUI
 # smokes, so it exists for upload whichever later gate fails.
 junit_rc=0
 write_junit_from_out || junit_rc=$?
 python3 -m coverage combine
-cat "$OUT"
 
 if [[ "$rc" -ne 0 ]]; then
   echo "ERROR: unit tests failed (exit $rc)"
@@ -88,6 +95,11 @@ if grep -Eq '^FAILED \(.*skip' "$OUT"; then
 fi
 
 # Append Xvfb GUI smokes onto the existing .coverage (use -a, never parallel+combine).
+export GUI_SMOKE_TIMEOUT="${GUI_SMOKE_TIMEOUT:-60}"
+if [[ ! "$GUI_SMOKE_TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: GUI_SMOKE_TIMEOUT must be a whole number of seconds > 0, got '$GUI_SMOKE_TIMEOUT'" >&2
+  exit 1
+fi
 run_gui_cov() {
   local script="$1"
   if [[ ! -f "$script" ]]; then
@@ -95,10 +107,13 @@ run_gui_cov() {
     return 1
   fi
   echo "=== coverage append: $script ==="
+  # Hang guard: after GUI_SMOKE_TIMEOUT seconds, SIGABRT + PYTHONFAULTHANDLER
+  # dump the smoke's Python stacks and `timeout` fails the run (exit 124).
   if command -v xvfb-run >/dev/null 2>&1; then
-    xvfb-run -a -s '-screen 0 1280x800x24' python3 -m coverage run -a "$script"
+    PYTHONFAULTHANDLER=1 xvfb-run -a -s '-screen 0 1280x800x24' \
+      timeout -s ABRT -- "$GUI_SMOKE_TIMEOUT" python3 -m coverage run -a "$script"
   else
-    python3 -m coverage run -a "$script"
+    PYTHONFAULTHANDLER=1 timeout -s ABRT -- "$GUI_SMOKE_TIMEOUT" python3 -m coverage run -a "$script"
   fi
 }
 run_gui_cov scripts/smoke_gui_clicks.py
@@ -259,7 +274,7 @@ then
 fi
 
 set +e
-python3 -m coverage run -a "$SCRIPT"
+PYTHONFAULTHANDLER=1 timeout -s ABRT -- "${GUI_SMOKE_TIMEOUT:-60}" python3 -m coverage run -a "$SCRIPT"
 trc=$?
 set -e
 if [[ "$trc" -ne 0 ]]; then

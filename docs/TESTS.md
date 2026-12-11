@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **912** tests.
+Total: **916** tests.
 
 | Test | Description |
 |------|-------------|
@@ -894,6 +894,10 @@ Total: **912** tests.
 | `tests.test_unittest_log_to_junit.TestParseLog.test_fixture_errors_and_skips_are_reported` | test fixture errors and skips are reported |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_fixture_records_are_not_counted_as_test_methods` | test fixture records are not counted as test methods |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_fixture_status_after_diagnostics` | test fixture status after diagnostics |
+| `tests.test_unittest_watchdog.TestUnittestWatchdog.test_hanging_test_dumps_stack_and_fails_fast` | test hanging test dumps stack and fails fast |
+| `tests.test_unittest_watchdog.TestUnittestWatchdog.test_hang_in_class_fixture_is_caught` | test hang in class fixture is caught |
+| `tests.test_unittest_watchdog.TestUnittestWatchdog.test_passing_suite_exits_zero` | test passing suite exits zero |
+| `tests.test_unittest_watchdog.TestUnittestWatchdog.test_bad_timeout_value_fails` | test bad timeout value fails |
 | `tests.test_wayland_monitor.TestIsWayland.test_wayland_display` | test wayland display |
 | `tests.test_wayland_monitor.TestIsWayland.test_xdg_session_type` | test xdg session type |
 | `tests.test_wayland_monitor.TestIsWayland.test_x11_session` | test x11 session |

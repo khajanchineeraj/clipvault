@@ -61,6 +61,18 @@ stale.
   skips fail the job.
 - **README figure:** `<!-- COVERAGE_PCT:NN -->` must match measured total
   (`scripts/check_coverage_readme.py`).
+- **Hang watchdog:** tests run through `scripts/unittest_watchdog.py`
+  (`python -m unittest` plus `faulthandler`). If no new test starts for
+  `CLIPVAULT_TEST_TIMEOUT` seconds (default 30; the whole suite takes ~25 s on
+  CI), every thread's stack is printed and the run fails. The timer restarts
+  at each test start, so one window holds a test plus any fixtures that run
+  before the next test (`tearDownClass`, the next `setUpClass`, ...); a hang in
+  any of them, or in test discovery, still trips it.
+  GUI smokes get the same treatment with `timeout -s ABRT` +
+  `PYTHONFAULTHANDLER=1` (`GUI_SMOKE_TIMEOUT`, default 60). The unittest log is
+  streamed to the job output as well as saved, so even a killed runner shows
+  the last test that started. A hang is a failing test: find it from the
+  stack, never re-run to get green.
 
 ### Atheris fuzzing
 
