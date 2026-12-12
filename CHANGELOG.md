@@ -10,7 +10,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Fixed
 
-- Pasting an item you marked sensitive (or a memory-only item) from the popup or the tray now starts the auto-clear timer even when ClipVault finds no secret in its text. Before, only items with a detected secret were cleared (CV-27)
+- With auto-clear on, pasting a text item you marked sensitive (or a memory-only text item) from the popup or the tray now starts the auto-clear timer even when ClipVault finds no secret in its text. Images are not auto-cleared. Before, only items with a detected secret were cleared (CV-27)
 
 ## [0.3.11] — 2026-12-12
 
