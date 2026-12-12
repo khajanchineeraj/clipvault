@@ -328,6 +328,8 @@ def main() -> int:
             break
         time.sleep(0.25)
     print("tray-recent payload items:", len(items), [i.get("label") for i in items], flush=True)
+    if "traymenuliveupdate" in markers and "traymenuliveupdate" not in labels:
+        errors.append("tray-recent never showed the live-update capture within 15 s")
     if len(items) > 5:
         errors.append(f"expected ≤5 recent items, got {len(items)}")
     if len(items) < 1:
