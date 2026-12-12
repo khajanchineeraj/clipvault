@@ -6,7 +6,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Removed
 
-- The app lock (PIN / PAM) is gone: no lock screen, no lock, PIN or auto-lock settings in Preferences, and the tray always lists the recent clips. A `lock.json` left from earlier use kept ClipVault locked after an upgrade with no way in except deleting the file by hand. The daemon now deletes a leftover `lock.json` when it starts. Anyone at your unlocked desktop can open the history, so lock your screen when you step away; history stays encrypted on disk. The `python3-argon2` dependency, used only for the PIN, is dropped (CV-27)
+- The app lock (PIN / PAM) is gone: no lock screen, no lock, PIN or auto-lock settings in Preferences, and the tray always lists the recent clips. A `lock.json` left from earlier use kept ClipVault locked after an upgrade with no way in except deleting the file by hand. The daemon now deletes a leftover `lock.json` when it starts, so going back to an older version afterwards starts with its lock off. Anyone at your unlocked desktop can open the history and change Preferences, so lock your screen when you step away; history stays encrypted on disk. The `python3-argon2` dependency, used only for the PIN, is dropped (CV-27)
 
 ## [0.3.11] — 2026-12-12
 
