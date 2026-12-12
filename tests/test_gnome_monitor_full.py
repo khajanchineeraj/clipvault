@@ -47,8 +47,8 @@ class TestGnomeMonitorGaps(unittest.TestCase):
         self.assertTrue(mon.ingest_image_b64(base64.b64encode(raw).decode()))
 
     def test_set_clipboard_text_failure(self):
-        with mock.patch("clipvault.gnome_monitor.subprocess.run", side_effect=OSError("no wl")):
-            self.mon.set_clipboard_text("x")
+        with mock.patch("clipvault.wl_copy.subprocess.Popen", side_effect=OSError("no wl")):
+            self.assertIsNone(self.mon.set_clipboard_text("x"))
         self.assertEqual(self.mon.last_text, "x")
 
     def test_set_clipboard_image_success_and_fail(self):

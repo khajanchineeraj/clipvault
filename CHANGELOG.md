@@ -11,6 +11,8 @@ All notable changes to ClipVault are documented in this file.
 ### Fixed
 
 - With auto-clear on, pasting a text item you marked sensitive (or a memory-only text item) from the popup or the tray now starts the auto-clear timer even when ClipVault finds no secret in its text. Images are not auto-cleared. Before, only items with a detected secret were cleared (CV-27)
+- Auto-clear no longer risks wiping something you copied just before the timeout. For items ClipVault pasted, it now removes only its own paste (on Wayland by stopping the `wl-copy` process that serves it), and copying anything new cancels the pending clear. Before, it read the clipboard and cleared it in two steps, so a copy made in between could be wiped (CV-28)
+- Auto-clear now works on X11. Before, ClipVault could not read the clipboard back there, so it never cleared it (CV-28)
 
 ## [0.3.11] — 2026-12-12
 

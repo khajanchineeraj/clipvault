@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import threading
 import unittest
 from unittest import mock
 
-from clipvault.monitor import ClipboardMonitor
+from clipvault.autoclear import OWNED_CLEARED, OWNED_LOST
+from clipvault.monitor import ClipboardMonitor, call_on_main_loop
 
 
 class TestClipboardMonitorHelpers(unittest.TestCase):
@@ -154,6 +156,119 @@ class TestClipboardMonitorHelpers(unittest.TestCase):
         mon = ClipboardMonitor()
         mon.clipboard = None
         mon.set_clipboard_text("x")  # must not raise
+
+
+def _run_in_worker(fn):
+    """Call ``fn`` on a worker thread while the GLib main loop runs here."""
+    from gi.repository import GLib
+
+    loop = GLib.MainLoop()
+    box = {}
+
+    def work():
+        try:
+            box["value"] = fn()
+        except Exception as e:
+            box["error"] = e
+        finally:
+            GLib.idle_add(loop.quit)
+
+    threading.Thread(target=work, daemon=True).start()
+    GLib.timeout_add_seconds(5, loop.quit)  # never hang the suite
+    loop.run()
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+class TestOwnedClearAndMainLoop(unittest.TestCase):
+    """CV-28: GTK clears only our own paste, on the main loop; X11 reads work."""
+
+    def _mon(self):
+        mon = ClipboardMonitor()
+        mon.clipboard = mock.Mock()
+        return mon
+
+    def test_set_clipboard_text_returns_its_provider_as_owner(self):
+        mon = self._mon()
+        owner = mon.set_clipboard_text("secret")
+        mon.clipboard.set_content.assert_called_once_with(owner)
+
+    def test_clear_if_owned_clears_our_paste(self):
+        mon = self._mon()
+        owner = mon.set_clipboard_text("secret")
+        mon.clipboard.get_content.return_value = owner
+        self.assertEqual(mon.clear_if_owned(owner), OWNED_CLEARED)
+        self.assertEqual(mon.last_text, "")
+
+    def test_clear_if_owned_leaves_a_newer_copy(self):
+        mon = self._mon()
+        owner = mon.set_clipboard_text("secret")
+        mon.clipboard.get_content.return_value = None  # another app owns it now
+        mon.clipboard.set_content.reset_mock()
+        self.assertEqual(mon.clear_if_owned(owner), OWNED_LOST)
+        mon.clipboard.set_content.assert_not_called()
+
+    def test_clear_if_owned_without_clipboard(self):
+        mon = ClipboardMonitor()
+        self.assertEqual(mon.clear_if_owned(object()), OWNED_LOST)
+
+    def test_call_on_main_loop_from_worker_thread(self):
+        main = threading.main_thread()
+        self.assertIs(_run_in_worker(lambda: call_on_main_loop(threading.current_thread)), main)
+
+    def test_call_on_main_loop_reraises_errors(self):
+        def boom():
+            raise ValueError("bad")
+
+        with self.assertRaises(ValueError):
+            _run_in_worker(lambda: call_on_main_loop(boom))
+
+    def test_call_on_main_loop_times_out_without_a_loop(self):
+        box = {}
+        worker = threading.Thread(
+            target=lambda: box.setdefault("v", call_on_main_loop(lambda: 1, timeout=0.05))
+        )
+        with self.assertLogs("clipvault.monitor", level="WARNING"):
+            worker.start()
+            worker.join(5)
+        self.assertIsNone(box["v"])
+
+    def test_read_text_blocking_reads_through_the_main_loop(self):
+        mon = self._mon()
+
+        def read_async(cancellable, callback):
+            callback(mon.clipboard, "result")
+
+        mon.clipboard.read_text_async.side_effect = read_async
+        mon.clipboard.read_text_finish.return_value = "on the clipboard"
+        self.assertEqual(_run_in_worker(mon.read_text_blocking), "on the clipboard")
+
+    def test_read_text_blocking_failures_return_none(self):
+        mon = self._mon()
+
+        def read_async(cancellable, callback):
+            callback(mon.clipboard, "result")
+
+        mon.clipboard.read_text_async.side_effect = read_async
+        mon.clipboard.read_text_finish.side_effect = RuntimeError("no text")
+        self.assertIsNone(_run_in_worker(mon.read_text_blocking))
+        mon.clipboard.read_text_async.side_effect = RuntimeError("gone")
+        self.assertIsNone(_run_in_worker(mon.read_text_blocking))
+
+    def test_read_text_blocking_times_out(self):
+        mon = self._mon()  # read_text_async never calls back
+        self.assertIsNone(_run_in_worker(lambda: mon.read_text_blocking(timeout=0.05)))
+
+    def test_read_text_blocking_refuses_main_thread_and_no_clipboard(self):
+        self.assertIsNone(self._mon().read_text_blocking())
+        self.assertIsNone(_run_in_worker(ClipboardMonitor().read_text_blocking))
+
+    def test_clear_clipboard_blocking_sets_empty_text(self):
+        mon = self._mon()
+        _run_in_worker(mon.clear_clipboard_blocking)
+        self.assertEqual(mon.last_text, "")
+        mon.clipboard.set_content.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ Secure, offline clipboard history for Ubuntu/GNOME (Python 3.10+, GTK4/Libadwait
 - `monitor.py` — base clipboard monitor (X11/GTK)
 - `wayland_monitor.py` — `wl-paste --watch` for data-control compositors
 - `gnome_monitor.py` — receives captures from the GNOME Shell extension (Mutter)
+- `wl_copy.py` — pastes via `wl-copy --foreground` and keeps the process so auto-clear removes only its own paste
 - `extension.py` — install/enable the Shell extension (`gnome-shell-extension/`)
 
 **Security / storage**

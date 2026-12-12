@@ -13,6 +13,8 @@ import logging
 import subprocess
 from collections.abc import Callable
 
+from .wl_copy import WlCopyPaster
+
 logger = logging.getLogger(__name__)
 
 EXTENSION_UUID = "clipvault@khajanchineeraj.github.io"
@@ -28,6 +30,7 @@ class GnomeShellClipboardMonitor:
     ):
         self.on_text = on_text
         self.on_image = on_image
+        self._paster = WlCopyPaster()
         self.last_text = None
         self.last_image_hash = None
         self.paused = False
@@ -98,12 +101,13 @@ class GnomeShellClipboardMonitor:
         return True
 
     def set_clipboard_text(self, text: str):
+        """Paste ``text``; return an owner token for auto-clear (None on failure)."""
         self.last_text = text
-        # Prefer wl-copy (works for set via transient focus hack) then GTK
-        try:
-            subprocess.run(["wl-copy"], input=text.encode(), check=True, timeout=3)
-        except Exception as e:
-            logger.debug("wl-copy set failed (%s); caller may use GTK clipboard", e)
+        return self._paster.paste_text(text)
+
+    def clear_if_owned(self, owner) -> str:
+        """Auto-clear hook: withdraw our paste only if it is still on the clipboard."""
+        return self._paster.release(owner)
 
     def set_clipboard_image(self, image_data: bytes):
         self.last_image_hash = hash(image_data)

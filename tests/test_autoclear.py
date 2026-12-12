@@ -3,7 +3,12 @@
 import time
 import unittest
 
-from clipvault.autoclear import AutoClearManager
+from clipvault.autoclear import (
+    OWNED_CLEARED,
+    OWNED_LOST,
+    OWNED_RELEASED,
+    AutoClearManager,
+)
 
 
 class TestAutoClearManager(unittest.TestCase):
@@ -80,6 +85,129 @@ class TestAutoClearManager(unittest.TestCase):
         self.assertTrue(len(self.countdowns) >= 1)
         self.assertEqual(self.countdowns[0], 2)
         self.mgr.cancel()
+
+
+class TestOwnedPasteClear(unittest.TestCase):
+    """CV-28: a paste ClipVault made is cleared through ownership, never by a
+    separate read-then-clear that could wipe a newer copy."""
+
+    def setUp(self):
+        self.cleared = []
+        self.reported = []
+        self.reads = []
+        self.current_hash = "target"
+        self.owner_result = OWNED_LOST
+        self.owners = []
+
+        def read():
+            self.reads.append(True)
+            return self.current_hash
+
+        def clear_if_owned(owner):
+            self.owners.append(owner)
+            if isinstance(self.owner_result, Exception):
+                raise self.owner_result
+            return self.owner_result
+
+        self.mgr = AutoClearManager(
+            timeout_seconds=30,
+            get_clipboard_hash=read,
+            clear_clipboard=lambda: self.cleared.append(True),
+            on_cleared=lambda: self.reported.append(True),
+            clear_if_owned=clear_if_owned,
+        )
+
+    def tearDown(self):
+        self.mgr.cancel()
+
+    def _expire(self, content_hash="target", owner="paste-1"):
+        self.mgr.schedule(content_hash, owner=owner)
+        self.mgr._timer.cancel()  # fire by hand, not after 30 s
+        self.mgr._fire()
+
+    def test_lost_ownership_never_clears_even_with_matching_content(self):
+        """Another app copied since our paste: its copy must survive."""
+        self.owner_result = OWNED_LOST
+        self._expire()
+        self.assertEqual(self.owners, ["paste-1"])
+        self.assertEqual(self.cleared, [])
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.reported, [])
+
+    def test_owner_cleared_needs_no_read_or_clear(self):
+        self.owner_result = OWNED_CLEARED
+        self._expire()
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.cleared, [])
+        self.assertEqual(self.reported, [True])
+
+    def test_released_and_gone_is_reported_cleared(self):
+        self.owner_result = OWNED_RELEASED
+        self.current_hash = None  # nothing left on the clipboard
+        self._expire()
+        self.assertEqual(self.cleared, [])
+        self.assertEqual(self.reported, [True])
+
+    def test_released_but_other_content_is_left_alone(self):
+        self.owner_result = OWNED_RELEASED
+        self.current_hash = "someone-else"
+        self._expire()
+        self.assertEqual(self.cleared, [])
+
+    def test_released_but_still_present_is_cleared(self):
+        """A clipboard manager kept a copy after we stopped serving it."""
+        self.owner_result = OWNED_RELEASED
+        self._expire()
+        self.assertEqual(self.cleared, [True])
+        self.assertEqual(self.reported, [True])
+
+    def test_unknown_or_failing_owner_check_falls_back_to_content_check(self):
+        for result in (None, RuntimeError("boom")):
+            with self.subTest(result=result):
+                self.cleared.clear()
+                self.owner_result = result
+                self._expire()
+                self.assertEqual(self.cleared, [True])
+
+    def test_without_owner_uses_content_check(self):
+        self._expire(owner=None)
+        self.assertEqual(self.owners, [])
+        self.assertEqual(self.cleared, [True])
+
+    def test_read_failure_after_release_skips(self):
+        self.owner_result = OWNED_RELEASED
+
+        def broken():
+            raise OSError("no clipboard")
+
+        self.mgr.get_clipboard_hash = broken
+        self._expire()
+        self.assertEqual(self.cleared, [])
+        self.assertEqual(self.reported, [])
+
+
+class TestClipboardChangeNotice(unittest.TestCase):
+    """CV-28: a capture of other content cancels the pending clear."""
+
+    def setUp(self):
+        self.mgr = AutoClearManager(timeout_seconds=30)
+
+    def tearDown(self):
+        self.mgr.cancel()
+
+    def test_other_content_cancels(self):
+        self.mgr.schedule("secret", owner="paste")
+        self.mgr.notice_clipboard_change("newer-copy")
+        self.assertFalse(self.mgr.is_active())
+
+    def test_same_content_keeps_the_timer(self):
+        self.mgr.schedule("secret")
+        self.mgr.notice_clipboard_change("secret")
+        self.assertTrue(self.mgr.is_active())
+
+    def test_nothing_pending_is_a_no_op(self):
+        self.mgr.notice_clipboard_change("anything")
+        self.assertFalse(self.mgr.is_active())
 
 
 if __name__ == "__main__":

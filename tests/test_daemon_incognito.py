@@ -52,7 +52,7 @@ class TestDaemonIncognito(unittest.TestCase):
         """A pasted item marked sensitive is auto-cleared though detection finds nothing."""
         self.daemon.schedule_auto_clear_for_text("plain meeting notes", marked=True)
         self.daemon.auto_clear.schedule.assert_called_once_with(
-            AutoClearManager.hash_text("plain meeting notes")
+            AutoClearManager.hash_text("plain meeting notes"), owner=None
         )
 
     def test_schedule_auto_clear_skips_plain_unmarked_text(self):
@@ -77,7 +77,60 @@ class TestDaemonIncognito(unittest.TestCase):
     def test_clear_live_clipboard_x11_path(self):
         with mock.patch("clipvault.daemon.is_wayland", return_value=False):
             self.daemon._clear_live_clipboard()
+        self.daemon.monitor.clear_clipboard_blocking.assert_called_once_with()
+
+    def test_clear_live_clipboard_x11_without_main_loop_helper(self):
+        self.daemon.monitor = mock.Mock(spec=["set_clipboard_text"])
+        with mock.patch("clipvault.daemon.is_wayland", return_value=False):
+            self.daemon._clear_live_clipboard()
         self.daemon.monitor.set_clipboard_text.assert_called_with("")
+
+    def test_x11_reads_the_live_clipboard_through_the_monitor(self):
+        """CV-28: on X11 the read returned None, so auto-clear never fired."""
+        self.daemon.monitor.read_text_blocking.return_value = "secret"
+        with mock.patch("clipvault.daemon.is_wayland", return_value=False):
+            self.assertEqual(
+                self.daemon._get_live_clipboard_hash(), AutoClearManager.hash_text("secret")
+            )
+        self.daemon.monitor.read_text_blocking.return_value = None
+        with mock.patch("clipvault.daemon.is_wayland", return_value=False):
+            self.assertIsNone(self.daemon._get_live_clipboard_hash())
+        self.daemon.monitor = mock.Mock(spec=[])
+        with mock.patch("clipvault.daemon.is_wayland", return_value=False):
+            self.assertIsNone(self.daemon._get_live_clipboard_hash())
+
+    def test_wayland_read_failure_does_not_fall_back(self):
+        with (
+            mock.patch("clipvault.daemon.is_wayland", return_value=True),
+            mock.patch("subprocess.run", return_value=mock.Mock(returncode=1, stdout=b"")),
+        ):
+            self.assertIsNone(self.daemon._get_live_clipboard_hash())
+        self.daemon.monitor.read_text_blocking.assert_not_called()
+
+    def test_clear_if_owned_routes_to_the_monitor(self):
+        self.daemon.monitor.clear_if_owned.return_value = "released"
+        self.assertEqual(self.daemon._clear_if_owned("token"), "released")
+        self.daemon.monitor.clear_if_owned.assert_called_once_with("token")
+        self.daemon.monitor = mock.Mock(spec=[])
+        self.assertIsNone(self.daemon._clear_if_owned("token"))
+
+    def test_paste_passes_its_owner_to_the_timer(self):
+        self.daemon.schedule_auto_clear_for_text("plain", marked=True, owner="token")
+        self.daemon.auto_clear.schedule.assert_called_once_with(
+            AutoClearManager.hash_text("plain"), owner="token"
+        )
+
+    def test_captures_cancel_a_clear_of_older_content(self):
+        """CV-28: copying something new cancels the pending clear of the old secret."""
+        self.daemon._notify_history_changed = mock.Mock()
+        self.daemon._on_text_captured("meeting notes")
+        self.daemon.auto_clear.notice_clipboard_change.assert_called_with(
+            AutoClearManager.hash_text("meeting notes")
+        )
+        self.daemon._on_image_captured(b"\x89PNG\r\n\x1a\nimg", "png")
+        self.daemon.auto_clear.notice_clipboard_change.assert_called_with(
+            AutoClearManager.hash_content(b"\x89PNG\r\n\x1a\nimg")
+        )
 
 
 if __name__ == "__main__":

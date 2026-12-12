@@ -165,6 +165,8 @@ class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
             daemon = ClipVaultDaemon()
         self.assertEqual(daemon.monitor_type, "x11")
         self.assertFalse(daemon._extension_status.get("blocked"))
+        # CV-28: our own pastes are cleared through the monitor's ownership check.
+        self.assertEqual(daemon.auto_clear.clear_if_owned, daemon._clear_if_owned)
         daemon.stop()
 
     def test_init_gnome_shell_backend_auto_enables(self):

@@ -181,7 +181,8 @@ ClipVault **cannot** protect against attackers who:
 #### Auto-Clear Sensitive Clipboard
 
 - When a sensitive item is on the live system clipboard (from a copy or after pasting back from ClipVault), clear it after a configurable timeout (default 30s; 10/30/60/120 or off)
-- Clears **only if** the clipboard still holds that same item (content hash comparison) — never wipes a newer copy
+- Clears **only if** the clipboard still holds that same item. For an item ClipVault pasted itself, it checks that its own paste still owns the clipboard: on Wayland it keeps the `wl-copy` process that serves the paste and stops only that process, so a newer copy by another app is never wiped. For an item copied in another app, it compares content hashes; a newer copy captured before the timeout cancels the clear (CV-28)
+- Works on X11 as well as Wayland (before CV-28 the X11 clear never ran, because the clipboard could not be read back)
 - UI shows a countdown hint with **no content**
 
 #### No App Lock
