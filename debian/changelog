@@ -1,3 +1,13 @@
+clipvault (0.3.11-1) unstable; urgency=medium
+
+  * New upstream release 0.3.11.
+  * Turning the app lock off requires the PIN (CV-20).
+  * Tray hides and refuses recent clips while locked (CV-25).
+  * Daemon runs inside clipvault.service in more cases (CV-17).
+  * .deb file modes no longer depend on the builder's umask (CV-24).
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Sat, 12 Dec 2026 09:00:00 +0000
+
 clipvault (0.3.10-1) unstable; urgency=medium
 
   * New upstream release 0.3.10.

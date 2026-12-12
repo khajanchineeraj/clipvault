@@ -51,6 +51,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.11" date="2026-12-12">
+      <description>
+        <p>Turning the app lock off needs the PIN; the tray hides and refuses recent clips while locked; the daemon stays inside its network-sandboxed user service; the .deb rebuilds to the same hash on any umask.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.3.11</url>
+    </release>
     <release version="0.3.10" date="2026-12-10">
       <description>
         <p>Image previews no longer hang on unusual image data; turning on GNOME's "Use Extensions" switch enables the ClipVault extension straight away, with clearer banner text; failed settings saves are not copied into the backup; releases carry GitHub build provenance attestations.</p>
