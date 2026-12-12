@@ -28,7 +28,7 @@ check_pkg() {
 if command -v apt >/dev/null; then
     echo "Checking system dependencies..."
     for pkg in python3 python3-gi python3-gi-cairo \
-               python3-cryptography python3-secretstorage python3-argon2 \
+               python3-cryptography python3-secretstorage \
                gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
                gir1.2-ayatanaappindicator3-0.1 \
                adwaita-icon-theme librsvg2-common wl-clipboard; do
@@ -56,7 +56,7 @@ elif command -v dnf >/dev/null; then
     }
 else
     echo "Error: Unsupported package manager. Install manually via apt:" >&2
-    echo "  python3 python3-gi python3-cryptography python3-secretstorage python3-argon2" >&2
+    echo "  python3 python3-gi python3-cryptography python3-secretstorage" >&2
     echo "  gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-ayatanaappindicator3-0.1 adwaita-icon-theme wl-clipboard" >&2
     exit 1
 fi
@@ -70,10 +70,6 @@ fi
 if ! python3 -c "from cryptography.hazmat.primitives.ciphers.aead import AESGCM" 2>/dev/null; then
     echo "Error: python3-cryptography missing. sudo apt install python3-cryptography" >&2
     exit 1
-fi
-# argon2 is preferred; scrypt fallback exists if absent
-if ! python3 -c "import argon2" 2>/dev/null; then
-    echo "Warning: python3-argon2 not importable; PIN hashing will use scrypt fallback."
 fi
 
 INSTALL_DIR="$HOME/.local/share/clipvault"

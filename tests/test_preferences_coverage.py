@@ -1,7 +1,7 @@
 """Xvfb coverage for clipvault.preferences handlers (offline, no AI).
 
 Real Adw.PreferencesWindow under X11. Mocks only boundary helpers
-(autostart failure / ShortcutManager.install / lock_mgr edges).
+(autostart failure / ShortcutManager.install).
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from gi.repository import Adw, GLib  # noqa: E402
 from clipvault.config import Config  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
 from clipvault.gui import ClipVaultApp  # noqa: E402
-from clipvault.lock import LockManager  # noqa: E402
 from clipvault.memory_store import MemorySensitiveStore  # noqa: E402
 from clipvault.preferences import PreferencesWindow  # noqa: E402
 from clipvault.secrets import SecretDetector  # noqa: E402
@@ -140,7 +139,6 @@ class TestPreferencesCoverage(unittest.TestCase):
         self.config.set("keyboard_shortcut", "<Control><Alt>v")
         self.monitor = FakeMonitor()
         self.auto_clear = FakeAutoClear()
-        self.lock = LockManager(config_dir=Path(self._home) / ".config" / "clipvault")
         self.daemon = FakeDaemon(
             storage=self.storage,
             memory_store=self.mem,
@@ -151,7 +149,6 @@ class TestPreferencesCoverage(unittest.TestCase):
             storage=self.storage,
             monitor=self.monitor,
             secret_detector=SecretDetector(),
-            lock_mgr=self.lock,
             memory_store=self.mem,
             config=self.config,
             auto_clear=self.auto_clear,
@@ -188,7 +185,6 @@ class TestPreferencesCoverage(unittest.TestCase):
             self.win,
             self.config,
             self.storage.get_stats(),
-            lock_mgr=kwargs.get("lock_mgr", self.lock),
             daemon=kwargs.get("daemon", self.daemon),
         )
         prefs.present()
@@ -215,7 +211,6 @@ class TestPreferencesCoverage(unittest.TestCase):
                     self.win,
                     self.config,
                     self.storage.get_stats(),
-                    lock_mgr=self.lock,
                     daemon=self.daemon,
                 )
                 # Locate autostart switch: General page first SwitchRow in Startup group
@@ -237,7 +232,6 @@ class TestPreferencesCoverage(unittest.TestCase):
                     self.win,
                     self.config,
                     self.storage.get_stats(),
-                    lock_mgr=self.lock,
                     daemon=self.daemon,
                 )
                 switch = self._find_switch_row(prefs3, "Start at login")
@@ -260,7 +254,6 @@ class TestPreferencesCoverage(unittest.TestCase):
                     self.win,
                     self.config,
                     {"total": 0, "text": 0, "images": 0, "pinned": 0},
-                    lock_mgr=None,
                     daemon=None,
                 )
                 switch = self._find_switch_row(prefs4, "Start at login")
@@ -296,7 +289,7 @@ class TestPreferencesCoverage(unittest.TestCase):
             prefs._after_masking_mode_change()
             tray.assert_called()
 
-    def test_incognito_auto_clear_lock_panic_shortcuts(self):
+    def test_incognito_auto_clear_panic_shortcuts(self):
         prefs = self._open_prefs()
 
         # Incognito via daemon
@@ -335,72 +328,6 @@ class TestPreferencesCoverage(unittest.TestCase):
         prefs._on_auto_clear_changed(fake_row, options)
         self.assertEqual(self.config.auto_clear_seconds, 10)
         self.assertEqual(self.auto_clear.timeout, 10)
-
-        # Lock enable with short PIN → reject
-        lock_row = self._find_switch_row(prefs, "Require unlock to view history")
-        self.assertIsNotNone(lock_row)
-        prefs.pin_row.set_text("12")
-        self._dialogs.clear()
-        lock_row.set_active(True)
-        _pump()
-        self.assertFalse(lock_row.get_active())
-        # CV-20: reverting the switch must not ask for a PIN to turn off a lock
-        # that never went on (it re-entered the handler and hung the suite).
-        self.assertEqual(self._dialogs, [])
-        self.assertFalse(self.lock.lock_enabled)
-
-        # Lock enable success
-        prefs.pin_row.set_text("1234")
-        lock_row.set_active(True)
-        self.assertTrue(self.lock.lock_enabled)
-        self.assertFalse(prefs.pin_row.get_sensitive())
-
-        # Lock disable needs the current PIN (CV-20): wrong PIN and Cancel keep it on
-        for pin, response in (("0000", "off"), ("1234", "cancel"), ("1234", "close")):
-            self._dialogs.clear()
-            lock_row.set_active(False)
-            _pump()
-            self.assertTrue(lock_row.get_active())
-            # Exactly one dialog: the switch's echo after the revert must not
-            # start another round (it looped forever and hung CI, CV-20).
-            self.assertEqual(len(self._dialogs), 1)
-            prefs._lock_off_entry.set_text(pin)
-            self._dialogs[-1].emit("response", response)
-            self.assertEqual(prefs._lock_off_entry.get_text(), "")
-            self.assertTrue(self.lock.lock_enabled)
-            self.assertTrue(lock_row.get_active())
-            self.assertFalse(prefs.pin_row.get_sensitive())
-        self.assertEqual(self.lock.failed_attempts, 1)
-
-        # Correct PIN turns it off
-        self._dialogs.clear()
-        lock_row.set_active(False)  # prefs.lock_off
-        prefs._lock_off_entry.set_text("1234")
-        self._dialogs[-1].emit("response", "off")
-        self.assertFalse(self.lock.lock_enabled)
-        self.assertFalse(lock_row.get_active())
-        self.assertTrue(prefs.pin_row.get_sensitive())
-
-        # Lock enable exception
-        prefs.pin_row.set_text("5678")
-        self._dialogs.clear()
-        with mock.patch.object(self.lock, "enable_lock", side_effect=RuntimeError("nope")):
-            lock_row.set_active(True)
-            self.assertFalse(lock_row.get_active())
-        self.assertEqual(self._dialogs, [])
-
-        # No lock_mgr early return — lock state unchanged
-        was_enabled = self.lock.lock_enabled
-        prefs.lock_mgr = None
-        prefs._on_lock_toggled(lock_row, None)
-        self.assertEqual(self.lock.lock_enabled, was_enabled)
-
-        # Auto-lock minutes
-        prefs.lock_mgr = self.lock
-        spin = mock.Mock()
-        spin.get_value.return_value = 12
-        prefs._on_auto_lock_changed(spin, None)
-        self.assertEqual(self.lock.auto_lock_minutes, 12)
 
         # Panic → activate app panic action
         activated = {"n": 0}

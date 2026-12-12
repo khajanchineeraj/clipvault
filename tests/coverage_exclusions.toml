@@ -4,11 +4,6 @@
 version = 1
 
 [[exclusion]]
-file = "clipvault/lock.py"
-line_or_range = "18-23"
-reason = "argon2-cffi ImportError fallback; package is a hard runtime dependency in CI and .deb — cannot unload without breaking the process"
-
-[[exclusion]]
 file = "clipvault/memory_store.py"
 line_or_range = "24-26"
 reason = "ctypes/libC mlock probe failure; Linux CI always provides libC — Exception path is defensive only"

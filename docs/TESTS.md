@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **934** tests.
+Total: **835** tests.
 
 | Test | Description |
 |------|-------------|
@@ -196,7 +196,6 @@ Total: **934** tests.
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_gui_shows_no_notice` | A fresh install whose first launch never opens the window is not an upgrade. |
 | `tests.test_config.TestConfigSaveSafety.test_headless_first_launch_then_upgrade_shows_notice_once` | Installed (headless) at one version, window first opened after an upgrade. |
 | `tests.test_config.TestConfigSaveSafety.test_legacy_marker_without_version_stays_quiet` | 0.3.8 wrote "1": treat it as installed at the running version. |
-| `tests.test_config_security_keys.TestConfigSecurityKeys.test_lock_enabled_roundtrip` | test lock enabled roundtrip |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_start_at_login_default_true` | test start at login default true |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_auto_clear_seconds_coercion` | test auto clear seconds coercion |
 | `tests.test_config_security_keys.TestConfigSecurityKeys.test_banner_dismiss_flags` | test banner dismiss flags |
@@ -260,14 +259,12 @@ Total: **934** tests.
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_incognito_expired_and_tick` | test incognito expired and tick |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_incognito_status_and_extension_hint` | test incognito status and extension hint |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_sync_incognito_ui_enabled_label` | test sync incognito ui enabled label |
-| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_session_signals_subscribe_and_handlers` | test session signals subscribe and handlers |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_wipe` | test panic wipe |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_ensure_login_autostart` | test ensure login autostart |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_handle_signal` | test handle signal |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_start_happy_path` | test start happy path |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_start_pid_already_claimed` | test start pid already claimed |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_exit_already_running` | test exit already running |
-| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_tick_auto_lock` | test tick auto lock |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_stop_idempotent` | test stop idempotent |
 | `tests.test_daemon_full_coverage.TestDaemonMain.test_main_success_path` | test main success path |
 | `tests.test_daemon_full_coverage.TestDaemonMain.test_main_claim_fails` | test main claim fails |
@@ -364,23 +361,14 @@ Total: **934** tests.
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_ingest_image_without_callback` | test ingest image without callback |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_text_failure` | test set clipboard text failure |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_set_clipboard_image_success_and_fail` | test set clipboard image success and fail |
-| `tests.test_gui_coverage.TestGuiCoverage.test_locked_window_leaves_editing_keys_to_unlock_entry` | CV-15: Backspace/Delete/Return must reach the PIN entry, not the history. |
-| `tests.test_gui_coverage.TestGuiCoverage.test_lockout_disables_entry_and_counts_down` | CV-15: a lockout disables the PIN entry and shows a live countdown. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_backspace_in_search_box_edits_text_not_history` | CV-15: Backspace in the search box must not remove the selected clip. |
-| `tests.test_gui_coverage.TestGuiCoverage.test_damaged_lock_settings_show_recovery_message` | CV-15: a damaged lock.json opens on the lock screen with a recovery hint. |
-| `tests.test_gui_coverage.TestGuiCoverage.test_damaged_lock_can_be_turned_off_from_the_lock_screen` | CV-20: Preferences needs an unlock now, so a damaged lock.json is reset |
-| `tests.test_gui_coverage.TestGuiCoverage.test_reset_button_is_hidden_and_inert_for_a_working_lock` | test reset button is hidden and inert for a working lock |
-| `tests.test_gui_coverage.TestGuiCoverage.test_preferences_do_not_open_while_locked` | CV-20: while locked, Preferences shows the unlock screen instead. |
-| `tests.test_gui_coverage.TestGuiCoverage.test_preferences_honour_an_overdue_auto_lock` | test preferences honour an overdue auto lock |
 | `tests.test_gui_coverage.TestGuiCoverage.test_relative_time_branches` | test relative time branches |
-| `tests.test_gui_coverage.TestGuiCoverage.test_locked_row_and_image_mask_paths` | test locked row and image mask paths |
+| `tests.test_gui_coverage.TestGuiCoverage.test_row_type_and_image_mask_paths` | test row type and image mask paths |
 | `tests.test_gui_coverage.TestGuiCoverage.test_config_restore_banner` | A damaged settings file is restored, the window says so, OK hides it. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_restore_banner_appears_on_background_refreshes` | A history or tray refresh that restores damaged settings shows the |
 | `tests.test_gui_coverage.TestGuiCoverage.test_old_extensions_banner_dismissal_does_not_hide_corrected_banner` | test old extensions banner dismissal does not hide corrected banner |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
-| `tests.test_gui_coverage.TestGuiCoverage.test_lock_and_unlock_rebuild_the_tray_recent_action` | CV-25: the app's own lock listener empties the tray on lock, refills on unlock. |
-| `tests.test_gui_coverage.TestGuiCoverage.test_paste_recent_while_locked_does_not_touch_the_clipboard` | CV-25: a tray paste while locked shows the unlock screen instead. |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
 | `tests.test_icons.TestIconThemePaths.test_packaged_theme_is_prebuilt` | test packaged theme is prebuilt |
 | `tests.test_icons.TestIconThemePaths.test_install_icon_theme_never_writes_packaged_tree` | test install icon theme never writes packaged tree |
@@ -440,78 +428,14 @@ Total: **934** tests.
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_skips_healthy_unit` | test reset failed skips healthy unit |
 | `tests.test_launch.TestSystemdHelpers.test_reset_failed_without_systemctl` | test reset failed without systemctl |
 | `tests.test_launch.TestSystemdHelpers.test_unit_available_delegates_to_autostart` | test unit available delegates to autostart |
-| `tests.test_lock.TestLockDefaultPath.test_default_lock_file_honours_xdg_config_home` | test default lock file honours xdg config home |
-| `tests.test_lock.TestLegacyLockCarryOver.test_enabled_legacy_lock_is_copied_and_stays_locked` | test enabled legacy lock is copied and stays locked |
-| `tests.test_lock.TestLegacyLockCarryOver.test_existing_xdg_lock_file_wins_over_legacy` | test existing xdg lock file wins over legacy |
-| `tests.test_lock.TestLegacyLockCarryOver.test_copy_failure_uses_legacy_lock_in_place` | test copy failure uses legacy lock in place |
-| `tests.test_lock.TestLegacyLockCarryOver.test_copy_failing_mid_write_leaves_no_partial_lock_file` | A copy that dies part-way must not leave a truncated lock.json that a |
-| `tests.test_lock.TestLegacyLockCarryOver.test_failed_save_keeps_the_previous_lock_file` | A save that fails part-way leaves the old lock.json intact. |
-| `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_lock_is_replaced_by_readable_legacy_lock` | test damaged xdg lock is replaced by readable legacy lock |
-| `tests.test_lock.TestLegacyLockCarryOver.test_damaged_legacy_lock_without_xdg_file_fails_closed` | test damaged legacy lock without xdg file fails closed |
-| `tests.test_lock.TestLegacyLockCarryOver.test_damaged_xdg_and_legacy_locks_fail_closed_on_xdg_file` | test damaged xdg and legacy locks fail closed on xdg file |
-| `tests.test_lock.TestLegacyLockCarryOver.test_saves_fsync_the_directory_after_the_swap` | CodeRabbit on PR #49: the rename itself must be durable too. |
-| `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_after_swap_keeps_the_new_file` | test directory sync failure after swap keeps the new file |
-| `tests.test_lock.TestLegacyLockCarryOver.test_directory_sync_failure_during_carry_over_keeps_xdg_file_in_charge` | CodeRabbit on PR #49: once the XDG copy is in place it must stay the |
-| `tests.test_lock.TestLegacyLockCarryOver.test_no_legacy_lock_uses_xdg_dir_unlocked` | test no legacy lock uses xdg dir unlocked |
-| `tests.test_lock.TestForgottenPinRecoveryFiles.test_default_location_names_one_file` | test default location names one file |
-| `tests.test_lock.TestForgottenPinRecoveryFiles.test_xdg_elsewhere_without_legacy_file_names_one_file` | test xdg elsewhere without legacy file names one file |
-| `tests.test_lock.TestForgottenPinRecoveryFiles.test_xdg_elsewhere_with_legacy_file_names_both` | test xdg elsewhere with legacy file names both |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_truncated_json_fails_closed` | test truncated json fails closed |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_empty_file_fails_closed` | test empty file fails closed |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_non_object_json_fails_closed` | test non object json fails closed |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_damaged_system_auth_file_does_not_try_pam` | test damaged system auth file does not try pam |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_deeply_nested_json_fails_closed_instead_of_crashing` | CodeRabbit on PR #49: RecursionError from the decoder must not stop startup. |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_settings_change_while_damaged_keeps_the_damaged_file` | CodeRabbit on PR #49: an auto-lock change must not save the locked |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_unreadable_file_fails_closed` | test unreadable file fails closed |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_turning_the_lock_off_or_setting_a_new_pin_recovers` | test turning the lock off or setting a new pin recovers |
-| `tests.test_lock.TestDamagedLockFileFailsClosed.test_new_pin_clears_damage_without_disabling_first` | test new pin clears damage without disabling first |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_wrong_or_empty_pin_keeps_the_lock_on` | test wrong or empty pin keeps the lock on |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_wrong_pins_count_toward_the_lockout` | test wrong pins count toward the lockout |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_correct_pin_turns_the_lock_off_and_saves_it` | test correct pin turns the lock off and saves it |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_turning_off_does_not_unlock_or_record_an_unlock` | test turning off does not unlock or record an unlock |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_system_password_lock_needs_the_password` | test system password lock needs the password |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_turning_off_an_unset_lock_needs_nothing` | test turning off an unset lock needs nothing |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_new_pin_while_on_is_refused` | test new pin while on is refused |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_reset_is_refused_for_a_working_lock` | test reset is refused for a working lock |
-| `tests.test_lock.TestTurningLockOffNeedsCredential.test_damaged_lock_refuses_every_pin_but_can_be_reset` | test damaged lock refuses every pin but can be reset |
-| `tests.test_lock.TestLockStateListeners.test_turning_the_lock_on_notifies_locked` | test turning the lock on notifies locked |
-| `tests.test_lock.TestLockStateListeners.test_unlock_and_lock_notify_each_change` | test unlock and lock notify each change |
-| `tests.test_lock.TestLockStateListeners.test_lock_while_already_locked_does_not_notify` | test lock while already locked does not notify |
-| `tests.test_lock.TestLockStateListeners.test_lock_with_the_lock_off_does_not_notify` | test lock with the lock off does not notify |
-| `tests.test_lock.TestLockStateListeners.test_wrong_credential_does_not_notify` | test wrong credential does not notify |
-| `tests.test_lock.TestLockStateListeners.test_auto_lock_notifies` | test auto lock notifies |
-| `tests.test_lock.TestLockStateListeners.test_turning_the_lock_off_notifies_unlocked` | test turning the lock off notifies unlocked |
-| `tests.test_lock.TestLockStateListeners.test_resetting_a_damaged_lock_notifies_unlocked` | test resetting a damaged lock notifies unlocked |
-| `tests.test_lock.TestLockStateListeners.test_a_failing_listener_is_logged_and_the_rest_still_run` | test a failing listener is logged and the rest still run |
-| `tests.test_lock.TestLockManager.test_initial_state` | Test initial lock state. |
-| `tests.test_lock.TestLockManager.test_enable_lock_with_pin` | Test enabling lock with PIN. |
-| `tests.test_lock.TestLockManager.test_pin_too_short` | Test that short PINs are rejected. |
-| `tests.test_lock.TestLockManager.test_pin_verification` | Test PIN verification. |
-| `tests.test_lock.TestLockManager.test_incorrect_pin` | Test incorrect PIN. |
-| `tests.test_lock.TestLockManager.test_rate_limiting` | Test rate limiting after failed attempts. |
-| `tests.test_lock.TestLockManager.test_lockout_expiry` | Test that lockout expires after timeout. |
-| `tests.test_lock.TestLockManager.test_lockout_expiry_restores_full_attempt_budget` | After a lockout expires the user gets exactly MAX_ATTEMPTS new tries. |
-| `tests.test_lock.TestLockManager.test_lockout_escalates_30s_2min_then_5min` | CV-15: lockouts grow 30 s -> 2 min -> 5 min and stay at 5 min. |
-| `tests.test_lock.TestLockManager.test_correct_pin_resets_lockout_escalation` | CV-15: after a successful unlock the next lockout is 30 s again. |
-| `tests.test_lock.TestLockManager.test_lockout_is_not_persisted` | CV-15 decision: the lockout is memory-only; lock.json never stores it. |
-| `tests.test_lock.TestLockManager.test_lock_and_unlock` | Test manual locking and unlocking. |
-| `tests.test_lock.TestLockManager.test_disable_lock` | Test disabling lock. |
-| `tests.test_lock.TestLockManager.test_auto_lock_timeout` | Test auto-lock after idle timeout. |
-| `tests.test_lock.TestLockManager.test_auto_lock_disabled` | Test that auto-lock can be disabled. |
-| `tests.test_lock.TestLockManager.test_update_activity` | Test that activity updates reset auto-lock timer. |
-| `tests.test_lock.TestLockManager.test_config_persistence` | Test that configuration persists across instances. |
-| `tests.test_lock.TestLockManager.test_system_auth_persists_across_instances` | A restart must keep the system-password lock, not fall back to PIN mode. |
-| `tests.test_lock.TestLockManager.test_get_lock_status` | Test lock status reporting. |
-| `tests.test_lock.TestLockManager.test_pin_hashing_deterministic` | Test that same PIN doesn't produce same hash (salt). |
-| `tests.test_lock.TestLockManager.test_pin_verification_timing_safe` | Test that PIN verification is timing-safe (constant time). |
-| `tests.test_lock.TestLockManager.test_failed_attempts_reset_on_success` | Test that failed attempts counter resets on successful unlock. |
-| `tests.test_lock.TestLockManager.test_no_pin_no_system_auth` | Test that enabling lock without PIN or system auth fails. |
-| `tests.test_lock_pin_paths.TestLockPinPaths.test_reenable_with_new_pin` | test reenable with new pin |
-| `tests.test_lock_pin_paths.TestLockPinPaths.test_disable_lock_clears_state` | test disable lock clears state |
-| `tests.test_lock_pin_paths.TestLockPinPaths.test_persist_across_instances` | test persist across instances |
-| `tests.test_lock_pin_paths.TestLockPinPaths.test_empty_pin_rejected_on_enable` | test empty pin rejected on enable |
-| `tests.test_lock_pin_paths.TestLockPinPaths.test_unlock_when_disabled_succeeds` | test unlock when disabled succeeds |
-| `tests.test_lock_pin_paths.TestLockPinPaths.test_lock_when_enabled` | test lock when enabled |
+| `tests.test_lock_cleanup.TestLockCleanup.test_deletes_lock_json_in_xdg_and_legacy_folders` | A leftover lock.json kept the app locked after an upgrade; it must go. |
+| `tests.test_lock_cleanup.TestLockCleanup.test_keeps_other_files` | test keeps other files |
+| `tests.test_lock_cleanup.TestLockCleanup.test_nothing_to_do_without_lock_files_or_folders` | test nothing to do without lock files or folders |
+| `tests.test_lock_cleanup.TestLockCleanup.test_default_folder_is_the_xdg_config_dir` | test default folder is the xdg config dir |
+| `tests.test_lock_cleanup.TestLockCleanup.test_legacy_folder_checked_once_when_it_is_the_config_dir` | test legacy folder checked once when it is the config dir |
+| `tests.test_lock_cleanup.TestLockCleanup.test_dangling_symlink_is_removed` | test dangling symlink is removed |
+| `tests.test_lock_cleanup.TestLockCleanup.test_undeletable_file_is_logged_and_skipped` | test undeletable file is logged and skipped |
+| `tests.test_lock_cleanup.TestLockCleanup.test_file_gone_before_delete_is_skipped` | test file gone before delete is skipped |
 | `tests.test_log_safety.TestLogSafety.test_no_content_in_logger_calls` | test no content in logger calls |
 | `tests.test_log_safety.TestLogSafety.test_daemon_does_not_log_safe_preview` | test daemon does not log safe preview |
 | `tests.test_log_safety.TestPublicApiDocstrings.test_core_classes_documented` | test core classes documented |
@@ -605,13 +529,6 @@ Total: **934** tests.
 | `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_force_file_keyring_env_truthy` | test force file keyring env truthy |
 | `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_gnome_keyring_attrs_label_and_schema` | Mock libsecret: attrs/label/schema/base64 must match (kills XX-wraps). |
 | `tests.test_mutmut_kill_security.TestCryptoBehaviour.test_get_keyring_manager_requires_secret_gi` | Without FORCE_FILE, get_keyring_manager must require Secret 1 then construct. |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_constants_defaults` | test constants defaults |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_failed_attempts_and_messages` | test failed attempts and messages |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_pin_validation_messages` | test pin validation messages |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_auto_lock_idle_boundary` | test auto lock idle boundary |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_config_defaults_when_keys_missing` | test config defaults when keys missing |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_lock_file_chmod` | test lock file chmod |
-| `tests.test_mutmut_kill_security.TestLockBehaviour.test_argon2_pin_hash_parameters_and_lengths` | Encoded PIN hash must embed Argon2id params (kills time/memory/parallelism/len ±1). |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_requires_crypto_defaults` | test requires crypto defaults |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_mask_override_and_history_keys` | test mask override and history keys |
 | `tests.test_mutmut_kill_security.TestStorageBehaviour.test_cycle_and_pin_toggle` | test cycle and pin toggle |
@@ -629,8 +546,6 @@ Total: **934** tests.
 | `tests.test_mutmut_kill_security.TestStorageEntryShape.test_stored_override_is_returned_for_text_and_image` | test stored override is returned for text and image |
 | `tests.test_mutmut_kill_security.TestStorageEntryShape.test_search_with_limit_returns_exactly_limit_matches` | test search with limit returns exactly limit matches |
 | `tests.test_mutmut_kill_security.TestStorageEntryShape.test_toggle_sensitive_flips_back_and_forth` | test toggle sensitive flips back and forth |
-| `tests.test_mutmut_kill_security.TestLockMessagesAndPam.test_lockout_message_counts_down_remaining_seconds` | test lockout message counts down remaining seconds |
-| `tests.test_mutmut_kill_security.TestLockMessagesAndPam.test_system_auth_checks_the_current_user` | test system auth checks the current user |
 | `tests.test_no_network.TestNoNetwork.test_no_network_imports` | Test that no network-related modules are imported. |
 | `tests.test_no_network.TestNoNetwork.test_no_socket_usage` | Test that socket module is not used except for AF_UNIX. |
 | `tests.test_no_network.TestNoNetwork.test_no_url_in_code` | Test that no HTTP(S) URLs are in the code (except comments/docs). |
@@ -690,12 +605,12 @@ Total: **934** tests.
 | `tests.test_paths_panic_misc_coverage.TestImagePreviewCoverage.test_size_prepared_rejects_huge_and_zero` | Drive on_size_prepared reject / retry branches via a fake loader. |
 | `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_helpers` | test helpers |
 | `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_pixbuf_png_bytes_fallbacks` | test pixbuf png bytes fallbacks |
-| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_locked_and_memory_and_masked_image` | test locked and memory and masked image |
+| `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_memory_and_masked_image` | test memory and masked image |
 | `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_thumb_b64_from_image` | test thumb b64 from image |
 | `tests.test_paths_panic_misc_coverage.TestTrayRecentCoverage.test_image_unmasked_label_without_dims` | test image unmasked label without dims |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_autostart_toggle_success_and_failure` | test autostart toggle success and failure |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_show_everything_and_masking_refresh` | test show everything and masking refresh |
-| `tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_lock_panic_shortcuts` | test incognito auto clear lock panic shortcuts |
+| `tests.test_preferences_coverage.TestPreferencesCoverage.test_incognito_auto_clear_panic_shortcuts` | test incognito auto clear panic shortcuts |
 | `tests.test_preferences_coverage.TestPreferencesCoverage.test_duration_and_expire_combos` | test duration and expire combos |
 | `tests.test_release_plan.TestPlan.test_patch_skips_mutmut` | test patch skips mutmut |
 | `tests.test_release_plan.TestPlan.test_minor_runs_mutmut` | test minor runs mutmut |
@@ -809,14 +724,6 @@ Total: **934** tests.
 | `tests.test_security_critical_coverage.TestCryptoFull.test_get_keyring_import_fail` | test get keyring import fail |
 | `tests.test_security_critical_coverage.TestCryptoFull.test_fallback_key_roundtrip_and_errors` | test fallback key roundtrip and errors |
 | `tests.test_security_critical_coverage.TestCryptoFull.test_gnome_keyring_mocked` | test gnome keyring mocked |
-| `tests.test_security_critical_coverage.TestLockFull.test_default_config_dir` | test default config dir |
-| `tests.test_security_critical_coverage.TestLockFull.test_corrupt_lock_file` | test corrupt lock file |
-| `tests.test_security_critical_coverage.TestLockFull.test_save_fail` | test save fail |
-| `tests.test_security_critical_coverage.TestLockFull.test_pam_enable_and_paths` | test pam enable and paths |
-| `tests.test_security_critical_coverage.TestLockFull.test_auto_lock` | test auto lock |
-| `tests.test_security_critical_coverage.TestLockFull.test_scrypt_fallback_paths` | test scrypt fallback paths |
-| `tests.test_security_critical_coverage.TestLockFull.test_argon2_rehash_and_errors` | test argon2 rehash and errors |
-| `tests.test_security_critical_coverage.TestLockFull.test_pam_available_and_verify` | test pam available and verify |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_empty` | test parse empty |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_single` | test parse single |
 | `tests.test_shortcuts.TestGsettingsListHelpers.test_parse_multiple` | test parse multiple |
@@ -888,12 +795,6 @@ Total: **934** tests.
 | `tests.test_tray_recent.TestTrayRecent.test_disk_marker_survives_always_show_cycle` | A stored sensitive marker is a classification, not a display flag. |
 | `tests.test_tray_recent.TestTrayRecent.test_tray_export_masks_memory_image_on_always_show` | test tray export masks memory image on always show |
 | `tests.test_tray_recent.TestTrayRecent.test_remask_and_delete_refresh_export_state` | After remask/delete, a rebuilt payload must drop prior readable state. |
-| `tests.test_tray_recent.TestTrayAfterLock.test_snapshot_is_empty_after_lock_and_refilled_after_unlock` | test snapshot is empty after lock and refilled after unlock |
-| `tests.test_tray_recent.TestTrayAfterLock.test_idle_auto_lock_empties_the_snapshot` | test idle auto lock empties the snapshot |
-| `tests.test_tray_recent.TestTrayAfterLock.test_paste_allowed_while_unlocked` | test paste allowed while unlocked |
-| `tests.test_tray_recent.TestTrayAfterLock.test_paste_refused_while_locked` | test paste refused while locked |
-| `tests.test_tray_recent.TestTrayAfterLock.test_paste_applies_a_due_auto_lock_first` | test paste applies a due auto lock first |
-| `tests.test_tray_recent.TestTrayAfterLock.test_paste_allowed_with_the_lock_off_or_no_lock_manager` | test paste allowed with the lock off or no lock manager |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_prefers_clipvault_tray_binary` | test prefers clipvault tray binary |
 | `tests.test_tray_resolve.TestResolveTrayHelper.test_falls_back_to_python_module` | test falls back to python module |
 | `tests.test_tray_resolve.TestTrayIndicatorExtras.test_log_path_under_xdg_data_home` | test log path under xdg data home |

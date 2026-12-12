@@ -24,7 +24,6 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
-import clipvault.lock as lock_module  # noqa: E402
 from clipvault.autoclear import AutoClearManager  # noqa: E402
 from clipvault.config import RESTORE_NOTICE_KEY, Config, restore_notice_message  # noqa: E402
 from clipvault.crypto import CryptoManager  # noqa: E402
@@ -33,7 +32,6 @@ from clipvault.gui import (  # noqa: E402
     ClipVaultApp,
     _relative_time,
 )
-from clipvault.lock import LockManager  # noqa: E402
 from clipvault.memory_store import MemorySensitiveStore  # noqa: E402
 from clipvault.secrets import (  # noqa: E402
     MASK_OVERRIDE_ALWAYS_MASK,
@@ -236,13 +234,11 @@ class TestGuiCoverage(unittest.TestCase):
         self.monitor = FakeMonitor()
         self.detector = SecretDetector()
         self.daemon = FakeDaemon(monitor=self.monitor, storage=self.storage, memory_store=self.mem)
-        self.lock = LockManager(config_dir=Path(self._home) / ".config" / "clipvault")
         self.auto_clear = FakeAutoClear()
         self.app = ClipVaultApp(
             storage=self.storage,
             monitor=self.monitor,
             secret_detector=self.detector,
-            lock_mgr=self.lock,
             memory_store=self.mem,
             config=self.config,
             auto_clear=self.auto_clear,
@@ -285,54 +281,6 @@ class TestGuiCoverage(unittest.TestCase):
             pass
         self._env_patch.stop()
 
-    def test_locked_window_leaves_editing_keys_to_unlock_entry(self):
-        """CV-15: Backspace/Delete/Return must reach the PIN entry, not the history."""
-        self.storage.add_text("keep-me-while-locked")
-        self.win.refresh_history()
-        row = self.win.history_list.get_row_at_index(0)
-        self.assertIsNotNone(row)
-        self.win.history_list.select_row(row)
-        self.lock.enable_lock(use_system_auth=False, pin="9999")
-        self.lock.lock()
-        self.win._update_lock_visibility()
-        self.assertTrue(self.win.unlock_box.get_visible())
-        none = Gdk.ModifierType(0)
-        for key in (Gdk.KEY_BackSpace, Gdk.KEY_Delete, Gdk.KEY_KP_Delete, Gdk.KEY_Return):
-            self.assertFalse(self.win._on_key_pressed(None, key, 0, none), key)
-        ctrl = Gdk.ModifierType.CONTROL_MASK
-        self.assertFalse(self.win._on_key_pressed(None, Gdk.KEY_p, 0, ctrl))
-        texts = [e.get("text") for e in self.storage.get_history()]
-        self.assertIn("keep-me-while-locked", texts)
-
-    def test_lockout_disables_entry_and_counts_down(self):
-        """CV-15: a lockout disables the PIN entry and shows a live countdown."""
-        self.lock.enable_lock(use_system_auth=False, pin="9999")
-        self.lock.lock()
-        self.win._update_lock_visibility()
-        now = 1_000_000.0
-        with mock.patch("clipvault.lock.time.time", return_value=now):
-            for _ in range(LockManager.MAX_ATTEMPTS):
-                self.win.unlock_entry.set_text("0000")
-                self.win._on_unlock_activate()
-            self.assertFalse(self.win.unlock_entry.get_sensitive())
-            self.assertFalse(self.win.unlock_btn.get_sensitive())
-            self.assertEqual(self.win.unlock_error.get_label(), self.lock.lockout_message())
-            timer = self.win._lockout_timer
-            self.assertTrue(timer)
-            # Reopening the popup during a lockout keeps the countdown going.
-            self.win._update_lock_visibility()
-            self.assertFalse(self.win.unlock_entry.get_sensitive())
-        with mock.patch("clipvault.lock.time.time", return_value=now + 5):
-            self.assertTrue(self.win._on_lockout_tick())
-            self.assertIn("0:25", self.win.unlock_error.get_label())
-        with mock.patch("clipvault.lock.time.time", return_value=now + 30):
-            self.assertFalse(self.win._on_lockout_tick())
-        GLib.source_remove(timer)  # the real 1 s source; ticks were driven by hand
-        self.assertEqual(self.win._lockout_timer, 0)
-        self.assertTrue(self.win.unlock_entry.get_sensitive())
-        self.assertTrue(self.win.unlock_btn.get_sensitive())
-        self.assertEqual(self.win.unlock_error.get_label(), "")
-
     def test_backspace_in_search_box_edits_text_not_history(self):
         """CV-15: Backspace in the search box must not remove the selected clip."""
         self.storage.add_text("keep-me-while-searching")
@@ -350,67 +298,6 @@ class TestGuiCoverage(unittest.TestCase):
         with mock.patch.object(self.win, "get_focus", return_value=row):
             self.assertTrue(self.win._on_key_pressed(None, Gdk.KEY_BackSpace, 0, none))
 
-    def test_damaged_lock_settings_show_recovery_message(self):
-        """CV-15: a damaged lock.json opens on the lock screen with a recovery hint."""
-        self.lock.lock_file.write_text("{damaged")
-        self.lock._load_config()
-        self.win._update_lock_visibility()
-        self.assertTrue(self.win.unlock_box.get_visible())
-        self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
-        self.win.unlock_entry.set_text("9999")
-        self.win._on_unlock_activate()
-        self.assertTrue(self.lock.is_locked)
-        self.assertEqual(self.win.unlock_error.get_label(), lock_module.DAMAGED_MESSAGE)
-
-    def test_damaged_lock_can_be_turned_off_from_the_lock_screen(self):
-        """CV-20: Preferences needs an unlock now, so a damaged lock.json is reset
-        from the lock screen; the PIN entry is hidden because no PIN can work."""
-        self.lock.lock_file.write_text("{damaged")
-        self.lock._load_config()
-        self.win._update_lock_visibility()
-        self.assertTrue(self.win.reset_lock_btn.get_visible())
-        self.assertFalse(self.win.unlock_entry.get_visible())
-        self.assertFalse(self.win.unlock_btn.get_visible())
-        self.win.reset_lock_btn.emit("clicked")  # window.reset_damaged_lock
-        self.assertFalse(self.lock.lock_enabled)
-        self.assertFalse(self.lock.config_damaged)
-        self.assertFalse(self.win.unlock_box.get_visible())
-        self.assertTrue(self.win.main_box.get_visible())
-        self.assertFalse(self.win.reset_lock_btn.get_visible())
-        self.assertTrue(self.win.unlock_entry.get_visible())
-
-    def test_reset_button_is_hidden_and_inert_for_a_working_lock(self):
-        self.lock.enable_lock(use_system_auth=False, pin="2468")
-        self.win._update_lock_visibility()
-        self.assertTrue(self.win.unlock_box.get_visible())
-        self.assertFalse(self.win.reset_lock_btn.get_visible())
-        self.assertTrue(self.win.unlock_entry.get_visible())
-        self.win._on_reset_damaged_lock()
-        self.assertTrue(self.lock.lock_enabled)
-        self.assertTrue(self.win.unlock_box.get_visible())
-
-    def test_preferences_do_not_open_while_locked(self):
-        """CV-20: while locked, Preferences shows the unlock screen instead."""
-        self.lock.enable_lock(use_system_auth=False, pin="2468")
-        self.app.prefs_window = None
-        self.app.activate_action("preferences", None)
-        self.assertIsNone(self.app.prefs_window)
-        self.assertTrue(self.win.unlock_box.get_visible())
-        self.assertTrue(self.lock.unlock("2468")[0])
-        self.app.activate_action("preferences", None)
-        self.assertIsNotNone(self.app.prefs_window)
-        self.app.prefs_window.destroy()
-
-    def test_preferences_honour_an_overdue_auto_lock(self):
-        self.lock.enable_lock(use_system_auth=False, pin="2468")
-        self.assertTrue(self.lock.unlock("2468")[0])
-        self.lock.auto_lock_minutes = 1
-        self.lock.last_unlock_time -= 120
-        self.app.prefs_window = None
-        self.app.activate_action("preferences", None)
-        self.assertIsNone(self.app.prefs_window)
-        self.assertTrue(self.lock.is_locked)
-
     def test_relative_time_branches(self):
         now = datetime.now()
         self.assertIn("s ago", _relative_time((now - timedelta(seconds=12)).isoformat()))
@@ -422,16 +309,7 @@ class TestGuiCoverage(unittest.TestCase):
         )
         self.assertEqual(_relative_time("not-iso"), "")
 
-    def test_locked_row_and_image_mask_paths(self):
-        locked = ClipboardHistoryRow(
-            {"id": 1, "type": "text", "text": "x", "timestamp": datetime.now().isoformat()},
-            self.storage,
-            self.monitor,
-            self.detector,
-            locked=True,
-        )
-        self.assertFalse(locked.get_activatable())
-
+    def test_row_type_and_image_mask_paths(self):
         # Non-text / non-image type label
         other = ClipboardHistoryRow(
             {
@@ -584,7 +462,7 @@ class TestGuiCoverage(unittest.TestCase):
         """A damaged settings file is restored, the window says so, OK hides it."""
         self.config.set("max_history", 42)
         self.config.config_path.write_text("{damaged", encoding="utf-8")
-        self.win._update_lock_visibility()  # reloads config, as opening the popup does
+        self.win._refresh_view()  # reloads config, as opening the popup does
         self.assertEqual(self.config.max_history, 42)
         banner = self.win._restore_banner
         self.assertTrue(banner.get_revealed())
@@ -692,11 +570,6 @@ class TestGuiCoverage(unittest.TestCase):
         del self.win._ext_banner
         self.win._update_extension_banner()
         self.win._ext_banner = banner
-
-        # Unlock with no lock manager
-        self.win.lock_mgr = None
-        self.win._on_unlock_activate()
-        self.win.lock_mgr = self.lock
 
         # Incognito enable via popover (daemon path)
         self._pops.clear()
@@ -868,68 +741,11 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertTrue(self.auto_clear.scheduled)
         self.win.daemon = self.daemon
 
-        # Unlock failure
-        self.lock.enable_lock(use_system_auth=False, pin="9999")
-        self.lock.lock()
-        self.win.lock_mgr = self.lock
-        self.win._update_lock_visibility()
-        self.win.unlock_entry.set_text("0000")
-        self.win._on_unlock_activate()
-        self.assertTrue(self.win.unlock_error.get_label())
-
-        # Locked refresh early-return — history list stays empty / locked UI
-        self.win.refresh_history()
-        self.assertTrue(self.lock.is_locked)
-        self.assertTrue(self.win.unlock_box.get_visible() or self.win.unlock_entry.get_visible())
-
         # Non-entry row activation — must not paste / clear
         before_text = self.monitor.last_text
         plain = Gtk.ListBoxRow()
         self.win._on_row_activated(self.win.history_list, plain)
         self.assertEqual(self.monitor.last_text, before_text)
-
-    def test_lock_and_unlock_rebuild_the_tray_recent_action(self):
-        """CV-25: the app's own lock listener empties the tray on lock, refills on unlock."""
-        import json
-
-        def drain():
-            # Bounded: GTK can keep sources pending, so never loop until empty.
-            ctx = GLib.MainContext.default()
-            for _ in range(200):
-                if not ctx.pending():
-                    break
-                ctx.iteration(False)
-
-        def tray_state():
-            drain()
-            return json.loads(self.app._tray_recent.get_state().get_string())
-
-        self.storage.add_text("tray-visible-before-lock")
-        self.lock.enable_lock(use_system_auth=False, pin="9999")
-        self.lock.unlock("9999")
-        self.app.refresh_tray_recent()
-        self.assertEqual([i["label"] for i in tray_state()["items"]], ["tray-visible-before-lock"])
-
-        self.lock.lock()
-        locked = tray_state()
-        self.assertTrue(locked["locked"])
-        self.assertEqual(locked["items"], [])
-
-        self.lock.unlock("9999")
-        unlocked = tray_state()
-        self.assertFalse(unlocked["locked"])
-        self.assertEqual([i["label"] for i in unlocked["items"]], ["tray-visible-before-lock"])
-
-    def test_paste_recent_while_locked_does_not_touch_the_clipboard(self):
-        """CV-25: a tray paste while locked shows the unlock screen instead."""
-        self.storage.add_text("locked-paste-target")
-        disk = self.storage.get_history(limit=1)[0]
-        self.lock.enable_lock(use_system_auth=False, pin="9999")
-        self.app.lock_mgr = self.lock
-        before = self.monitor.last_text
-        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{disk['id']}"))
-        self.assertEqual(self.monitor.last_text, before)
-        self.assertTrue(self.app.window.unlock_box.get_visible())
 
     def test_app_actions_paste_capture_panic(self):
         self.storage.add_text("disk-paste-target")

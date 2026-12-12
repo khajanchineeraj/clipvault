@@ -210,7 +210,6 @@ class TestSecurityGateReadsTiers(unittest.TestCase):
             set(self.mod.security_modules()),
             {
                 "clipvault/crypto.py",
-                "clipvault/lock.py",
                 "clipvault/memory_store.py",
                 "clipvault/sandbox.py",
                 "clipvault/secrets.py",

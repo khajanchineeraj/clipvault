@@ -18,7 +18,6 @@ from .image_preview import (
     load_scaled_texture,
     make_picture,
 )
-from .lock import DAMAGED_MESSAGE
 from .secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
     MASK_OVERRIDE_ALWAYS_SHOW,
@@ -57,7 +56,6 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         enable_masking: bool = True,
         memory_store=None,
         on_changed=None,
-        locked: bool = False,
         show_everything: bool = False,
     ):
         super().__init__()
@@ -70,7 +68,6 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
         self.memory_store = memory_store
         self.on_changed = on_changed
         self.revealed = False
-        self.locked = locked
         self.thumb_picture = None
         self.preview_popover = None
         self._row_texture = None
@@ -85,16 +82,6 @@ class ClipboardHistoryRow(Gtk.ListBoxRow):
 
         content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         content_box.set_hexpand(True)
-
-        if locked:
-            label = Gtk.Label(label="••••••••  Locked")
-            label.set_xalign(0)
-            label.add_css_class("dim-label")
-            content_box.append(label)
-            box.append(content_box)
-            self.set_child(box)
-            self.set_activatable(False)
-            return
 
         is_image = str(entry.get("type", "")).startswith("image")
         should_mask = False
@@ -390,7 +377,6 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         storage,
         monitor,
         secret_detector,
-        lock_mgr=None,
         memory_store=None,
         config=None,
         auto_clear=None,
@@ -400,7 +386,6 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.storage = storage
         self.monitor = monitor
         self.secret_detector = secret_detector
-        self.lock_mgr = lock_mgr
         self.memory_store = memory_store
         self.config = config
         self.auto_clear = auto_clear
@@ -418,7 +403,6 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.set_content(self.root)
 
-        self._build_unlock_view()
         self._build_main_view()
 
         # CAPTURE so Esc closes even when SearchEntry would clear itself first.
@@ -440,53 +424,7 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.add_controller(shortcut_controller)
 
         self.connect("map", self._on_map)
-        self._update_lock_visibility()
-
-    def _build_unlock_view(self):
-        self.unlock_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        self.unlock_box.set_valign(Gtk.Align.CENTER)
-        self.unlock_box.set_halign(Gtk.Align.CENTER)
-        self.unlock_box.set_margin_start(48)
-        self.unlock_box.set_margin_end(48)
-
-        icon = make_image("lock", size=64)
-        icon.set_pixel_size(64)
-        self.unlock_box.append(icon)
-
-        title = Gtk.Label(label="ClipVault is locked")
-        title.add_css_class("title-1")
-        self.unlock_box.append(title)
-
-        subtitle = Gtk.Label(label="Enter your PIN or password to view clipboard history")
-        subtitle.add_css_class("dim-label")
-        self.unlock_box.append(subtitle)
-
-        self.unlock_entry = Gtk.PasswordEntry()
-        self.unlock_entry.set_show_peek_icon(True)
-        self.unlock_entry.set_hexpand(True)
-        self.unlock_entry.set_size_request(280, -1)
-        self.unlock_entry.connect("activate", self._on_unlock_activate)
-        self.unlock_box.append(self.unlock_entry)
-
-        self.unlock_error = Gtk.Label(label="")
-        self.unlock_error.add_css_class("error")
-        self.unlock_box.append(self.unlock_error)
-
-        self.unlock_btn = Gtk.Button(label="Unlock")
-        self.unlock_btn.add_css_class("suggested-action")
-        self.unlock_btn.connect("clicked", self._on_unlock_activate)
-        self.unlock_box.append(self.unlock_btn)
-
-        # Only for a damaged lock.json: no PIN can be checked, so this is the
-        # way back in (CV-15, CV-20).
-        self.reset_lock_btn = Gtk.Button(label="Turn lock off")
-        self.reset_lock_btn.add_css_class("destructive-action")
-        self.reset_lock_btn.connect("clicked", self._on_reset_damaged_lock)
-        self.reset_lock_btn.set_visible(False)
-        self.unlock_box.append(self.reset_lock_btn)
-        self._lockout_timer = 0
-
-        self.root.append(self.unlock_box)
+        self._refresh_view()
 
     def _build_main_view(self):
         self.main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -665,10 +603,8 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         self.root.append(self.main_box)
 
     def _on_map(self, *_):
-        self._update_lock_visibility()
+        self._refresh_view()
         self._update_extension_banner()
-        if self.lock_mgr:
-            self.lock_mgr.update_activity()
 
     def _on_ext_banner_dismiss(self, *_args):
         self._ext_banner.set_revealed(False)
@@ -762,70 +698,12 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         if hasattr(self, "_whats_new_open_btn"):
             self._whats_new_open_btn.set_visible(bool(show))
 
-    def _update_lock_visibility(self):
-        locked = bool(self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked)
-        self.unlock_box.set_visible(locked)
-        self.main_box.set_visible(not locked)
-        damaged = locked and getattr(self.lock_mgr, "config_damaged", False) is True
-        self.reset_lock_btn.set_visible(damaged)
-        self.unlock_entry.set_visible(not damaged)
-        self.unlock_btn.set_visible(not damaged)
-        if locked:
-            self.unlock_entry.set_text("")
-            self.unlock_error.set_label(DAMAGED_MESSAGE if damaged else "")
-            if damaged:
-                GLib.idle_add(self.reset_lock_btn.grab_focus)
-            elif not self._start_lockout_countdown():
-                GLib.idle_add(self.unlock_entry.grab_focus)
-        else:
-            self.refresh_history()
-            self._update_whats_new_banner()
-            self._update_restore_banner()
-            GLib.idle_add(self.search_entry.grab_focus)
-
-    def _on_unlock_activate(self, *_):
-        if not self.lock_mgr:
-            return
-        pin = self.unlock_entry.get_text()
-        ok, msg = self.lock_mgr.unlock(pin)
-        if ok:
-            self.unlock_error.set_label("")
-            self._update_lock_visibility()
-        else:
-            self.unlock_error.set_label(msg)
-            self.unlock_entry.select_region(0, -1)
-            self._start_lockout_countdown()
-
-    def _on_reset_damaged_lock(self, *_):
-        if self.lock_mgr and self.lock_mgr.reset_damaged_lock():
-            self.unlock_error.set_label("")
-            self._update_lock_visibility()
-
-    def _start_lockout_countdown(self) -> bool:
-        """While a lockout runs, disable the PIN entry and count down live.
-
-        Returns True when a lockout is active.
-        """
-        if not self.lock_mgr or self.lock_mgr.lockout_remaining() <= 0:
-            return False
-        self.unlock_entry.set_text("")
-        self.unlock_entry.set_sensitive(False)
-        self.unlock_btn.set_sensitive(False)
-        self.unlock_error.set_label(self.lock_mgr.lockout_message())
-        if not self._lockout_timer:
-            self._lockout_timer = GLib.timeout_add_seconds(1, self._on_lockout_tick)
-        return True
-
-    def _on_lockout_tick(self) -> bool:
-        if self.lock_mgr.lockout_remaining() > 0:
-            self.unlock_error.set_label(self.lock_mgr.lockout_message())
-            return GLib.SOURCE_CONTINUE
-        self._lockout_timer = 0
-        self.unlock_error.set_label("")
-        self.unlock_entry.set_sensitive(True)
-        self.unlock_btn.set_sensitive(True)
-        self.unlock_entry.grab_focus()
-        return GLib.SOURCE_REMOVE
+    def _refresh_view(self):
+        """Reload the history and banners and focus the search entry."""
+        self.refresh_history()
+        self._update_whats_new_banner()
+        self._update_restore_banner()
+        GLib.idle_add(self.search_entry.grab_focus)
 
     def _on_filter_toggled(self, button, fid):
         if not button.get_active():
@@ -930,8 +808,6 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
             self.clear_hint.set_label("")
 
     def refresh_history(self, *args):
-        if self.lock_mgr and self.lock_mgr.lock_enabled and self.lock_mgr.is_locked:
-            return
         if self.config:
             self.config.load()
             # A reload can restore damaged settings: say so right away.
@@ -1073,8 +949,6 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
                 self.auto_clear.schedule(AutoClearManager.hash_text(text))
         else:
             self.monitor.set_clipboard_image(entry["data"])
-        if self.lock_mgr:
-            self.lock_mgr.update_activity()
         self.set_visible(False)
 
     def _on_clear_clicked(self, button):
@@ -1108,10 +982,6 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         if keyval == Gdk.KEY_Escape:
             self._hide_popup()
             return True
-        # Locked: the history shortcuts below must not steal keys (Backspace,
-        # Delete, Return) from the unlock entry (CV-15).
-        if self.unlock_box.get_visible():
-            return False
         # Ctrl+P pin selected
         if keyval in (Gdk.KEY_p, Gdk.KEY_P) and (state & Gdk.ModifierType.CONTROL_MASK):
             row = self.history_list.get_selected_row()
@@ -1158,7 +1028,6 @@ class ClipVaultApp(Adw.Application):
         storage,
         monitor,
         secret_detector,
-        lock_mgr=None,
         memory_store=None,
         config=None,
         auto_clear=None,
@@ -1174,7 +1043,6 @@ class ClipVaultApp(Adw.Application):
         self.storage = storage
         self.monitor = monitor
         self.secret_detector = secret_detector
-        self.lock_mgr = lock_mgr
         self.memory_store = memory_store
         self.config = config
         self.auto_clear = auto_clear
@@ -1221,10 +1089,6 @@ class ClipVaultApp(Adw.Application):
         paste_recent.connect("activate", self._on_paste_recent)
         self.add_action(paste_recent)
         GLib.idle_add(self.refresh_tray_recent)
-        # Every lock-state change rebuilds the tray snapshot, so a lock hides
-        # the recent clips and an unlock shows them again (CV-25).
-        if self.lock_mgr is not None:
-            self.lock_mgr.add_listener(lambda: GLib.idle_add(self.refresh_tray_recent))
 
     def do_activate(self):
         try:
@@ -1232,12 +1096,8 @@ class ClipVaultApp(Adw.Application):
         except Exception as e:
             logger.warning("Icon theme setup failed during activate: %s", e)
         self._ensure_window()
-        if self.lock_mgr:
-            self.lock_mgr.check_auto_lock()
-        self.window._update_lock_visibility()
+        self.window._refresh_view()
         self.window.present()
-        if self.lock_mgr:
-            self.lock_mgr.update_activity()
 
     def do_command_line(self, command_line):
         # Headless for ``clipvault start`` / systemd. D-Bus Activate still
@@ -1258,7 +1118,6 @@ class ClipVaultApp(Adw.Application):
                 self.storage,
                 self.monitor,
                 self.secret_detector,
-                self.lock_mgr,
                 self.memory_store,
                 self.config,
                 self.auto_clear,
@@ -1338,7 +1197,6 @@ class ClipVaultApp(Adw.Application):
                 memory_store=self.memory_store,
                 secret_detector=self.secret_detector,
                 config=self.config,
-                lock_mgr=self.lock_mgr,
             )
             self._tray_recent.set_state(GLib.Variant.new_string(dumps_tray_recent(payload)))
         except Exception as e:
@@ -1351,14 +1209,6 @@ class ClipVaultApp(Adw.Application):
             return
         ref = param.get_string()
         if not ref:
-            return
-        from .tray_recent import paste_allowed
-
-        if not paste_allowed(self.lock_mgr):
-            # Locked: show the unlock screen instead of pasting (CV-25).
-            self._ensure_window()
-            self.window._update_lock_visibility()
-            self.window.present()
             return
         entry = None
         if ref.startswith("m:") and self.memory_store:
@@ -1386,28 +1236,15 @@ class ClipVaultApp(Adw.Application):
             data = entry.get("data") or b""
             if data:
                 self.monitor.set_clipboard_image(data)
-        if self.lock_mgr:
-            self.lock_mgr.update_activity()
 
     def _on_preferences(self, action, param):
         from .preferences import PreferencesWindow
-
-        # Locked: show the unlock screen instead, so the lock cannot be
-        # switched off or weakened without the PIN (CV-20).
-        if self.lock_mgr:
-            self.lock_mgr.check_auto_lock()
-            if self.lock_mgr.lock_enabled and self.lock_mgr.is_locked:
-                self._ensure_window()
-                self.window._update_lock_visibility()
-                self.window.present()
-                return
 
         stats = self.storage.get_stats()
         self.prefs_window = PreferencesWindow(
             self.window,
             self.config,
             stats,
-            lock_mgr=self.lock_mgr,
             daemon=self.daemon,
         )
         self.prefs_window.present()

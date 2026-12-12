@@ -35,7 +35,6 @@ BUNDLED_SYMBOLIC_FALLBACKS = (
     "view-pin-symbolic",
     "view-reveal-symbolic",
     "view-conceal-symbolic",
-    "system-lock-screen-symbolic",
     "security-high-symbolic",
     "security-medium-symbolic",
     "network-offline-symbolic",

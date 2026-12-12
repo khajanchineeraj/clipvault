@@ -757,19 +757,16 @@ class TestTrayRecentCoverage(unittest.TestCase):
         pixbuf.save_to_buffer.side_effect = Exception("nope")
         self.assertIsNone(_pixbuf_png_bytes(pixbuf))
 
-    def test_locked_and_memory_and_masked_image(self):
+    def test_memory_and_masked_image(self):
         with tempfile.TemporaryDirectory() as td:
             cfg = Config(config_path=Path(td) / "c.json")
-            lock = mock.Mock()
-            lock.is_locked = True
             payload = build_tray_recent_payload(
                 storage=None,
                 memory_store=None,
                 secret_detector=SecretDetector(),
                 config=cfg,
-                lock_mgr=lock,
             )
-            self.assertTrue(payload["locked"])
+            self.assertNotIn("locked", payload)
             self.assertEqual(payload["items"], [])
 
             mem = mock.Mock()
@@ -797,13 +794,11 @@ class TestTrayRecentCoverage(unittest.TestCase):
                     "timestamp": "2020-01-03T00:00:00",
                 },
             ]
-            lock.is_locked = lambda: False
             payload = build_tray_recent_payload(
                 storage=None,
                 memory_store=mem,
                 secret_detector=SecretDetector(),
                 config=cfg,
-                lock_mgr=lock,
                 limit=5,
             )
             kinds = [i["kind"] for i in payload["items"]]

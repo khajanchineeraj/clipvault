@@ -7,7 +7,6 @@ import os
 import sqlite3
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,7 +17,6 @@ from clipvault.crypto import (
     GnomeKeyringManager,
     get_keyring_manager,
 )
-from clipvault.lock import LockManager
 from clipvault.memory_store import MemoryEntry, MemorySensitiveStore, _secure_zero
 from clipvault.secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
@@ -490,142 +488,6 @@ class TestCryptoFull(unittest.TestCase):
                 self.assertIsNone(gk.retrieve_key())
                 secret.password_clear_sync.side_effect = RuntimeError("x")
                 self.assertFalse(gk.delete_key())
-
-
-class TestLockFull(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.cfg = Path(self.tmp.name)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_default_config_dir(self):
-        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.cfg)}):
-            lm = LockManager()
-        self.assertEqual(lm.config_dir, self.cfg / "clipvault")
-        self.assertEqual(lm.lock_file, lm.config_dir / "lock.json")
-        self.assertTrue(lm.config_dir.is_dir())
-        self.assertFalse(lm.lock_enabled)
-        self.assertFalse(lm.is_locked)
-
-    def test_corrupt_lock_file(self):
-        (self.cfg / "lock.json").write_text("{bad")
-        lm = LockManager(config_dir=self.cfg)
-        # CV-15: fail closed — a damaged file keeps the lock on.
-        self.assertTrue(lm.config_damaged)
-        self.assertTrue(lm.lock_enabled)
-        self.assertTrue(lm.is_locked)
-        self.assertIsNone(lm.pin_hash)
-        self.assertEqual(lm.auto_lock_minutes, 5)
-
-    def test_save_fail(self):
-        lm = LockManager(config_dir=self.cfg)
-        lm.lock_enabled = True
-        lm.pin_hash = "abc"
-        with mock.patch("clipvault.lock.os.fsync", side_effect=OSError("x")):
-            lm._save_config()  # logs, does not raise
-        self.assertTrue(lm.lock_enabled)
-        self.assertEqual(lm.pin_hash, "abc")
-        self.assertFalse(lm.lock_file.exists())
-        self.assertEqual(list(self.cfg.iterdir()), [])  # temp file removed
-
-    def test_pam_enable_and_paths(self):
-        lm = LockManager(config_dir=self.cfg)
-        with mock.patch.object(lm, "_check_pam_available", return_value=False):
-            with self.assertRaises(RuntimeError) as ctx:
-                lm.enable_lock(use_system_auth=True)
-            self.assertEqual(str(ctx.exception), "PAM authentication not available")
-        with mock.patch.object(lm, "_check_pam_available", return_value=True):
-            lm.enable_lock(use_system_auth=True)
-            self.assertTrue(lm.use_system_auth)
-            self.assertTrue(lm.lock_enabled)
-            self.assertTrue(lm.is_locked)
-        with mock.patch.object(lm, "_verify_system_auth", return_value=True):
-            ok, msg = lm.unlock("pw")
-            self.assertTrue(ok)
-            self.assertEqual(msg, "")
-            self.assertFalse(lm.is_locked)
-        lm.lock()  # when enabled
-        self.assertTrue(lm.is_locked)
-        lm2 = LockManager(config_dir=self.cfg)
-        lm2.lock_enabled = False
-        lm2.is_locked = False
-        lm2.lock()  # no-op path
-        self.assertFalse(lm2.is_locked)
-
-    def test_auto_lock(self):
-        lm = LockManager(config_dir=self.cfg)
-        lm.enable_lock(use_system_auth=False, pin="abcd")
-        lm.unlock("abcd")
-        lm.auto_lock_minutes = 0
-        lm.check_auto_lock()  # disabled auto-lock
-        lm.auto_lock_minutes = 5
-        lm.last_unlock_time = time.time()
-        lm.check_auto_lock()  # not yet idle (215->exit)
-        lm.last_unlock_time = 0
-        lm.check_auto_lock()
-        self.assertTrue(lm.is_locked)
-        lm.update_activity()  # locked → 221->exit
-        lm.check_auto_lock()  # already locked → 207 early return
-        lm2 = LockManager(config_dir=self.cfg)
-        lm2.lock_enabled = False
-        lm2.check_auto_lock()  # not enabled
-        lm.unlock("abcd")
-        lm.update_activity()
-
-    def test_scrypt_fallback_paths(self):
-        import clipvault.lock as lockmod
-
-        with mock.patch.object(lockmod, "ARGON2_AVAILABLE", False):
-            with mock.patch.object(lockmod, "PasswordHasher", None):
-                lm = LockManager(config_dir=self.cfg)
-                h = lm._hash_pin("abcd")
-                lm.pin_hash = h
-                self.assertTrue(lm._verify_pin("abcd"))
-                self.assertFalse(lm._verify_pin("wrong"))
-                lm.pin_hash = None
-                self.assertFalse(lm._verify_pin("abcd"))
-                lm.pin_hash = "!!!notbase64!!!"
-                self.assertFalse(lm._verify_pin("abcd"))
-
-    def test_argon2_rehash_and_errors(self):
-        lm = LockManager(config_dir=self.cfg)
-        lm.enable_lock(use_system_auth=False, pin="abcd")
-        ph = mock.Mock()
-        ph.verify = mock.Mock(return_value=True)
-        ph.check_needs_rehash = mock.Mock(return_value=True)
-        ph.hash = mock.Mock(return_value="newhash")
-        lm.ph = ph
-        lm.pin_hash = "oldhash"
-        self.assertTrue(lm._verify_pin("abcd"))
-        ph.hash.assert_called()
-        ph.verify.side_effect = RuntimeError("x")
-        self.assertFalse(lm._verify_pin("abcd"))
-
-    def test_pam_available_and_verify(self):
-        lm = LockManager(config_dir=self.cfg)
-        with mock.patch("importlib.util.find_spec", return_value=None):
-            self.assertFalse(lm._check_pam_available())
-        with mock.patch("importlib.util.find_spec", side_effect=Exception("x")):
-            self.assertFalse(lm._check_pam_available())
-        with mock.patch("importlib.util.find_spec", return_value=object()):
-            self.assertTrue(lm._check_pam_available())
-        # verify_system_auth import/error paths
-        with mock.patch.dict(sys.modules, {"pam": None}):
-            self.assertFalse(lm._verify_system_auth("x"))
-        pam_mod = mock.MagicMock()
-        inst = mock.Mock()
-        inst.authenticate.return_value = False
-        inst.reason = "no"
-        pam_mod.pam.return_value = inst
-        with mock.patch.dict(sys.modules, {"pam": pam_mod}):
-            with mock.patch("getpass.getuser", return_value="u"):
-                self.assertFalse(lm._verify_system_auth("bad"))
-                inst.authenticate.return_value = True
-                self.assertTrue(lm._verify_system_auth("ok"))
-                inst.authenticate.side_effect = RuntimeError("x")
-                self.assertFalse(lm._verify_system_auth("ok"))
 
 
 if __name__ == "__main__":

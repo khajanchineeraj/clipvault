@@ -14,9 +14,6 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 ### Popup (dark)
 ![Popup dark](docs/screenshots/popup-dark.png)
 
-### Unlock screen
-![Unlock](docs/screenshots/unlock.png)
-
 ### Preferences — Privacy
 ![Privacy](docs/screenshots/prefs-privacy.png)
 
@@ -33,7 +30,7 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 - Deterministic secret detection and UI masking (`••••••••  Hidden secret`), with per-item Auto / Always mask / Always show
 - Memory-only sensitive items (default on); eye/mask controls persist for memory-only rows
 - Auto-clear of the live clipboard after a configurable delay
-- Optional app lock (PIN / PAM); panic wipe
+- Panic wipe
 - Incognito pause; Preferences UI; tray menu with last 5 clips (GTK3 helper)
 - Optional **Show everything (no masking)** for personal/home use (off by default; overrides Always mask)
 - **What's new** in the app menu (bundled release notes, never downloaded) and a one-time notice after upgrades
@@ -56,14 +53,12 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 | **Flatpak** | No `--share=network` in finish-args | Background portal for autostart; see [docs/FLATHUB_SUBMISSION.md](docs/FLATHUB_SUBMISSION.md) |
 | **Snap** | Strict confinement; no `network` plugs | See [docs/SNAP_STORE.md](docs/SNAP_STORE.md) |
 
-App lock is a **UI convenience**, not a boundary against other processes running as your user. See [SECURITY.md](SECURITY.md).
-
 ## Requirements
 
 - **Supported / tested:** **Ubuntu 24.04 LTS**, **Ubuntu 25.10**, and **Ubuntu 26.04 LTS**, **GNOME**, on **Wayland** and **X11**
 - **Installed `.deb`:** CI builds the package and smoke-tests it as a **non-root** user under Xvfb + `dbus-run-session` in clean `ubuntu:24.04`, `ubuntu:25.10`, and `ubuntu:26.04` containers (all three required; none are skipped)
 - Other Ubuntu/GNOME releases may work; they are not covered by that installed-package gate
-- APT packages pulled in by the `.deb` / `install.sh` (GTK4, libadwaita, `python3-cryptography`, `python3-argon2`, AppIndicator, `adwaita-icon-theme`, `librsvg2-common`, `wl-clipboard`, …)
+- APT packages pulled in by the `.deb` / `install.sh` (GTK4, libadwaita, `python3-cryptography`, AppIndicator, `adwaita-icon-theme`, `librsvg2-common`, `wl-clipboard`, …)
 
 ## Install from .deb
 
@@ -151,7 +146,7 @@ Sandbox limits: `wl-paste --watch`, tray, and portal prompts are **not** exercis
 sudo apt update
 sudo apt install -y \
   python3 python3-gi python3-gi-cairo \
-  python3-cryptography python3-secretstorage python3-argon2 \
+  python3-cryptography python3-secretstorage \
   gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
   gir1.2-ayatanaappindicator3-0.1 \
   adwaita-icon-theme librsvg2-common wl-clipboard

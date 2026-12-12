@@ -21,7 +21,6 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from clipvault import KEYRING_SCHEMA
 from clipvault.crypto import CryptoManager, FallbackKeyringManager, GnomeKeyringManager
-from clipvault.lock import LockManager
 from clipvault.memory_store import _HAS_MLOCK, MemoryEntry, MemorySensitiveStore
 from clipvault.sandbox import SandboxInfo, detect_sandbox, probe_wl_paste, request_background_portal
 from clipvault.secrets import (
@@ -442,106 +441,6 @@ class TestCryptoBehaviour(unittest.TestCase):
         self.assertIsInstance(mgr, GnomeKeyringManager)
 
 
-class TestLockBehaviour(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_constants_defaults(self):
-        self.assertEqual(LockManager.MAX_ATTEMPTS, 5)
-        self.assertEqual(LockManager.LOCKOUT_DURATIONS, (30, 120, 300))
-        lm = LockManager(config_dir=self.root)
-        self.assertEqual(lm.auto_lock_minutes, 5)
-        self.assertIs(lm.is_locked, False)
-        self.assertIs(lm.lock_enabled, False)
-        self.assertIs(lm.use_system_auth, False)
-        self.assertEqual(lm.lock_file, self.root / "lock.json")
-        self.assertEqual(lm.config_dir, self.root)
-        self.assertEqual(lm.lockout_until, 0)
-        self.assertEqual(lm.lockout_count, 0)
-        self.assertEqual(lm.failed_attempts, 0)
-        sig = inspect.signature(LockManager.enable_lock)
-        self.assertIs(sig.parameters["use_system_auth"].default, False)
-
-    def test_failed_attempts_and_messages(self):
-        lm = LockManager(config_dir=self.root)
-        lm.enable_lock(use_system_auth=False, pin="1234")
-        lm.lock()
-        for i in range(LockManager.MAX_ATTEMPTS - 1):
-            ok, msg = lm.unlock("wrong")
-            self.assertFalse(ok)
-            remaining = LockManager.MAX_ATTEMPTS - (i + 1)
-            self.assertEqual(msg, f"Incorrect credential. {remaining} attempts remaining.")
-        with mock.patch("clipvault.lock.time.time", return_value=1_000_000.0):
-            ok, msg = lm.unlock("wrong")
-            self.assertFalse(ok)
-            self.assertEqual(msg, "Too many failed attempts. Try again in 0:30.")
-            ok2, msg2 = lm.unlock("1234")
-        self.assertFalse(ok2)
-        self.assertEqual(msg2, "Too many failed attempts. Try again in 0:30.")
-
-    def test_pin_validation_messages(self):
-        lm = LockManager(config_dir=self.root)
-        with self.assertRaises(ValueError) as ctx:
-            lm.enable_lock(use_system_auth=False, pin="12")
-        self.assertEqual(str(ctx.exception), "PIN must be at least 4 characters")
-        with self.assertRaises(ValueError) as ctx2:
-            lm.enable_lock(use_system_auth=False, pin=None)
-        self.assertEqual(str(ctx2.exception), "Must provide either system_auth or PIN")
-
-    def test_auto_lock_idle_boundary(self):
-        lm = LockManager(config_dir=self.root)
-        lm.enable_lock(use_system_auth=False, pin="9999")
-        lm.unlock("9999")
-        lm.auto_lock_minutes = 5
-        now = 1_700_000_000.0
-        # Fixed clock: exactly 5 min idle locks, one second less does not.
-        with mock.patch("clipvault.lock.time.time", return_value=now):
-            lm.last_unlock_time = now - 5 * 60
-            lm.check_auto_lock()
-            self.assertTrue(lm.is_locked)
-        lm.unlock("9999")
-        with mock.patch("clipvault.lock.time.time", return_value=now):
-            lm.last_unlock_time = now - (5 * 60 - 1)
-            lm.check_auto_lock()
-            self.assertFalse(lm.is_locked)
-
-    def test_config_defaults_when_keys_missing(self):
-        cfg = self.root / "lock.json"
-        cfg.write_text("{}", encoding="utf-8")
-        lm = LockManager(config_dir=self.root)
-        self.assertIs(lm.lock_enabled, False)
-        self.assertIs(lm.use_system_auth, False)
-        self.assertEqual(lm.auto_lock_minutes, 5)
-
-    def test_lock_file_chmod(self):
-        lm = LockManager(config_dir=self.root)
-        lm.enable_lock(use_system_auth=False, pin="5678")
-        self.assertEqual(oct(lm.lock_file.stat().st_mode & 0o777), "0o600")
-
-    def test_argon2_pin_hash_parameters_and_lengths(self):
-        """Encoded PIN hash must embed Argon2id params (kills time/memory/parallelism/len ±1)."""
-        lm = LockManager(config_dir=self.root)
-        self.assertIsNotNone(lm.ph)
-        lm.enable_lock(use_system_auth=False, pin="kat-pin")
-        h = lm.pin_hash
-        self.assertIsInstance(h, str)
-        parts = h.split("$")
-        # $argon2id$v=19$m=65536,t=2,p=1$<salt>$<digest>
-        self.assertGreaterEqual(len(parts), 6)
-        self.assertEqual(parts[1], "argon2id")
-        self.assertEqual(parts[3], "m=65536,t=2,p=1")
-        salt = base64.b64decode(parts[4] + "=" * (-len(parts[4]) % 4))
-        digest = base64.b64decode(parts[5] + "=" * (-len(parts[5]) % 4))
-        self.assertEqual(len(salt), 16)
-        self.assertEqual(len(digest), 32)
-        ok, _msg = lm.unlock("kat-pin")
-        self.assertTrue(ok)
-
-
 class TestStorageBehaviour(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -819,41 +718,6 @@ class TestStorageEntryShape(unittest.TestCase):
         self.assertTrue(self._ids()[entry_id]["marked_sensitive"])
         self.assertFalse(self.st.toggle_sensitive(entry_id))
         self.assertFalse(self._ids()[entry_id]["marked_sensitive"])
-
-
-class TestLockMessagesAndPam(unittest.TestCase):
-    """CV-14: lockout countdown and the user PAM authenticates."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.lm = LockManager(config_dir=Path(self.tmp.name))
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_lockout_message_counts_down_remaining_seconds(self):
-        self.lm.enable_lock(pin="1234")
-        with (
-            mock.patch.object(self.lm, "_verify_pin", return_value=False),
-            mock.patch("clipvault.lock.time.time", return_value=1_000_000.0),
-        ):
-            for _ in range(LockManager.MAX_ATTEMPTS):
-                self.lm.unlock("0000")
-        with mock.patch("clipvault.lock.time.time", return_value=1_000_005.5):
-            ok, message = self.lm.unlock("1234")
-            self.assertEqual(self.lm.lockout_remaining(), 25)
-        self.assertFalse(ok)
-        self.assertEqual(message, "Too many failed attempts. Try again in 0:25.")
-
-    def test_system_auth_checks_the_current_user(self):
-        pam_mod = mock.Mock()
-        pam_mod.pam.return_value.authenticate.return_value = True
-        with (
-            mock.patch.dict(sys.modules, {"pam": pam_mod}),
-            mock.patch("getpass.getuser", return_value="alice"),
-        ):
-            self.assertTrue(self.lm._verify_system_auth("secret"))
-        pam_mod.pam.return_value.authenticate.assert_called_once_with("alice", "secret")
 
 
 if __name__ == "__main__":

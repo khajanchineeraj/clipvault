@@ -146,7 +146,6 @@ def main() -> int:
     from clipvault.crypto import CryptoManager
     from clipvault.gui import ClipboardHistoryRow, ClipVaultApp
     from clipvault.icons import ICON_NAMES, install_icon_theme
-    from clipvault.lock import LockManager
     from clipvault.memory_store import MemorySensitiveStore
     from clipvault.secrets import SecretDetector
     from clipvault.storage import ClipboardStorage
@@ -179,7 +178,6 @@ def main() -> int:
         storage=storage,
         monitor=FakeMonitor(),
         secret_detector=SecretDetector(),
-        lock_mgr=LockManager(),
         memory_store=MemorySensitiveStore(),
         config=Config(),
         auto_clear=None,
@@ -196,8 +194,6 @@ def main() -> int:
         sm.set_color_scheme(scheme)
         win = app.window
         assert win is not None
-        if hasattr(win, "unlock_box"):
-            win.unlock_box.set_visible(False)
         if hasattr(win, "main_box"):
             win.main_box.set_visible(True)
         win.refresh_history()

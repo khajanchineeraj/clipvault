@@ -30,7 +30,6 @@ Depends:
  gir1.2-secret-1,
  python3-cryptography,
  python3-secretstorage,
- python3-argon2,
  libsecret-1-0,
  wl-clipboard,
  gir1.2-ayatanaappindicator3-0.1,
@@ -49,6 +48,6 @@ Description: secure offline clipboard history manager for GNOME
  Flatpak/Snap builds omit network permissions.
  .
  Features include Wayland and X11 capture, secret detection with UI
- masking, optional app lock, panic wipe, and a tray icon (when an
- AppIndicator implementation is available). There is no network access,
+ masking, panic wipe, and a tray icon (when an AppIndicator
+ implementation is available). There is no network access,
  no cloud sync, and no AI/ML.

@@ -60,7 +60,7 @@ cd clipvault
 
 # Install system dependencies (Ubuntu/Debian) — prefer apt over pip for runtime deps
 sudo apt install python3 python3-gi python3-gi-cairo python3-cryptography \
-                 python3-secretstorage python3-argon2 \
+                 python3-secretstorage \
                  gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
                  gir1.2-ayatanaappindicator3-0.1 adwaita-icon-theme \
                  librsvg2-common wl-clipboard

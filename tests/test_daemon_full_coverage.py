@@ -119,11 +119,6 @@ def _common_init_patches(**extra):
         "glib_idle": mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
         "glib_timeout": mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
         "tray_cls": mock.patch("clipvault.daemon.TrayIndicator"),
-        "session": mock.patch.object(
-            __import__("clipvault.daemon", fromlist=["ClipVaultDaemon"]).ClipVaultDaemon,
-            "_setup_session_signals",
-            return_value=False,
-        ),
     }
     patches.update(extra)
     return patches
@@ -439,7 +434,6 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
         from clipvault.crypto import CryptoManager
         from clipvault.daemon import ClipVaultDaemon
         from clipvault.incognito import IncognitoTimer
-        from clipvault.lock import LockManager
         from clipvault.memory_store import MemorySensitiveStore
         from clipvault.secrets import SecretDetector
         from clipvault.storage import ClipboardStorage
@@ -468,8 +462,6 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
             on_expire=lambda: self.daemon._on_incognito_expired()
         )
         self.daemon.monitor = mock.Mock()
-        self.daemon.lock_mgr = LockManager()
-        self.daemon.lock_mgr.lock_enabled = True
         self.daemon.app = mock.Mock()
         self.daemon.app.window = mock.Mock()
         self.daemon.app.window.refresh_history = mock.Mock()
@@ -631,26 +623,6 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
             off = self.daemon.app.window.update_incognito_ui.call_args[0][0]
             self.assertFalse(off.get("enabled"))
 
-    def test_session_signals_subscribe_and_handlers(self):
-        bus = mock.Mock()
-        with mock.patch("clipvault.daemon.Gio.bus_get_sync", return_value=bus):
-            self.assertFalse(self.daemon._setup_session_signals())
-        bus.signal_subscribe.assert_called()
-
-        with mock.patch("clipvault.daemon.Gio.bus_get_sync", side_effect=OSError("no bus")):
-            self.assertFalse(self.daemon._setup_session_signals())
-
-        params = mock.Mock()
-        params.unpack.return_value = (True,)
-        self.daemon.lock_mgr.lock = mock.Mock()
-        self.daemon._on_screensaver_signal(None, None, None, None, None, params)
-        self.daemon.lock_mgr.lock.assert_called()
-        self.daemon._on_prepare_for_sleep(None, None, None, None, None, params)
-        # error paths
-        params.unpack.side_effect = RuntimeError("bad")
-        self.daemon._on_screensaver_signal(None, None, None, None, None, params)
-        self.daemon._on_prepare_for_sleep(None, None, None, None, None, params)
-
     def test_panic_wipe(self):
         with (
             mock.patch("clipvault.daemon.GLib.idle_add", side_effect=_idle_run),
@@ -693,6 +665,7 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
             mock.patch("clipvault.daemon.claim_pid_file", return_value=(True, "claimed")),
             mock.patch("clipvault.daemon.remove_pid_file"),
             mock.patch("clipvault.desktop_cleanup.cleanup_legacy_desktop_files"),
+            mock.patch("clipvault.lock_cleanup.remove_leftover_lock_files") as rm_lock,
             mock.patch.object(self.daemon, "_ensure_login_autostart"),
             mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
         ):
@@ -700,6 +673,7 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
         self.daemon.tray.start.assert_called()
         self.daemon.monitor.start.assert_called()
         self.daemon.app.run.assert_called()
+        rm_lock.assert_called_once_with()
 
     def test_start_pid_already_claimed(self):
         self.daemon.tray = None
@@ -710,6 +684,7 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
         with (
             mock.patch("clipvault.daemon.remove_pid_file"),
             mock.patch("clipvault.desktop_cleanup.cleanup_legacy_desktop_files"),
+            mock.patch("clipvault.lock_cleanup.remove_leftover_lock_files"),
             mock.patch.object(self.daemon, "_ensure_login_autostart"),
             mock.patch("clipvault.daemon.GLib.timeout_add_seconds", return_value=1),
             self.assertRaises(RuntimeError),
@@ -721,10 +696,6 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
             self.daemon._exit_already_running("already up")
         self.assertEqual(cm.exception.code, 3)
         self.daemon.tray.stop.assert_called()
-
-    def test_tick_auto_lock(self):
-        self.daemon.lock_mgr.check_auto_lock = mock.Mock()
-        self.assertTrue(self.daemon._tick_auto_lock())
 
     def test_stop_idempotent(self):
         self.daemon._holding_app = True

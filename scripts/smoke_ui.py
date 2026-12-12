@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise real GTK4/Adw UI paths under Xvfb (no mocks of GI APIs).
 
-Constructs the history window (unlock + main), preferences, about dialog,
+Constructs the history window, preferences, about dialog,
 and MessageDialog paths. Uses a temporary HOME so it does not touch the
 caller's real keyring/history. Exits non-zero on any traceback.
 """
@@ -50,7 +50,6 @@ def main() -> int:
     from clipvault.config import Config
     from clipvault.crypto import CryptoManager
     from clipvault.gui import ClipVaultApp
-    from clipvault.lock import LockManager
     from clipvault.memory_store import MemorySensitiveStore
     from clipvault.paths import claim_pid_file, remove_pid_file, write_pid_file
     from clipvault.preferences import PreferencesWindow
@@ -92,12 +91,6 @@ def main() -> int:
     storage.add_text("line1\nline2\nline3")
 
     config = Config()
-    lock_mgr = LockManager()
-    # Enable lock so the unlock view and the locked-key check are exercised;
-    # a failure here (e.g. PIN hashing) must fail the smoke.
-    lock_mgr.enable_lock(use_system_auth=False, pin="1234")
-    lock_mgr.lock()
-    assert lock_mgr.is_locked, "smoke lock setup failed"
 
     monitor = FakeMonitor()
     detector = SecretDetector()
@@ -112,7 +105,6 @@ def main() -> int:
         storage=storage,
         monitor=monitor,
         secret_detector=detector,
-        lock_mgr=lock_mgr,
         memory_store=memory,
         config=config,
         auto_clear=None,
@@ -129,14 +121,8 @@ def main() -> int:
             assert win is not None
             assert bool(win.get_property("hide-on-close")) is True
             win.present()
-            # Toggle lock views if available
-            win._update_lock_visibility()
+            win._refresh_view()
             win.refresh_history()
-            # Locked: Preferences must not open; the unlock screen shows (CV-20).
-            # It opens after the unlock in step_dialogs.
-            app.activate_action("preferences", None)
-            assert getattr(app, "prefs_window", None) is None, "preferences opened while locked"
-            assert win.unlock_box.get_visible(), "locked preferences did not show unlock"
             # About (menu.about)
             before = set(Gtk.Window.list_toplevels())
             app.activate_action("about", None)  # about
@@ -185,14 +171,9 @@ def main() -> int:
                 assert handled is True
                 assert app.window.get_visible() is False, "Esc must hide popup"
                 assert app.get_is_registered(), "daemon app must keep running after Esc"
-                # Locked: shortcuts leave keys to the PIN entry (CV-15); then unlock.
                 app.window.set_visible(True)
-                assert lock_mgr.is_locked, "smoke expected the window to start locked"
-                ctrl = Gdk.ModifierType.CONTROL_MASK
-                assert app.window._on_key_pressed(None, Gdk.KEY_p, 0, ctrl) is False
-                assert lock_mgr.unlock("1234")[0], "smoke PIN did not unlock"
-                app.window._update_lock_visibility()
-                # Preferences (menu.preferences): once unlocked, the action opens it.
+                app.window._refresh_view()
+                # Preferences (menu.preferences)
                 app.activate_action("preferences", None)  # preferences
                 prefs = getattr(app, "prefs_window", None)
                 assert isinstance(prefs, PreferencesWindow), "preferences action opened no window"

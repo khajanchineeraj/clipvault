@@ -5,10 +5,6 @@
 # Verify: ./scripts/check_dep_vulns.sh
 # Install (dev only): pip install --require-hashes -r requirements.lock
 
-argon2-cffi==25.1.0 \
-    --hash=sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741
-argon2-cffi-bindings==25.1.0 \
-    --hash=sha256:d3e924cfc503018a714f94a49a149fdc0b644eaead5d1f089330399134fa028a
 cffi==2.1.1 \
     --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf
 cryptography==50.0.2 \

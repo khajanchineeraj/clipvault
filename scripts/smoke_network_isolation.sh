@@ -211,7 +211,7 @@ if [[ "$ISOLATION_MODE" == "docker-network-none" ]]; then
       apt-get update -qq
       apt-get install -y -qq --no-install-recommends \
         python3 python3-gi python3-gi-cairo \
-        python3-cryptography python3-secretstorage python3-argon2 \
+        python3-cryptography python3-secretstorage \
         gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
         xvfb dbus-x11 strace >/dev/null
       mkdir -p \"\$HOME/.config\" \"\$HOME/.local/share\" \"\$HOME/.cache\"

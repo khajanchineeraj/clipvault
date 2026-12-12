@@ -112,7 +112,7 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 |----|--------|---------------------|
 | **test** | Met | `python3 -m unittest discover tests`; documented in README + CONTRIBUTING; CI: `.github/workflows/ci.yml` |
 | **test_invocation** | Met | Standard `unittest` discovery |
-| **test_most** | Met (partial / suggested) | Core crypto/storage/secrets/lock/panic/tray covered; coverage guidance in CONTRIBUTING |
+| **test_most** | Met (partial / suggested) | Core crypto/storage/secrets/panic/tray covered; coverage guidance in CONTRIBUTING |
 | **test_continuous_integration** | Met | GitHub Actions CI on push/PR |
 
 ### New functionality testing
@@ -147,13 +147,13 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
 | **crypto_published** | Met | AES-256-GCM via PyCA `cryptography`; documented in SECURITY.md |
-| **crypto_call** | Met | Uses `cryptography` / Argon2 (or scrypt fallback); no home-grown ciphers |
+| **crypto_call** | Met | Uses `cryptography`; no home-grown ciphers |
 | **crypto_floss** | Met | FLOSS libraries |
 | **crypto_keylength** | Met | AES-256; 256-bit keys |
 | **crypto_working** | Met | No broken defaults (no MD5/DES/RC4 for security mechanisms) |
 | **crypto_weaknesses** | Met | AES-GCM; SHA-256 only for content hashes / dedupe (not as a password KDF) |
 | **crypto_pfs** | N/A | No network key-agreement / session protocol |
-| **crypto_password_storage** | Met | App-lock PIN uses Argon2id (apt `python3-argon2`) with scrypt fallback (`clipvault/lock.py`) |
+| **crypto_password_storage** | N/A | ClipVault stores no passwords or PINs (the app lock was removed, CV-27) |
 | **crypto_random** | Met | Key/nonce generation via cryptographic RNG in `cryptography` / OS CSPRNG |
 
 ### Secured delivery

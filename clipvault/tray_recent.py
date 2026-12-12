@@ -90,46 +90,25 @@ def _thumb_b64_from_image(data: bytes) -> tuple[str | None, int, int]:
         return None, full_w, full_h
 
 
-def paste_allowed(lock_mgr) -> bool:
-    """Return True when a tray paste may touch the clipboard (CV-25).
-
-    Applies any auto-lock that is due first, so an idle app that has not
-    ticked yet still refuses. With no lock manager or the lock off, pasting
-    is allowed.
-    """
-    if lock_mgr is None:
-        return True
-    lock_mgr.check_auto_lock()
-    return not (lock_mgr.lock_enabled and lock_mgr.is_locked)
-
-
 def build_tray_recent_payload(
     *,
     storage,
     memory_store,
     secret_detector: SecretDetector,
     config,
-    lock_mgr=None,
     limit: int = TRAY_RECENT_LIMIT,
 ) -> dict[str, Any]:
     """Return a JSON-serializable tray menu snapshot."""
     show_everything = bool(config and getattr(config, "show_everything", False))
     enable_masking = bool(config.auto_mask_secrets) if config else True
     incognito = bool(config and config.incognito_mode)
-    locked = False
-    if lock_mgr is not None:
-        locked_attr = getattr(lock_mgr, "is_locked", False)
-        locked = bool(locked_attr() if callable(locked_attr) else locked_attr)
 
     payload: dict[str, Any] = {
         "incognito": incognito,
         "show_everything": show_everything,
-        "locked": locked,
         "items": [],
         "thumb_mode": "icon-data",  # preferred; tray may fall back to label
     }
-    if locked:
-        return payload
 
     entries: list[dict] = []
     if memory_store:

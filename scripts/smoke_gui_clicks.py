@@ -6,7 +6,7 @@ Exit non-zero on failure. Intended for ``xvfb-run -a``.
 
 Inventory markers (tests/ui_actions.yaml click_test)::
   mask_override, pin, pin_memory, delete, reveal_text, activate_paste, search,
-  clear_history, filter_chips, incognito, unlock, shortcut_pin, shortcut_delete,
+  clear_history, filter_chips, incognito, shortcut_pin, shortcut_delete,
   mask_presentation
 """
 
@@ -29,7 +29,6 @@ ACTION_MARKERS = (
     "clear_history",
     "filter_chips",
     "incognito",
-    "unlock",
     "shortcut_pin",
     "shortcut_delete",
     "mask_presentation",
@@ -112,7 +111,6 @@ def main() -> int:
         storage=storage,
         monitor=monitor,
         secret_detector=detector,
-        lock_mgr=None,
         memory_store=mem,
         config=config,
         auto_clear=None,
@@ -134,7 +132,6 @@ def main() -> int:
                 storage,
                 monitor,
                 detector,
-                None,
                 mem,
                 config,
                 None,
@@ -346,22 +343,6 @@ def main() -> int:
                     None, Gdk.KEY_p, 0, Gdk.ModifierType.CONTROL_MASK
                 )  # shortcut_pin
                 win._on_key_pressed(None, Gdk.KEY_Delete, 0, 0)  # shortcut_delete
-
-            # Unlock path: enable lock briefly
-            from clipvault.lock import LockManager
-
-            lock = LockManager()
-            try:
-                lock.enable_lock(use_system_auth=False, pin="1234")
-                lock.lock()
-                win.lock_mgr = lock
-                win._update_lock_visibility()
-                win.unlock_entry.set_text("1234")
-                win._on_unlock_activate()  # unlock
-                if lock.is_locked:
-                    fail("unlock with the correct PIN left the app locked")
-            except Exception as e:
-                fail(f"unlock path: {e}")
 
             # Cycle presentation helper (mask_presentation)
             icon, tip = ClipboardHistoryRow._mask_button_presentation(MASK_OVERRIDE_AUTO, True)

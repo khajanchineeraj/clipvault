@@ -1,4 +1,4 @@
-"""Config keys for lock, autostart, and privacy toggles."""
+"""Config keys for autostart and privacy toggles."""
 
 from __future__ import annotations
 
@@ -17,11 +17,6 @@ class TestConfigSecurityKeys(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
-
-    def test_lock_enabled_roundtrip(self):
-        cfg = Config(config_path=self.path)
-        cfg.set("lock_enabled", True)
-        self.assertTrue(Config(config_path=self.path).get("lock_enabled"))
 
     def test_start_at_login_default_true(self):
         cfg = Config(config_path=self.path)
