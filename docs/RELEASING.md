@@ -6,7 +6,7 @@ release notes, unique versions, tagged releases, and trusted distribution).
 ## Versioning
 
 - Use **Semantic Versioning** (`MAJOR.MINOR.PATCH`), e.g. `0.2.0`.
-- Current version: `0.3.11` (`scripts/check_version_sync.py` checks this line too).
+- Current version: `0.4.0` (`scripts/check_version_sync.py` checks this line too).
 - Bump version in all of:
   - `pyproject.toml` (`version = "…"`)
   - `clipvault/__init__.py` (`__version__`)

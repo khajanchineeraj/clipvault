@@ -1,7 +1,7 @@
 # Debian packaging (maintainer steps)
 
 This repository contains a Debian source package under `debian/` for
-**clipvault** (`0.3.11-1`, `UNRELEASED` until upload). CI builds it in
+**clipvault** (`0.4.0-1`, `UNRELEASED` until upload). CI builds it in
 Debian unstable and runs lintian. The informal `scripts/build_deb.sh`
 path remains for GitHub Release assets only — do not mix the two.
 
@@ -58,10 +58,10 @@ sudo apt-get install -y build-essential debhelper dh-python \
   pybuild-plugin-pyproject python3-setuptools python3-all \
   devscripts lintian git
 
-VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.3.11
+VERSION=$(dpkg-parsechangelog -S Version | cut -d- -f1)   # 0.4.0
 ORIG="../clipvault_${VERSION}.orig.tar.gz"
 # Create the original tarball once per upstream version. Reuse it for later
-# Debian revisions (e.g. 0.3.11-2); regenerating from a newer HEAD breaks mentors.
+# Debian revisions (e.g. 0.4.0-2); regenerating from a newer HEAD breaks mentors.
 if [[ ! -f "$ORIG" ]]; then
   git archive --format=tar.gz --prefix="clipvault-${VERSION}/" -o "$ORIG" HEAD
 else
@@ -86,7 +86,7 @@ Fix any errors/warnings (or add justified `debian/clipvault.lintian-overrides`).
 2. Sign the source package (replace key id):
 
    ```bash
-   # Full Debian version including revision (e.g. 0.3.11-1), not upstream-only.
+   # Full Debian version including revision (e.g. 0.4.0-1), not upstream-only.
    DEB_VER=$(dpkg-parsechangelog -S Version)
    debsign -kYOURKEYID "../clipvault_${DEB_VER}_source.changes"
    ```

@@ -47,6 +47,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.0" date="2026-12-12">
+      <description>
+        <p>The app lock is removed, and a leftover lock file from earlier versions is deleted at start; with auto-clear on, pasting a text item you marked sensitive now starts the auto-clear timer.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.4.0</url>
+    </release>
     <release version="0.3.11" date="2026-12-12">
       <description>
         <p>Turning the app lock off needs the PIN; the tray hides and refuses recent clips while locked; the daemon stays inside its network-sandboxed user service; the .deb rebuilds to the same hash on any umask.</p>
