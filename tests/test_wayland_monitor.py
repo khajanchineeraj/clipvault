@@ -99,11 +99,18 @@ class TestWaylandMonitorUnit(unittest.TestCase):
 
     def test_set_clipboard_text(self):
         mon = WaylandClipboardMonitor()
-        with mock.patch("clipvault.wayland_monitor.subprocess.run") as run:
-            run.return_value = mock.Mock(returncode=0)
-            mon.set_clipboard_text("abc")
-            run.assert_called_once()
+        with mock.patch("clipvault.wl_copy.subprocess.Popen") as popen:
+            owner = mon.set_clipboard_text("abc")
+            popen.assert_called_once()
+            self.assertIs(owner, popen.return_value)
             self.assertEqual(mon.last_text, "abc")
+
+    def test_clear_if_owned_releases_through_the_paster(self):
+        mon = WaylandClipboardMonitor()
+        mon._paster = mock.Mock()
+        mon._paster.release.return_value = "released"
+        self.assertEqual(mon.clear_if_owned("proc"), "released")
+        mon._paster.release.assert_called_once_with("proc")
 
 
 if __name__ == "__main__":

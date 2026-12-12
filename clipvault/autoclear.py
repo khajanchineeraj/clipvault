@@ -7,6 +7,11 @@ from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
+# Results of a ``clear_if_owned`` callback (CV-28).
+OWNED_CLEARED = "cleared"  # our paste was still on the clipboard and is now gone
+OWNED_RELEASED = "released"  # we stopped serving our paste; check the clipboard is clear
+OWNED_LOST = "lost"  # another app copied since our paste: leave the clipboard alone
+
 
 class AutoClearManager:
     """Clears the system clipboard after a timeout if it still holds the same sensitive item."""
@@ -18,6 +23,7 @@ class AutoClearManager:
         clear_clipboard: Callable[[], None] | None = None,
         on_countdown: Callable[[int], None] | None = None,
         on_cleared: Callable[[], None] | None = None,
+        clear_if_owned: Callable[[object], str | None] | None = None,
     ):
         """Initialize auto-clear manager.
 
@@ -27,16 +33,23 @@ class AutoClearManager:
             clear_clipboard: Callback to clear the system clipboard
             on_countdown: Optional callback with remaining seconds (for UI hint)
             on_cleared: Optional callback when clear actually happens
+            clear_if_owned: Optional callback for an item ClipVault pasted itself.
+                It gets the owner token passed to ``schedule`` and returns
+                OWNED_CLEARED, OWNED_RELEASED or OWNED_LOST (None = unknown, use
+                the content check). Clearing through ownership cannot wipe a
+                newer copy, unlike a read followed by a separate clear.
         """
         self.timeout_seconds = timeout_seconds
         self.get_clipboard_hash = get_clipboard_hash
         self.clear_clipboard = clear_clipboard
         self.on_countdown = on_countdown
         self.on_cleared = on_cleared
+        self.clear_if_owned = clear_if_owned
 
         self._timer: threading.Timer | None = None
         self._countdown_timer: threading.Timer | None = None
         self._target_hash: str | None = None
+        self._owner: object | None = None
         self._remaining: int = 0
         self._lock = threading.Lock()
 
@@ -56,11 +69,13 @@ class AutoClearManager:
         if self.timeout_seconds == 0:
             self.cancel()
 
-    def schedule(self, content_hash: str):
+    def schedule(self, content_hash: str, owner: object | None = None):
         """Schedule auto-clear for a sensitive item currently on the clipboard.
 
         Args:
             content_hash: Hash of the sensitive content now on the clipboard
+            owner: Token from the monitor when ClipVault pasted the item itself
+                (see ``clear_if_owned``); None for content another app copied
         """
         with self._lock:
             self._cancel_unlocked()
@@ -69,6 +84,7 @@ class AutoClearManager:
                 return
 
             self._target_hash = content_hash
+            self._owner = owner
             self._remaining = self.timeout_seconds
 
             self._timer = threading.Timer(self.timeout_seconds, self._fire)
@@ -80,6 +96,18 @@ class AutoClearManager:
                 self._schedule_countdown_tick()
 
             logger.info(f"Auto-clear scheduled in {self.timeout_seconds}s")
+
+    def notice_clipboard_change(self, content_hash: str) -> None:
+        """Cancel a pending clear when the clipboard now holds other content (CV-28).
+
+        Called for every capture. The same content (our own paste echoed back)
+        keeps the timer.
+        """
+        with self._lock:
+            if self._target_hash is None or content_hash == self._target_hash:
+                return
+            self._cancel_unlocked()
+        logger.info("Auto-clear cancelled: clipboard content changed")
 
     def cancel(self):
         """Cancel any pending auto-clear."""
@@ -94,6 +122,7 @@ class AutoClearManager:
             self._countdown_timer.cancel()
             self._countdown_timer = None
         self._target_hash = None
+        self._owner = None
         self._remaining = 0
 
     def _schedule_countdown_tick(self):
@@ -125,8 +154,10 @@ class AutoClearManager:
         """Called when timeout expires; clear only if clipboard still holds same item."""
         with self._lock:
             target = self._target_hash
+            owner = self._owner
             self._timer = None
             self._target_hash = None
+            self._owner = None
             self._remaining = 0
             if self._countdown_timer:
                 self._countdown_timer.cancel()
@@ -134,6 +165,21 @@ class AutoClearManager:
 
         if not target:
             return
+
+        released = False
+        if owner is not None and self.clear_if_owned:
+            try:
+                result = self.clear_if_owned(owner)
+            except Exception as e:
+                logger.error(f"Failed to release our clipboard paste: {e}")
+                result = None
+            if result == OWNED_LOST:
+                logger.info("Auto-clear skipped: clipboard content changed")
+                return
+            if result == OWNED_CLEARED:
+                self._report_cleared()
+                return
+            released = result == OWNED_RELEASED
 
         # Same-item check: only clear if clipboard still has this content
         current = None
@@ -143,6 +189,11 @@ class AutoClearManager:
             except Exception as e:
                 logger.error(f"Failed to read clipboard hash for auto-clear: {e}")
                 return
+
+        if released and current != target:
+            # We stopped serving it and it is no longer readable: it is gone.
+            self._report_cleared()
+            return
 
         if current is None:
             logger.info("Auto-clear skipped: could not read current clipboard")
@@ -155,11 +206,14 @@ class AutoClearManager:
         if self.clear_clipboard:
             try:
                 self.clear_clipboard()
-                logger.info("Sensitive clipboard content auto-cleared")
-                if self.on_cleared:
-                    self.on_cleared()
+                self._report_cleared()
             except Exception as e:
                 logger.error(f"Failed to clear clipboard: {e}")
+
+    def _report_cleared(self) -> None:
+        logger.info("Sensitive clipboard content auto-cleared")
+        if self.on_cleared:
+            self.on_cleared()
 
     def is_active(self) -> bool:
         """Whether an auto-clear timer is currently running."""

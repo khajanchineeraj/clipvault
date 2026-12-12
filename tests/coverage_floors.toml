@@ -40,6 +40,7 @@ modules = [
   "clipvault/tray_recent.py",
   "clipvault/wayland_monitor.py",
   "clipvault/whats_new.py",
+  "clipvault/wl_copy.py",
 ]
 
 [tiers.ui]
