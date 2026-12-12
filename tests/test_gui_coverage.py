@@ -98,6 +98,7 @@ class FakeDaemon:
         self.enabled_minutes = []
         self.disabled = 0
         self.cleared_texts = []
+        self.clear_calls = []
         self.panicked = 0
         self.captured_text = []
         self.captured_images = []
@@ -115,6 +116,7 @@ class FakeDaemon:
 
     def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
         self.cleared_texts.append(text)
+        self.clear_calls.append((text, marked))
 
     def panic_wipe(self):
         self.panicked += 1
@@ -746,6 +748,37 @@ class TestGuiCoverage(unittest.TestCase):
         plain = Gtk.ListBoxRow()
         self.win._on_row_activated(self.win.history_list, plain)
         self.assertEqual(self.monitor.last_text, before_text)
+
+    def test_marked_plain_text_paste_forwards_marked_to_daemon(self):
+        """Popup and tray pastes pass marked=True for marked / memory-only text
+        the detector does not flag, so the daemon clears it (CV-27)."""
+        self.storage.add_text("plain meeting notes", marked_sensitive=True)
+        marked = [e for e in self.storage.get_history() if e.get("text") == "plain meeting notes"][
+            0
+        ]
+        self.storage.add_text("plain lunch order")
+        unmarked = [e for e in self.storage.get_history() if e.get("text") == "plain lunch order"][
+            0
+        ]
+
+        # Popup row activation
+        row = ClipboardHistoryRow(marked, self.storage, self.monitor, self.detector)
+        self.win._on_row_activated(self.win.history_list, row)
+        self.assertEqual(self.daemon.clear_calls, [("plain meeting notes", True)])
+        row = ClipboardHistoryRow(unmarked, self.storage, self.monitor, self.detector)
+        self.win._on_row_activated(self.win.history_list, row)
+        self.assertEqual(len(self.daemon.clear_calls), 1)  # unmarked plain text: no clear
+
+        # Tray paste: marked disk item, memory-only item, unmarked control
+        self.daemon.clear_calls.clear()
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{marked['id']}"))
+        mem = self.mem.add_text("plain memo", AutoClearManager.hash_text("plain memo"))
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"m:{mem.id}"))
+        self.app.activate_action("paste-recent", GLib.Variant.new_string(f"d:{unmarked['id']}"))
+        self.assertEqual(
+            self.daemon.clear_calls,
+            [("plain meeting notes", True), ("plain memo", True)],
+        )
 
     def test_app_actions_paste_capture_panic(self):
         self.storage.add_text("disk-paste-target")

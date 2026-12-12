@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **837** tests.
+Total: **838** tests.
 
 | Test | Description |
 |------|-------------|
@@ -371,6 +371,7 @@ Total: **837** tests.
 | `tests.test_gui_coverage.TestGuiCoverage.test_old_extensions_banner_dismissal_does_not_hide_corrected_banner` | test old extensions banner dismissal does not hide corrected banner |
 | `tests.test_gui_coverage.TestGuiCoverage.test_extension_banner_and_incognito_popover` | test extension banner and incognito popover |
 | `tests.test_gui_coverage.TestGuiCoverage.test_filters_empty_states_and_pin_persist` | test filters empty states and pin persist |
+| `tests.test_gui_coverage.TestGuiCoverage.test_marked_plain_text_paste_forwards_marked_to_daemon` | Popup and tray pastes pass marked=True for marked / memory-only text |
 | `tests.test_gui_coverage.TestGuiCoverage.test_app_actions_paste_capture_panic` | test app actions paste capture panic |
 | `tests.test_icons.TestIconThemePaths.test_packaged_theme_is_prebuilt` | test packaged theme is prebuilt |
 | `tests.test_icons.TestIconThemePaths.test_install_icon_theme_never_writes_packaged_tree` | test install icon theme never writes packaged tree |
