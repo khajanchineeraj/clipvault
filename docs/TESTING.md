@@ -210,7 +210,7 @@ stale.
 
   | Tier | Minimum | Modules |
   |---|---|---|
-  | security | 100% line + branch | `secrets`, `crypto`, `storage`, `lock`, `memory_store`, `sandbox` |
+  | security | 100% line + branch | `secrets`, `crypto`, `storage`, `memory_store`, `sandbox` |
   | core | 90% line | CLI, config, daemon, capture monitors, extension, tray, panic, … |
   | ui | 85% line | `gui`, `preferences`, `tray_helper`, `whats_new_window`, `shortcuts`, `autoclear`, `desktop_cleanup` |
 
@@ -304,7 +304,7 @@ rejects a release version that is not `MAJOR.MINOR.PATCH`, differs from
   cleaned. Timeout or suspicious mutants fail the gate. Each module's cache is
   kept as `dist/mutmut-cache-<module>.sqlite`.
 - **Targets (default = all security-critical):** `secrets`, `crypto`,
-  `storage`, `lock`, `memory_store`, `sandbox`
+  `storage`, `memory_store`, `sandbox`
 - **Kill rule:** survivors must be killed by **behavioural** assertions
   (inputs→outputs, errors, boundaries, side effects) — not by reading the
   module source and asserting exact lines/literals.
@@ -327,7 +327,7 @@ rejects a release version that is not `MAJOR.MINOR.PATCH`, differs from
 
 - **Command:** `./scripts/smoke_gui_clicks.sh` (Xvfb)
 - **Proves:** real GTK clicks for eye/mask (disk + memory-only persistence),
-  search, pin, delete, filters, unlock, shortcuts, and related inventory
+  search, pin, delete, filters, shortcuts, and related inventory
   markers.
 
 ## Feature matrix notes

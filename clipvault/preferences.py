@@ -18,11 +18,10 @@ logger = logging.getLogger(__name__)
 class PreferencesWindow(Adw.PreferencesWindow):
     """Preferences window with sidebar navigation."""
 
-    def __init__(self, parent, config: Config, storage_stats: dict, lock_mgr=None, daemon=None):
+    def __init__(self, parent, config: Config, storage_stats: dict, daemon=None):
         super().__init__()
         self.config = config
         self.storage_stats = storage_stats
-        self.lock_mgr = lock_mgr
         self.daemon = daemon
 
         self.set_title("ClipVault Preferences")
@@ -318,37 +317,6 @@ class PreferencesWindow(Adw.PreferencesWindow):
         security_group.add(clear_row)
         page.add(security_group)
 
-        # App lock
-        lock_group = Adw.PreferencesGroup()
-        lock_group.set_title("App lock")
-        lock_group.set_description(
-            "UI lock only — does not protect against processes running as your user. "
-            "Encryption at rest is the real protection for disk access."
-        )
-
-        lock_row = Adw.SwitchRow()
-        lock_row.set_title("Require unlock to view history")
-        lock_row.set_subtitle("Off by default. When on, popup shows an unlock screen.")
-        lock_row.set_active(bool(self.lock_mgr and self.lock_mgr.lock_enabled))
-        lock_row.connect("notify::active", self._on_lock_toggled)
-        lock_group.add(lock_row)
-
-        self.pin_row = Adw.EntryRow()
-        self.pin_row.set_title("Set PIN (min 4 chars)")
-        self.pin_row.set_sensitive(not (self.lock_mgr and self.lock_mgr.lock_enabled))
-        lock_group.add(self.pin_row)
-
-        auto_lock_row = Adw.SpinRow.new_with_range(0, 120, 1)
-        auto_lock_row.set_title("Auto-lock after idle (minutes)")
-        auto_lock_row.set_subtitle(
-            "0 disables idle auto-lock. Also locks on screen lock and suspend."
-        )
-        mins = self.lock_mgr.auto_lock_minutes if self.lock_mgr else 5
-        auto_lock_row.set_value(mins)
-        auto_lock_row.connect("notify::value", self._on_auto_lock_changed)
-        lock_group.add(auto_lock_row)
-        page.add(lock_group)
-
         self._security_page = page
         self.add(page)
 
@@ -475,78 +443,6 @@ class PreferencesWindow(Adw.PreferencesWindow):
         self.config.set("auto_clear_seconds", secs)
         if self.daemon and self.daemon.auto_clear:
             self.daemon.auto_clear.set_timeout(secs)
-
-    def _on_lock_toggled(self, row, _):
-        if not self.lock_mgr:
-            return
-        want = row.get_active()
-        # Adw.SwitchRow notifies again after a programmatic revert, even with this
-        # handler blocked. A switch that already matches the lock is that echo, not
-        # the user; acting on it flipped the switch back and forth forever (CV-20).
-        if want == bool(self.lock_mgr.lock_enabled):
-            return
-        if want:
-            pin = self.pin_row.get_text().strip()
-            if len(pin) < 4:
-                self._set_lock_row(row, False)
-                self.pin_row.set_title("Set PIN (min 4 chars) — required to enable")
-                return
-            try:
-                self.lock_mgr.enable_lock(use_system_auth=False, pin=pin)
-                self.pin_row.set_text("")
-                self.pin_row.set_sensitive(False)
-            except Exception as e:
-                logger.error(f"Enable lock failed: {e}")
-                self._set_lock_row(row, False)
-        else:
-            self._confirm_lock_off(row)
-
-    def _set_lock_row(self, row, active: bool):
-        row.handler_block_by_func(self._on_lock_toggled)
-        row.set_active(active)
-        row.handler_unblock_by_func(self._on_lock_toggled)
-
-    def _confirm_lock_off(self, row):
-        """Turn the lock off only with the current PIN or password (CV-20)."""
-        # The switch stays on until the credential is accepted.
-        self._set_lock_row(row, True)
-
-        dialog = Adw.MessageDialog.new(self)
-        dialog.set_heading("Turn off app lock?")
-        dialog.set_body(
-            "Enter your current PIN or password.\n\nForgot it? Stop ClipVault "
-            f"(clipvault stop), delete {' and '.join(map(str, self.lock_mgr.recovery_files()))}, "
-            "then start ClipVault again."
-        )
-        entry = Gtk.PasswordEntry()
-        entry.set_show_peek_icon(True)
-        entry.set_property("activates-default", True)
-        dialog.set_extra_child(entry)
-        dialog.add_response("cancel", "Cancel")
-        dialog.add_response("off", "Turn off")
-        dialog.set_response_appearance("off", Adw.ResponseAppearance.DESTRUCTIVE)
-        dialog.set_default_response("off")
-        dialog.set_close_response("cancel")
-
-        def on_resp(d, response):
-            credential = entry.get_text()
-            entry.set_text("")
-            if response != "off":
-                return
-            ok, msg = self.lock_mgr.disable_lock(credential)
-            if ok:
-                self._set_lock_row(row, False)
-                self.pin_row.set_sensitive(True)
-            else:
-                self.add_toast(Adw.Toast.new(msg))
-
-        dialog.connect("response", on_resp)
-        self._lock_off_entry = entry
-        dialog.present()
-
-    def _on_auto_lock_changed(self, row, _):
-        if self.lock_mgr:
-            self.lock_mgr.set_auto_lock_minutes(int(row.get_value()))
 
     def _on_panic_clicked(self, button):
         if self.daemon and hasattr(self.daemon, "app"):

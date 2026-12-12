@@ -41,12 +41,11 @@ class TestPublicApiDocstrings(unittest.TestCase):
     """Smoke-check that key public classes have docstrings."""
 
     def test_core_classes_documented(self):
-        from clipvault import autoclear, lock, memory_store, panic, secrets, storage
+        from clipvault import autoclear, memory_store, panic, secrets, storage
 
         for cls in [
             storage.ClipboardStorage,
             secrets.SecretDetector,
-            lock.LockManager,
             autoclear.AutoClearManager,
             memory_store.MemorySensitiveStore,
             panic.PanicWipe,

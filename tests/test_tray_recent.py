@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import struct
 import tempfile
-import time
 import unittest
 import zlib
 from pathlib import Path
 
 from clipvault.config import Config
 from clipvault.crypto import CryptoManager
-from clipvault.lock import LockManager
 from clipvault.memory_store import MemorySensitiveStore
 from clipvault.secrets import (
     MASK_OVERRIDE_ALWAYS_MASK,
@@ -23,7 +21,6 @@ from clipvault.storage import ClipboardStorage
 from clipvault.tray_recent import (
     build_tray_recent_payload,
     dumps_tray_recent,
-    paste_allowed,
 )
 
 
@@ -239,71 +236,6 @@ class TestTrayRecent(unittest.TestCase):
         refs = [i["id"] for i in payload2["items"]]
         self.assertNotIn(f"m:{mid}", refs)
         self.assertNotIn(token, dumps_tray_recent(payload2))
-
-
-class TestTrayAfterLock(unittest.TestCase):
-    """CV-25: a locked app exports no clips to the tray and refuses tray pastes."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.dir = Path(self.tmp.name)
-        self.cfg = Config(config_path=self.dir / "config.json")
-        crypto = CryptoManager()
-        crypto.set_key(crypto.generate_key())
-        self.storage = ClipboardStorage(crypto_manager=crypto, db_path=self.dir / "h.db")
-        self.storage.add_text("visible-before-lock")
-        self.lm = LockManager(config_dir=self.dir)
-        self.lm.enable_lock(use_system_auth=False, pin="1234")
-        self.lm.unlock("1234")
-        self.snapshots = []
-        self.lm.add_listener(lambda: self.snapshots.append(self._payload()))
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def _payload(self):
-        return build_tray_recent_payload(
-            storage=self.storage,
-            memory_store=None,
-            secret_detector=SecretDetector(),
-            config=self.cfg,
-            lock_mgr=self.lm,
-        )
-
-    def test_snapshot_is_empty_after_lock_and_refilled_after_unlock(self):
-        self.lm.lock()
-        self.lm.unlock("1234")
-        locked, unlocked = self.snapshots
-        self.assertTrue(locked["locked"])
-        self.assertEqual(locked["items"], [])
-        self.assertFalse(unlocked["locked"])
-        self.assertEqual([i["label"] for i in unlocked["items"]], ["visible-before-lock"])
-
-    def test_idle_auto_lock_empties_the_snapshot(self):
-        self.lm.auto_lock_minutes = 1
-        self.lm.last_unlock_time = time.time() - 61
-        self.lm.check_auto_lock()
-        self.assertEqual(len(self.snapshots), 1)
-        self.assertEqual(self.snapshots[0]["items"], [])
-
-    def test_paste_allowed_while_unlocked(self):
-        self.assertTrue(paste_allowed(self.lm))
-
-    def test_paste_refused_while_locked(self):
-        self.lm.lock()
-        self.assertFalse(paste_allowed(self.lm))
-
-    def test_paste_applies_a_due_auto_lock_first(self):
-        self.lm.auto_lock_minutes = 1
-        self.lm.last_unlock_time = time.time() - 61
-        self.assertFalse(paste_allowed(self.lm))
-        self.assertTrue(self.lm.is_locked)
-
-    def test_paste_allowed_with_the_lock_off_or_no_lock_manager(self):
-        self.assertTrue(paste_allowed(None))
-        self.lm.disable_lock("1234")
-        self.lm.is_locked = True  # stale flag; the lock is off, so it does not count
-        self.assertTrue(paste_allowed(self.lm))
 
 
 if __name__ == "__main__":

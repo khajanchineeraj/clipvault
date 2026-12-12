@@ -5,7 +5,7 @@ Secure, offline clipboard history for Ubuntu/GNOME (Python 3.10+, GTK4/Libadwait
 ## Non-negotiables (from CONTRIBUTING.md)
 - No network code, ever. No AI/ML — secret detection is regex + entropy only.
 - Everything on disk stays encrypted; sensitive items may be memory-only.
-- Runtime deps come from apt (`python3-gi`, `python3-cryptography`, `python3-secretstorage`, `python3-argon2`). `install.sh` and the `.deb` must never pip-install.
+- Runtime deps come from apt (`python3-gi`, `python3-cryptography`, `python3-secretstorage`). `install.sh` and the `.deb` must never pip-install.
 - Conventional Commits (commitlint, `commitlint.config.cjs`); keep version in sync across files (`scripts/check_version_sync.py`).
 - Hard-fail CI: no `|| true`, retries-until-green or silent skips. A `fix:` commit needs a regression test that fails on its parent (`scripts/check_fix_has_regression.py`); use `docs:`/`ci:`/`chore:` otherwise.
 - Releases run only through `.github/workflows/release.yml` by hand from main (dry run first; never tag by hand). Every Test suite job is a required check; mutmut runs for major/minor releases.
@@ -38,7 +38,7 @@ Secure, offline clipboard history for Ubuntu/GNOME (Python 3.10+, GTK4/Libadwait
 - `storage.py` — encrypted SQLite history (dedupe, pin, search)
 - `memory_store.py` — memory-only sensitive items
 - `secrets.py` — secret detection + masking
-- `lock.py` — app lock (PIN / PAM); `panic.py` — panic wipe
+- `lock_cleanup.py` — deletes a leftover `lock.json` (app lock removed, CV-27); `panic.py` — panic wipe
 - `autoclear.py` — clear live clipboard after timeout; `incognito.py` — pause recording
 
 **Desktop integration**

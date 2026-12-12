@@ -30,7 +30,6 @@ from clipvault.autoclear import AutoClearManager
 from clipvault.config import Config
 from clipvault.crypto import CryptoManager
 from clipvault.gui import ClipVaultApp
-from clipvault.lock import LockManager
 from clipvault.memory_store import MemorySensitiveStore
 from clipvault.preferences import PreferencesWindow
 from clipvault.secrets import SecretDetector
@@ -96,12 +95,10 @@ def main() -> None:
     )
 
     config = Config(config_path=tmp / "config.json")
-    lock_mgr = LockManager(config_dir=tmp)
     app = ClipVaultApp(
         storage=storage,
         monitor=FakeMonitor(),
         secret_detector=SecretDetector(),
-        lock_mgr=lock_mgr,
         memory_store=mem,
         config=config,
     )
@@ -126,38 +123,25 @@ def main() -> None:
                 state["step"] = 2
                 return True
             if s == 2:
-                lock_mgr.enable_lock(use_system_auth=False, pin="1234")
-                app.window._update_lock_visibility()
+                prefs = PreferencesWindow(app.window, config, storage.get_stats())
+                prefs.present()
+                app._prefs = prefs
                 state["step"] = 3
                 return True
             if s == 3:
-                take_shot("unlock")
-                lock_mgr.unlock("1234")
-                app.window._update_lock_visibility()
+                take_shot("prefs-privacy")
                 state["step"] = 4
                 return True
             if s == 4:
-                prefs = PreferencesWindow(
-                    app.window, config, storage.get_stats(), lock_mgr=lock_mgr
-                )
-                prefs.present()
-                app._prefs = prefs
+                if hasattr(app._prefs, "_security_page"):
+                    app._prefs.set_visible_page(app._prefs._security_page)
                 state["step"] = 5
                 return True
             if s == 5:
-                take_shot("prefs-privacy")
+                take_shot("prefs-security")
                 state["step"] = 6
                 return True
             if s == 6:
-                if hasattr(app._prefs, "_security_page"):
-                    app._prefs.set_visible_page(app._prefs._security_page)
-                state["step"] = 7
-                return True
-            if s == 7:
-                take_shot("prefs-security")
-                state["step"] = 8
-                return True
-            if s == 8:
                 app.quit()
                 return False
             return False

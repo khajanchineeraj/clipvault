@@ -39,7 +39,6 @@ updates:
     ignore:
       - dependency-name: "PyGObject"
       - dependency-name: "SecretStorage"
-      - dependency-name: "argon2-cffi"
     groups:
       pip:
         patterns: ["*"]

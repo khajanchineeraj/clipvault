@@ -358,12 +358,7 @@ def build_indicator():
         _clear_recent()
         # Insert after recent_header (index 0) / before recent_sep
         insert_at = 1
-        if data.get("locked"):
-            it = Gtk.MenuItem(label="Unlock to see history")
-            it.set_sensitive(False)
-            menu.insert(it, insert_at)
-            recent_items.append(it)
-        elif data.get("incognito") and not data.get("items"):
+        if data.get("incognito") and not data.get("items"):
             it = Gtk.MenuItem(label="Incognito — not recording")
             it.set_sensitive(False)
             menu.insert(it, insert_at)

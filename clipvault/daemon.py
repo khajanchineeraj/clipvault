@@ -10,7 +10,7 @@ import signal
 import sys
 from pathlib import Path
 
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 
 from .autoclear import AutoClearManager
 from .compositor import choose_monitor_backend, is_wayland
@@ -19,7 +19,6 @@ from .crypto import CryptoManager, get_keyring_manager
 from .gnome_monitor import GnomeShellClipboardMonitor
 from .gui import ClipVaultApp
 from .incognito import IncognitoTimer
-from .lock import LockManager
 from .memory_store import MemorySensitiveStore
 from .monitor import ClipboardMonitor
 from .panic import PanicWipe
@@ -68,7 +67,6 @@ class ClipVaultDaemon:
             auto_expire_days=self.config.auto_expire_days,
         )
         self.secret_detector = SecretDetector()
-        self.lock_mgr = LockManager()
         self.memory_store = MemorySensitiveStore()
         # Incognito never sticks across logout: clear any persisted flag on start.
         if self.config.incognito_mode:
@@ -149,7 +147,6 @@ class ClipVaultDaemon:
             storage=self.storage,
             monitor=self.monitor,
             secret_detector=self.secret_detector,
-            lock_mgr=self.lock_mgr,
             memory_store=self.memory_store,
             config=self.config,
             auto_clear=self.auto_clear,
@@ -168,7 +165,6 @@ class ClipVaultDaemon:
                     on_show_preferences=lambda: self.app.activate_action("preferences", None),
                     on_quit=lambda: self.app.activate_action("quit", None),
                     on_panic=lambda: self.app.activate_action("panic", None),
-                    lock_mgr=self.lock_mgr,
                 )
             except Exception as e:
                 logger.warning(f"Tray unavailable: {e}")
@@ -187,8 +183,6 @@ class ClipVaultDaemon:
         self._holding_app = False
         self._pid_claimed = False
 
-        # Screen lock / suspend listeners (best-effort)
-        GLib.idle_add(self._setup_session_signals)
         # Incognito timer tick (1s)
         GLib.timeout_add_seconds(1, self._incognito_tick)
 
@@ -255,13 +249,15 @@ class ClipVaultDaemon:
         if self.app and hasattr(self.app, "refresh_tray_recent"):
             GLib.idle_add(self.app.refresh_tray_recent)
 
-    def schedule_auto_clear_for_text(self, text: str):
-        """Called when pasting a sensitive item back to clipboard."""
+    def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
+        """Called when pasting a sensitive item back to clipboard.
+
+        ``marked`` is True for an item the user marked sensitive or a memory-only
+        item; it is cleared even when secret detection finds nothing in it.
+        """
         if self.config.auto_clear_seconds <= 0:
             return
-        is_sensitive, _ = self.secret_detector.is_sensitive(text)
-        # Also check if marked sensitive via memory store / storage flags handled by caller
-        if is_sensitive:
+        if marked or self.secret_detector.is_sensitive(text)[0]:
             self.auto_clear.schedule(AutoClearManager.hash_text(text))
 
     def _get_live_clipboard_hash(self):
@@ -357,57 +353,6 @@ class ClipVaultDaemon:
 
     def incognito_status(self) -> dict:
         return self.incognito.status_dict()
-
-    # ---- session lock / suspend ----
-
-    def _setup_session_signals(self):
-        try:
-            self._bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-            # GNOME ScreenSaver
-            self._bus.signal_subscribe(
-                None,
-                "org.gnome.ScreenSaver",
-                "ActiveChanged",
-                None,
-                None,
-                Gio.DBusSignalFlags.NONE,
-                self._on_screensaver_signal,
-                None,
-            )
-            # logind PrepareForSleep
-            system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-            system_bus.signal_subscribe(
-                "org.freedesktop.login1",
-                "org.freedesktop.login1.Manager",
-                "PrepareForSleep",
-                "/org/freedesktop/login1",
-                None,
-                Gio.DBusSignalFlags.NONE,
-                self._on_prepare_for_sleep,
-                None,
-            )
-            logger.info("Session lock/suspend signals subscribed")
-        except Exception as e:
-            logger.warning(f"Could not subscribe to session signals: {e}")
-        return False
-
-    def _on_screensaver_signal(self, connection, sender, path, iface, signal, params, *args):
-        try:
-            active = bool(params.unpack()[0])
-            if active and self.lock_mgr.lock_enabled:
-                self.lock_mgr.lock()
-                logger.info("Locked due to screen lock")
-        except Exception as e:
-            logger.debug(f"screensaver signal error: {e}")
-
-    def _on_prepare_for_sleep(self, connection, sender, path, iface, signal, params, *args):
-        try:
-            sleeping = bool(params.unpack()[0])
-            if sleeping and self.lock_mgr.lock_enabled:
-                self.lock_mgr.lock()
-                logger.info("Locked due to suspend")
-        except Exception as e:
-            logger.debug(f"suspend signal error: {e}")
 
     # ---- panic ----
 
@@ -519,6 +464,11 @@ class ClipVaultDaemon:
                 from .desktop_cleanup import cleanup_legacy_desktop_files
 
                 cleanup_legacy_desktop_files()
+            # The app lock is gone (CV-27): a leftover lock.json only holds an old PIN hash.
+            with contextlib.suppress(Exception):
+                from .lock_cleanup import remove_leftover_lock_files
+
+                remove_leftover_lock_files()
             # Spawn tray only after we own the single-instance lock.
             if self.tray is not None:
                 with contextlib.suppress(Exception):
@@ -530,8 +480,6 @@ class ClipVaultDaemon:
             self.app.hold()
             self._holding_app = True
             self.monitor.start()
-            # Periodic auto-lock check
-            GLib.timeout_add_seconds(30, self._tick_auto_lock)
             logger.info("ClipVault daemon started")
             self.app.run(None)
         except SystemExit:
@@ -558,10 +506,6 @@ class ClipVaultDaemon:
         self._stopped = True
         self._pid_claimed = False
         sys.exit(EXIT_ALREADY_RUNNING)
-
-    def _tick_auto_lock(self):
-        self.lock_mgr.check_auto_lock()
-        return True  # keep timer
 
     def stop(self):
         if self._stopped:

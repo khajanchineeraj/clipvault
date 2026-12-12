@@ -122,7 +122,6 @@ def main() -> int:
         storage=storage,
         monitor=monitor,
         secret_detector=detector,
-        lock_mgr=None,
         memory_store=mem,
         config=config,
         auto_clear=None,
@@ -149,9 +148,7 @@ def main() -> int:
     def step():
         nonlocal completed
         try:
-            win = ClipboardHistoryWindow(
-                app, storage, monitor, detector, None, mem, config, None, None
-            )
+            win = ClipboardHistoryWindow(app, storage, monitor, detector, mem, config, None, None)
             app.window = win
             win.present()
             win._update_whats_new_banner()

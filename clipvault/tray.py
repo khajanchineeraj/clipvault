@@ -70,7 +70,6 @@ class TrayIndicator:
         on_show_preferences: Callable | None = None,
         on_quit: Callable | None = None,
         on_panic: Callable | None = None,
-        lock_mgr=None,
     ):
         # Callbacks kept for API compatibility; actions go through D-Bus from helper.
         self.app = app
@@ -80,7 +79,6 @@ class TrayIndicator:
         self.on_show_preferences = on_show_preferences
         self.on_quit = on_quit
         self.on_panic = on_panic
-        self.lock_mgr = lock_mgr
         self.paused = False
         self._proc: subprocess.Popen | None = None
         self._stderr_thread: threading.Thread | None = None

@@ -257,7 +257,6 @@ _GTK3_PROBE = textwrap.dedent(
     # --- build_indicator + rebuild/refresh ---
     recent_payloads = [
         "",
-        json.dumps({"locked": True}),
         json.dumps({"incognito": True, "items": []}),
         json.dumps({
             "items": [

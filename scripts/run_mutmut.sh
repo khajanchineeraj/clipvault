@@ -81,7 +81,6 @@ ALL_PATHS=(
   clipvault/secrets.py
   clipvault/crypto.py
   clipvault/storage.py
-  clipvault/lock.py
   clipvault/memory_store.py
   clipvault/sandbox.py
 )
@@ -90,7 +89,6 @@ TEST_MODULES=(
   tests.test_mutmut_kill_security
   tests.test_secrets tests.test_secrets_detection_extra
   tests.test_memory_store tests.test_memory_store_images
-  tests.test_lock tests.test_lock_pin_paths
   tests.test_crypto_keyring tests.test_storage
   tests.test_sandbox_full tests.test_security_critical_coverage
 )

@@ -316,10 +316,20 @@ def main() -> int:
     except Exception as e:
         errors.append(f"capture-text activate failed: {e}")
 
-    time.sleep(1.5)
-    payload = _describe_tray_recent()
-    items = payload.get("items") or []
+    # The daemon refreshes tray-recent on an idle callback after the capture.
+    # Wait for the live-update marker instead of a fixed sleep: a slow runner
+    # can take longer than a second or two (the deadline still fails the smoke).
+    deadline = time.monotonic() + 15
+    while True:
+        payload = _describe_tray_recent()
+        items = payload.get("items") or []
+        labels = [str(i.get("label")) for i in items]
+        if "traymenuliveupdate" in labels or time.monotonic() >= deadline:
+            break
+        time.sleep(0.25)
     print("tray-recent payload items:", len(items), [i.get("label") for i in items], flush=True)
+    if "traymenuliveupdate" in markers and "traymenuliveupdate" not in labels:
+        errors.append("tray-recent never showed the live-update capture within 15 s")
     if len(items) > 5:
         errors.append(f"expected ≤5 recent items, got {len(items)}")
     if len(items) < 1:

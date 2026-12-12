@@ -22,7 +22,6 @@ def _fake_window(focus):
         get_focus=lambda: focus,
         history_list=mock.Mock(),
         search_entry=mock.Mock(),
-        unlock_box=mock.Mock(get_visible=mock.Mock(return_value=False)),
         _on_row_activated=mock.Mock(),
     )
     win.history_list.get_selected_row.return_value = row

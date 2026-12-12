@@ -279,6 +279,8 @@ trc=$?
 set -e
 if [[ "$trc" -ne 0 ]]; then
   echo "ERROR: smoke_tray_menu.py failed under isolated daemon (exit $trc)" >&2
+  echo "----- daemon stdout -----"; cat "$HOME/daemon.out" || true
+  echo "----- daemon stderr -----"; cat "$HOME/daemon.err" || true
   exit "$trc"
 fi
 exit 0

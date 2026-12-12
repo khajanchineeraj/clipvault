@@ -111,7 +111,6 @@ def main() -> int:
     from clipvault.config import Config
     from clipvault.crypto import CryptoManager, get_keyring_manager
     from clipvault.gui import ClipboardHistoryRow, ClipVaultApp
-    from clipvault.lock import LockManager
     from clipvault.memory_store import MemorySensitiveStore
     from clipvault.secrets import SecretDetector
     from clipvault.storage import ClipboardStorage
@@ -168,7 +167,6 @@ def main() -> int:
         storage=storage,
         monitor=monitor,
         secret_detector=SecretDetector(),
-        lock_mgr=LockManager(),
         memory_store=MemorySensitiveStore(),
         config=Config(),
         auto_clear=None,
@@ -254,8 +252,6 @@ def main() -> int:
             app.activate()
             win = app.window
             assert win is not None
-            if hasattr(win, "unlock_box"):
-                win.unlock_box.set_visible(False)
             if hasattr(win, "main_box"):
                 win.main_box.set_visible(True)
             sm = Adw.StyleManager.get_default()

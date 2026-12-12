@@ -94,8 +94,6 @@ class Config:
         # Privacy
         "memory_only_sensitive": True,  # Sensitive items stay in RAM only (default on)
         "auto_clear_seconds": 30,  # 0=off, 10/30/60/120
-        # Security / lock (detailed lock state lives in lock.json)
-        "lock_enabled": False,
         # Start daemon at login (systemd user unit / XDG); package enables by default
         "start_at_login": True,
         # One-time GNOME Wayland re-login banner after enabling the Shell extension
@@ -348,7 +346,6 @@ class Config:
             "incognito_mode",
             "enable_tray_icon",
             "memory_only_sensitive",
-            "lock_enabled",
             "start_at_login",
             "relogin_banner_dismissed",
             "extensions_disabled_banner_dismissed_v2",
