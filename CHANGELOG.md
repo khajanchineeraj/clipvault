@@ -4,6 +4,8 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.11] — 2026-12-12
+
 ### Security
 
 - Preferences no longer turns the app lock off without the PIN. Turning it off now asks for the current PIN or password, and wrong tries count toward the unlock lockout; a new PIN can only be set after that. While ClipVault is locked, Preferences (from the menu or the tray) shows the unlock screen instead of opening. A damaged `lock.json` now shows a "Turn lock off" button on the lock screen, since no PIN can be checked against it. Forgot the PIN: stop ClipVault, delete `lock.json` and start it again (see SECURITY.md) (CV-20)
