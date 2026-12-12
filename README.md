@@ -99,6 +99,7 @@ gh attestation verify SHA256SUMS -R khajanchineeraj/clipvault --cert-identity "$
 sha256sum -c SHA256SUMS
 
 # 3) Optional: reproduce the .deb and compare the hash to SHA256SUMS
+#    (0.3.10 and older: run `umask 022` first; their build kept the clone's file modes)
 git clone https://github.com/khajanchineeraj/clipvault.git
 cd clipvault && git checkout "v${VERSION}"
 ./scripts/check_reproducible_deb.sh

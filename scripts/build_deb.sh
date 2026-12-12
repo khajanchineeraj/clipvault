@@ -3,7 +3,7 @@
 #
 # Determinism:
 #   - SOURCE_DATE_EPOCH from the last git commit (override allowed)
-#   - Normalized mtimes, root:root ownership, stable modes
+#   - Normalized mtimes, root:root ownership, explicit modes (not the umask's)
 #   - Strip __pycache__, .pyc (keep prebuilt data/icon-theme)
 #   - gzip -n for changelog; dpkg-deb gzip with --root-owner-group
 set -euo pipefail
@@ -178,9 +178,11 @@ chmod 755 "$DIST/DEBIAN/postinst"
 ) > "$DIST/DEBIAN/md5sums"
 chmod 644 "$DIST/DEBIAN/md5sums"
 
-# Normalize modes: dirs 755, files keep executable bit only when set
+# Normalize modes: dirs 755, files 644, then the intentional 755s below.
+# Copied files carry the checkout's modes, which follow the builder's umask
+# (0664 under umask 002), so set every mode explicitly (CV-24).
 find "$DIST" -type d -exec chmod 755 {} +
-# Re-apply intentional modes after find
+find "$DIST" -type f -exec chmod 644 {} +
 chmod 755 "$DIST/usr/bin/clipvault" "$DIST/usr/bin/clipvault-daemon" "$DIST/usr/bin/clipvault-tray" "$DIST/DEBIAN/postinst"
 chmod 644 "$DIST/DEBIAN/control" "$DIST/DEBIAN/md5sums"
 
