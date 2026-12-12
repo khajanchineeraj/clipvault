@@ -187,7 +187,7 @@ ClipVault **cannot** protect against attackers who:
 #### No App Lock
 
 - ClipVault has no PIN or password lock (the app lock was removed, CV-27). Anyone who can use your unlocked desktop session can open the history and change Preferences (for example turn off memory-only sensitive items or auto-clear, which affects later clips), so lock your screen when you step away
-- A leftover `lock.json` from an older version is deleted when the daemon starts; it locks nothing now. Going back to an older version after that starts with the lock off; set a PIN again in its Preferences if you want the lock
+- When the daemon starts, it tries to delete a leftover `lock.json` from an older version; it locks nothing now. If the delete fails, a warning is logged and the file stays, and an older version would start locked again until you delete the file by hand. Going back to an older version after a successful delete starts with the lock off; set a PIN again in its Preferences if you want the lock
 - History stays encrypted on disk; panic wipe and incognito are unchanged
 
 #### Panic Wipe
