@@ -249,13 +249,15 @@ class ClipVaultDaemon:
         if self.app and hasattr(self.app, "refresh_tray_recent"):
             GLib.idle_add(self.app.refresh_tray_recent)
 
-    def schedule_auto_clear_for_text(self, text: str):
-        """Called when pasting a sensitive item back to clipboard."""
+    def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
+        """Called when pasting a sensitive item back to clipboard.
+
+        ``marked`` is True for an item the user marked sensitive or a memory-only
+        item; it is cleared even when secret detection finds nothing in it.
+        """
         if self.config.auto_clear_seconds <= 0:
             return
-        is_sensitive, _ = self.secret_detector.is_sensitive(text)
-        # Also check if marked sensitive via memory store / storage flags handled by caller
-        if is_sensitive:
+        if marked or self.secret_detector.is_sensitive(text)[0]:
             self.auto_clear.schedule(AutoClearManager.hash_text(text))
 
     def _get_live_clipboard_hash(self):

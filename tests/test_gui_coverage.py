@@ -113,7 +113,7 @@ class FakeDaemon:
         self.incognito.enabled = False
         self.disabled += 1
 
-    def schedule_auto_clear_for_text(self, text: str):
+    def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
         self.cleared_texts.append(text)
 
     def panic_wipe(self):

@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from clipvault.autoclear import AutoClearManager
 from clipvault.config import Config
 from clipvault.crypto import CryptoManager
 from clipvault.daemon import ClipVaultDaemon
@@ -46,6 +47,17 @@ class TestDaemonIncognito(unittest.TestCase):
         secret = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12"
         self.daemon.schedule_auto_clear_for_text(secret)
         self.daemon.auto_clear.schedule.assert_called()
+
+    def test_schedule_auto_clear_for_marked_item_without_detected_secret(self):
+        """A pasted item marked sensitive is auto-cleared though detection finds nothing."""
+        self.daemon.schedule_auto_clear_for_text("plain meeting notes", marked=True)
+        self.daemon.auto_clear.schedule.assert_called_once_with(
+            AutoClearManager.hash_text("plain meeting notes")
+        )
+
+    def test_schedule_auto_clear_skips_plain_unmarked_text(self):
+        self.daemon.schedule_auto_clear_for_text("plain meeting notes")
+        self.daemon.auto_clear.schedule.assert_not_called()
 
     def test_schedule_auto_clear_skips_when_disabled(self):
         self.config.set("auto_clear_seconds", 0)
