@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **835** tests.
+Total: **837** tests.
 
 | Test | Description |
 |------|-------------|
@@ -271,6 +271,8 @@ Total: **835** tests.
 | `tests.test_daemon_full_coverage.TestDaemonMain.test_main_init_failure_removes_pid` | test main init failure removes pid |
 | `tests.test_daemon_full_coverage.TestDaemonMain.test_main_systemexit_passthrough` | test main systemexit passthrough |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_for_sensitive` | test schedule auto clear for sensitive |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_for_marked_item_without_detected_secret` | A pasted item marked sensitive is auto-cleared though detection finds nothing. |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_skips_plain_unmarked_text` | test schedule auto clear skips plain unmarked text |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_skips_when_disabled` | test schedule auto clear skips when disabled |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_enable_disable_incognito` | test enable disable incognito |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_live_clipboard_x11_path` | test clear live clipboard x11 path |
