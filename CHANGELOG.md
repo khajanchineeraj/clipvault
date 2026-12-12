@@ -12,6 +12,7 @@ All notable changes to ClipVault are documented in this file.
 
 ### Fixed
 
+- The `.deb` build no longer depends on the builder's umask. It copied file modes from the clone, so a rebuild on a machine with umask 002 had group-writable files and a different SHA-256 from the release. Every file is now 0644 (launchers and `postinst` 0755), and the reproducible-build check builds one copy from a group-writable clone. To reproduce 0.3.10 or older, run `umask 022` before the build (CV-24)
 - A second daemon that finds one already running now exits with status 3, which the user unit treats as a clean exit. Before, the unit restarted every 5 seconds while a daemon started outside it kept running (CV-17)
 
 ## [0.3.10] — 2026-12-10

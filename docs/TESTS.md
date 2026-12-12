@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **933** tests.
+Total: **934** tests.
 
 | Test | Description |
 |------|-------------|
@@ -283,6 +283,7 @@ Total: **933** tests.
 | `tests.test_deb_desktop_entries.TestDebBuildScriptNoLegacySymlink.test_build_deb_ships_only_app_id_desktop` | test build deb ships only app id desktop |
 | `tests.test_deb_desktop_entries.TestDebBuildScriptNoLegacySymlink.test_debian_install_lists_only_canonical` | test debian install lists only canonical |
 | `tests.test_deb_desktop_entries.TestDebBuildScriptNoLegacySymlink.test_flatpak_and_snap_install_only_canonical` | test flatpak and snap install only canonical |
+| `tests.test_deb_file_modes.TestDebFileModes.test_group_writable_checkout_gives_0644_and_0755_only` | test group writable checkout gives 0644 and 0755 only |
 | `tests.test_desktop_cleanup.TestLooksLikeOurs.test_symlink_to_canonical` | test symlink to canonical |
 | `tests.test_desktop_cleanup.TestLooksLikeOurs.test_our_file_content` | test our file content |
 | `tests.test_desktop_cleanup.TestLooksLikeOurs.test_foreign_file_left_alone_heuristic` | test foreign file left alone heuristic |
