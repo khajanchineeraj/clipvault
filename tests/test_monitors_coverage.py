@@ -410,11 +410,14 @@ class TestWaylandMonitorCoverage(unittest.TestCase):
 
     def test_set_clipboard_image_and_text_errors(self):
         mon = WaylandClipboardMonitor()
-        with mock.patch(
-            "clipvault.wayland_monitor.subprocess.run",
-            side_effect=RuntimeError("fail"),
+        with (
+            mock.patch(
+                "clipvault.wayland_monitor.subprocess.run",
+                side_effect=RuntimeError("fail"),
+            ),
+            mock.patch("clipvault.wl_copy.subprocess.Popen", side_effect=RuntimeError("fail")),
         ):
-            mon.set_clipboard_text("x")
+            self.assertIsNone(mon.set_clipboard_text("x"))
             # last_text / last_image_hash are assigned before subprocess runs
             self.assertEqual(mon.last_text, "x")
             mon.set_clipboard_image(b"png")

@@ -8,6 +8,8 @@ import threading
 import time
 from collections.abc import Callable
 
+from .wl_copy import WlCopyPaster
+
 logger = logging.getLogger(__name__)
 
 # Sentinel printed by the --watch helper so we know to re-fetch full content.
@@ -32,6 +34,7 @@ class WaylandClipboardMonitor:
         self.on_image = on_image
         self.last_text = None
         self.last_image_hash = None
+        self._paster = WlCopyPaster()
         self._monitoring = False
         self._text_process = None
         self._image_process = None
@@ -214,13 +217,16 @@ class WaylandClipboardMonitor:
             logger.info("Wayland clipboard monitoring resumed")
 
     def set_clipboard_text(self, text: str):
-        """Set clipboard to text content."""
-        try:
-            self.last_text = text
-            subprocess.run(["wl-copy"], input=text.encode(), check=True)
+        """Paste ``text``; return an owner token for auto-clear (None on failure)."""
+        self.last_text = text
+        proc = self._paster.paste_text(text)
+        if proc is not None:
             logger.debug("Clipboard text set (%d chars)", len(text))
-        except Exception as e:
-            logger.error(f"Failed to set clipboard text: {e}")
+        return proc
+
+    def clear_if_owned(self, owner) -> str:
+        """Auto-clear hook: withdraw our paste only if it is still on the clipboard."""
+        return self._paster.release(owner)
 
     def set_clipboard_image(self, image_data: bytes):
         """Set clipboard to image content."""

@@ -140,6 +140,7 @@ class ClipVaultDaemon:
             get_clipboard_hash=self._get_live_clipboard_hash,
             clear_clipboard=self._clear_live_clipboard,
             on_countdown=self._on_clear_countdown,
+            clear_if_owned=self._clear_if_owned,
         )
 
         # GUI
@@ -197,6 +198,8 @@ class ClipVaultDaemon:
     # ---- capture ----
 
     def _on_text_captured(self, text: str, password_manager_hint: bool = False):
+        # Any new clipboard content cancels a pending clear of older content (CV-28).
+        self.auto_clear.notice_clipboard_change(AutoClearManager.hash_text(text))
         # Defense in depth: never persist PNG/binary clipboard payloads as text
         if text and (
             text.startswith("\x89PNG") or "\x00" in text[:64] or text.startswith("PNG\r\n")
@@ -233,7 +236,7 @@ class ClipVaultDaemon:
 
     def _on_image_captured(self, data: bytes, format: str):
         try:
-            AutoClearManager.hash_content(data)
+            self.auto_clear.notice_clipboard_change(AutoClearManager.hash_content(data))
             # Images are not auto-flagged sensitive unless memory-only forced somehow
             added = self.storage.add_image(data, format)
             if added:
@@ -249,16 +252,23 @@ class ClipVaultDaemon:
         if self.app and hasattr(self.app, "refresh_tray_recent"):
             GLib.idle_add(self.app.refresh_tray_recent)
 
-    def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
+    def schedule_auto_clear_for_text(self, text: str, marked: bool = False, owner=None):
         """Called when pasting a sensitive item back to clipboard.
 
         ``marked`` is True for an item the user marked sensitive or a memory-only
         item; it is cleared even when secret detection finds nothing in it.
+        ``owner`` is the token ``monitor.set_clipboard_text`` returned for this
+        paste, so the clear can remove our paste without touching a newer copy.
         """
         if self.config.auto_clear_seconds <= 0:
             return
         if marked or self.secret_detector.is_sensitive(text)[0]:
-            self.auto_clear.schedule(AutoClearManager.hash_text(text))
+            self.auto_clear.schedule(AutoClearManager.hash_text(text), owner=owner)
+
+    def _clear_if_owned(self, owner):
+        """Auto-clear hook for our own pastes; None when the monitor cannot tell."""
+        clear = getattr(self.monitor, "clear_if_owned", None)
+        return clear(owner) if clear else None
 
     def _get_live_clipboard_hash(self):
         """Best-effort current clipboard content hash."""
@@ -273,8 +283,11 @@ class ClipVaultDaemon:
                 )
                 if r.returncode == 0 and r.stdout:
                     return AutoClearManager.hash_content(r.stdout)
-            # GTK path is async; return None if we can't sync-read
-            return None
+                return None
+            # X11 / GTK monitor: read through the main loop (CV-28).
+            read = getattr(self.monitor, "read_text_blocking", None)
+            text = read() if read else None
+            return AutoClearManager.hash_text(text) if text else None
         except Exception:
             return None
 
@@ -284,6 +297,9 @@ class ClipVaultDaemon:
                 import subprocess
 
                 subprocess.run(["wl-copy", "--clear"], check=False, timeout=2)
+            elif hasattr(self.monitor, "clear_clipboard_blocking"):
+                # GTK calls must run on the main loop; auto-clear fires on a timer thread.
+                self.monitor.clear_clipboard_blocking()
             elif hasattr(self.monitor, "set_clipboard_text"):
                 self.monitor.set_clipboard_text("")
         except Exception as e:

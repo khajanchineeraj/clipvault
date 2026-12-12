@@ -59,10 +59,19 @@ class TestGnomeShellClipboardMonitor(unittest.TestCase):
         self.assertFalse(self.mon.ingest_image_b64(base64.b64encode(raw).decode()))
 
     def test_set_clipboard_text_calls_wl_copy(self):
-        with mock.patch("clipvault.gnome_monitor.subprocess.run") as run:
-            self.mon.set_clipboard_text("hello")
-            run.assert_called()
+        with mock.patch("clipvault.wl_copy.subprocess.Popen") as popen:
+            owner = self.mon.set_clipboard_text("hello")
+        popen.assert_called_once()
+        self.assertEqual(popen.call_args.args[0], ["wl-copy", "--foreground"])
+        popen.return_value.stdin.write.assert_called_once_with(b"hello")
+        self.assertIs(owner, popen.return_value)
         self.assertEqual(self.mon.last_text, "hello")
+
+    def test_clear_if_owned_releases_through_the_paster(self):
+        self.mon._paster = mock.Mock()
+        self.mon._paster.release.return_value = "lost"
+        self.assertEqual(self.mon.clear_if_owned("proc"), "lost")
+        self.mon._paster.release.assert_called_once_with("proc")
 
     def test_stop(self):
         self.mon.start()

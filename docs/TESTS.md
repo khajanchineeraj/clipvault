@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **838** tests.
+Total: **876** tests.
 
 | Test | Description |
 |------|-------------|
@@ -19,6 +19,17 @@ Total: **838** tests.
 | `tests.test_autoclear.TestAutoClearManager.test_cancel_prevents_clear` | test cancel prevents clear |
 | `tests.test_autoclear.TestAutoClearManager.test_reschedule_replaces_previous` | test reschedule replaces previous |
 | `tests.test_autoclear.TestAutoClearManager.test_countdown_callback` | test countdown callback |
+| `tests.test_autoclear.TestOwnedPasteClear.test_lost_ownership_never_clears_even_with_matching_content` | Another app copied since our paste: its copy must survive. |
+| `tests.test_autoclear.TestOwnedPasteClear.test_owner_cleared_needs_no_read_or_clear` | test owner cleared needs no read or clear |
+| `tests.test_autoclear.TestOwnedPasteClear.test_released_and_gone_is_reported_cleared` | test released and gone is reported cleared |
+| `tests.test_autoclear.TestOwnedPasteClear.test_released_but_other_content_is_left_alone` | test released but other content is left alone |
+| `tests.test_autoclear.TestOwnedPasteClear.test_released_but_still_present_is_cleared` | A clipboard manager kept a copy after we stopped serving it. |
+| `tests.test_autoclear.TestOwnedPasteClear.test_unknown_or_failing_owner_check_falls_back_to_content_check` | test unknown or failing owner check falls back to content check |
+| `tests.test_autoclear.TestOwnedPasteClear.test_without_owner_uses_content_check` | test without owner uses content check |
+| `tests.test_autoclear.TestOwnedPasteClear.test_read_failure_after_release_skips` | test read failure after release skips |
+| `tests.test_autoclear.TestClipboardChangeNotice.test_other_content_cancels` | test other content cancels |
+| `tests.test_autoclear.TestClipboardChangeNotice.test_same_content_keeps_the_timer` | test same content keeps the timer |
+| `tests.test_autoclear.TestClipboardChangeNotice.test_nothing_pending_is_a_no_op` | test nothing pending is a no op |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_enable_disable_round_trip` | test enable disable round trip |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_removes_legacy_autostart_names` | test removes legacy autostart names |
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_mirror_runs_autostart_mode` | test systemd mirror runs autostart mode |
@@ -276,6 +287,12 @@ Total: **838** tests.
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_schedule_auto_clear_skips_when_disabled` | test schedule auto clear skips when disabled |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_enable_disable_incognito` | test enable disable incognito |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_live_clipboard_x11_path` | test clear live clipboard x11 path |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_live_clipboard_x11_without_main_loop_helper` | test clear live clipboard x11 without main loop helper |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_x11_reads_the_live_clipboard_through_the_monitor` | CV-28: on X11 the read returned None, so auto-clear never fired. |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_wayland_read_failure_does_not_fall_back` | test wayland read failure does not fall back |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_if_owned_routes_to_the_monitor` | test clear if owned routes to the monitor |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_paste_passes_its_owner_to_the_timer` | test paste passes its owner to the timer |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_captures_cancel_a_clear_of_older_content` | CV-28: copying something new cancels the pending clear of the old secret. |
 | `tests.test_daemon_single_instance.TestDaemonSingleInstance.test_main_claims_pid_before_constructing_daemon` | test main claims pid before constructing daemon |
 | `tests.test_daemon_single_instance.TestDaemonSingleInstance.test_start_kills_tray_on_pid_conflict` | test start kills tray on pid conflict |
 | `tests.test_deb_desktop_entries.TestDebDesktopEntries.test_exactly_one_visible_applications_desktop` | test exactly one visible applications desktop |
@@ -356,6 +373,7 @@ Total: **838** tests.
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_image_formats` | test image formats |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_image_b64` | test ingest image b64 |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_set_clipboard_text_calls_wl_copy` | test set clipboard text calls wl copy |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_clear_if_owned_releases_through_the_paster` | test clear if owned releases through the paster |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_stop` | test stop |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_on_text_without_pm_hint` | test on text without pm hint |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_image_format_default_and_xml_svg` | test image format default and xml svg |
@@ -474,6 +492,18 @@ Total: **838** tests.
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_stale_texture_read_ignored_after_gen_bump` | In-flight reads from a previous clipboard owner must not fire on_image. |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_set_clipboard_text_bumps_generation` | test set clipboard text bumps generation |
 | `tests.test_monitor.TestClipboardMonitorHelpers.test_set_clipboard_text_noop_without_clipboard` | test set clipboard text noop without clipboard |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_set_clipboard_text_returns_its_provider_as_owner` | test set clipboard text returns its provider as owner |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_if_owned_clears_our_paste` | test clear if owned clears our paste |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_if_owned_leaves_a_newer_copy` | test clear if owned leaves a newer copy |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_if_owned_without_clipboard` | test clear if owned without clipboard |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_from_worker_thread` | test call on main loop from worker thread |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_reraises_errors` | test call on main loop reraises errors |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_times_out_without_a_loop` | test call on main loop times out without a loop |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_reads_through_the_main_loop` | test read text blocking reads through the main loop |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_failures_return_none` | test read text blocking failures return none |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_times_out` | test read text blocking times out |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_refuses_main_thread_and_no_clipboard` | test read text blocking refuses main thread and no clipboard |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_clipboard_blocking_sets_empty_text` | test clear clipboard blocking sets empty text |
 | `tests.test_monitors_coverage.TestMonitorCoverage.test_start_stop_no_display` | test start stop no display |
 | `tests.test_monitors_coverage.TestMonitorCoverage.test_start_already_monitoring` | test start already monitoring |
 | `tests.test_monitors_coverage.TestMonitorCoverage.test_start_no_clipboard` | test start no clipboard |
@@ -832,6 +862,7 @@ Total: **838** tests.
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_watch_mark_constant` | test watch mark constant |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_spawn_watch_args` | test spawn watch args |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_set_clipboard_text` | test set clipboard text |
+| `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_clear_if_owned_releases_through_the_paster` | test clear if owned releases through the paster |
 | `tests.test_whats_new.TestWhatsNew.test_load_bundled_mentions_version` | test load bundled mentions version |
 | `tests.test_whats_new.TestWhatsNew.test_fresh_install_does_not_show_notice` | test fresh install does not show notice |
 | `tests.test_whats_new.TestWhatsNew.test_upgrade_shows_until_seen` | test upgrade shows until seen |
@@ -844,3 +875,10 @@ Total: **838** tests.
 | `tests.test_whats_new.TestWhatsNewEdges.test_none_config_is_quiet` | test none config is quiet |
 | `tests.test_whats_new.TestWhatsNewEdges.test_new_dir_without_marker_writes_marker_and_stays_quiet` | If Config could not write the marker, the notice path still treats a |
 | `tests.test_whats_new.TestWhatsNewEdges.test_unreadable_marker_counts_as_the_running_version` | test unreadable marker counts as the running version |
+| `tests.test_wl_copy.TestWlCopyPaster.test_paste_starts_foreground_wl_copy_and_feeds_text` | test paste starts foreground wl copy and feeds text |
+| `tests.test_wl_copy.TestWlCopyPaster.test_paste_failure_returns_none` | test paste failure returns none |
+| `tests.test_wl_copy.TestWlCopyPaster.test_release_of_exited_process_means_another_app_copied` | wl-copy exits once another app copies: never clear in that case. |
+| `tests.test_wl_copy.TestWlCopyPaster.test_release_stops_the_process_still_serving_our_paste` | test release stops the process still serving our paste |
+| `tests.test_wl_copy.TestWlCopyPaster.test_release_kills_a_process_that_ignores_terminate` | test release kills a process that ignores terminate |
+| `tests.test_wl_copy.TestWlCopyPaster.test_finished_processes_are_reaped_on_the_next_paste` | test finished processes are reaped on the next paste |
+| `tests.test_wl_copy.TestWlCopyPaster.test_default_popen_is_subprocess` | test default popen is subprocess |

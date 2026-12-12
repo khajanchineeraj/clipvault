@@ -5,11 +5,48 @@ import gi
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 import logging
+import threading
 from collections.abc import Callable
 
-from gi.repository import Gdk, GdkPixbuf
+from gi.repository import Gdk, GdkPixbuf, GLib
+
+from .autoclear import OWNED_CLEARED, OWNED_LOST
 
 logger = logging.getLogger(__name__)
+
+
+# How long the auto-clear timer thread waits for the GTK main loop (CV-28).
+MAIN_LOOP_WAIT_SECONDS = 2.0
+
+
+def call_on_main_loop(fn: Callable, timeout: float = MAIN_LOOP_WAIT_SECONDS):
+    """Run ``fn`` on the GLib main loop and return its result.
+
+    GTK clipboard calls must run on the main thread, but auto-clear fires on a
+    timer thread. Returns None if the main loop does not run ``fn`` in time.
+    On the main thread itself ``fn`` runs directly.
+    """
+    if threading.current_thread() is threading.main_thread():
+        return fn()
+    done = threading.Event()
+    box: dict = {}
+
+    def run():
+        try:
+            box["value"] = fn()
+        except Exception as e:
+            box["error"] = e
+        finally:
+            done.set()
+        return False
+
+    GLib.idle_add(run)
+    if not done.wait(timeout):
+        logger.warning("Clipboard call timed out waiting for the main loop")
+        return None
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
 
 
 class ClipboardMonitor:
@@ -224,8 +261,59 @@ class ClipboardMonitor:
         # Invalidate in-flight reads from the previous owner before we paste back.
         self._clipboard_gen += 1
         self.last_text = text
-        self.clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
+        provider = Gdk.ContentProvider.new_for_value(text)
+        self.clipboard.set_content(provider)
         logger.debug("Clipboard text set (%d chars)", len(text))
+        # Owner token for auto-clear: the clipboard holds our paste while
+        # get_content() still returns this provider (CV-28).
+        return provider
+
+    def clear_if_owned(self, owner) -> str | None:
+        """Auto-clear hook: clear only while the clipboard still holds our paste."""
+
+        def check_and_clear():
+            if not self.clipboard or self.clipboard.get_content() is not owner:
+                return OWNED_LOST
+            self.set_clipboard_text("")
+            return OWNED_CLEARED
+
+        return call_on_main_loop(check_and_clear)
+
+    def read_text_blocking(self, timeout: float = MAIN_LOOP_WAIT_SECONDS) -> str | None:
+        """Read the clipboard text from a non-main thread (None if unreadable).
+
+        Used by auto-clear on X11, where no ``wl-paste`` exists (CV-28). Returns
+        None on the main thread, which must never block on its own loop.
+        """
+        if not self.clipboard or threading.current_thread() is threading.main_thread():
+            return None
+        done = threading.Event()
+        box: dict = {}
+
+        def on_read(clipboard, result):
+            try:
+                box["text"] = clipboard.read_text_finish(result)
+            except Exception as e:
+                logger.debug("Clipboard read for auto-clear failed: %s", e)
+            finally:
+                done.set()
+
+        def start():
+            try:
+                self.clipboard.read_text_async(None, on_read)
+            except Exception as e:
+                logger.debug("Clipboard read for auto-clear failed: %s", e)
+                done.set()
+            return False
+
+        GLib.idle_add(start)
+        if not done.wait(timeout):
+            return None
+        return box.get("text")
+
+    def clear_clipboard_blocking(self) -> None:
+        """Clear the clipboard from a non-main thread via the main loop."""
+        call_on_main_loop(lambda: self.set_clipboard_text(""))
 
     def set_clipboard_image(self, image_data: bytes):
         """Set clipboard to image content.

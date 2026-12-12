@@ -114,7 +114,7 @@ class FakeDaemon:
         self.incognito.enabled = False
         self.disabled += 1
 
-    def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
+    def schedule_auto_clear_for_text(self, text: str, marked: bool = False, owner=None):
         self.cleared_texts.append(text)
         self.clear_calls.append((text, marked))
 
@@ -133,7 +133,7 @@ class FakeAutoClear:
     def __init__(self):
         self.scheduled = []
 
-    def schedule(self, h):
+    def schedule(self, h, owner=None):
         self.scheduled.append(h)
 
     def set_timeout(self, secs):
