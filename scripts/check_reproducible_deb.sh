@@ -24,11 +24,12 @@ mkdir -p "$A" "$B"
 
 # Copy the working tree into $1: tracked files (with uncommitted edits) and
 # untracked files that are not ignored, as a direct build would see them.
-# Tracked files deleted in the working tree are left out.
+# Tracked files deleted in the working tree are left out; symlinks are kept
+# even when dangling.
 copy_checkout() {
   mkdir -p "$1"
   git ls-files -z --cached --others --exclude-standard \
-    | while IFS= read -r -d '' f; do if [[ -e "$f" ]]; then printf '%s\0' "$f"; fi; done \
+    | while IFS= read -r -d '' f; do if [[ -e "$f" || -L "$f" ]]; then printf '%s\0' "$f"; fi; done \
     | tar --null -T - -cf - | tar -xf - -C "$1"
 }
 copy_checkout "$WORKDIR/src-a"
