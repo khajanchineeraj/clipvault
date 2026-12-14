@@ -57,6 +57,19 @@ class TestWlCopyPaster(unittest.TestCase):
         proc.kill.assert_not_called()
         self.assertEqual(paster._procs, [])
 
+    def test_release_all_stops_every_paste_before_a_panic_clear(self):
+        """CodeRabbit on PR #60: a pending paste must not publish after Panic Wipe."""
+        live, stuck, done = _proc(), _proc(), _proc(alive=False)
+        stuck.wait.side_effect = [subprocess.TimeoutExpired("wl-copy", 2), 0]
+        paster = WlCopyPaster(popen=mock.Mock(side_effect=[live, stuck, done]))
+        for text in ("a", "b", "c"):
+            paster.paste_text(text)
+        paster.release_all()
+        live.terminate.assert_called_once_with()
+        stuck.kill.assert_called_once_with()
+        done.terminate.assert_not_called()
+        self.assertEqual(paster._procs, [])
+
     def test_release_kills_a_process_that_ignores_terminate(self):
         proc = _proc()
         proc.wait.side_effect = [subprocess.TimeoutExpired("wl-copy", 2), 0]

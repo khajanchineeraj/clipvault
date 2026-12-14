@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **892** tests.
+Total: **902** tests.
 
 | Test | Description |
 |------|-------------|
@@ -37,6 +37,11 @@ Total: **892** tests.
 | `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_owned_paste_without_ownership_hook_cancels` | test owned paste without ownership hook cancels |
 | `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_a_reschedule_during_the_check_is_not_cancelled` | test a reschedule during the check is not cancelled |
 | `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_a_cancel_during_the_check_stays_cancelled` | test a cancel during the check stays cancelled |
+| `tests.test_autoclear.TestScheduleGenerations.test_ownerless_reschedule_during_the_check_is_not_cancelled` | An image notice racing a newer sensitive text capture (both ownerless). |
+| `tests.test_autoclear.TestScheduleGenerations.test_a_timer_that_fired_for_an_older_schedule_does_nothing` | test a timer that fired for an older schedule does nothing |
+| `tests.test_autoclear.TestScheduleGenerations.test_stale_capture_does_not_replace_the_clear_of_our_live_paste` | A sensitive capture read before our paste would schedule without an owner. |
+| `tests.test_autoclear.TestScheduleGenerations.test_capture_replaces_the_clear_once_our_paste_is_gone` | test capture replaces the clear once our paste is gone |
+| `tests.test_autoclear.TestScheduleGenerations.test_a_reschedule_during_the_ownership_check_wins` | test a reschedule during the ownership check wins |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_enable_disable_round_trip` | test enable disable round trip |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_removes_legacy_autostart_names` | test removes legacy autostart names |
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_mirror_runs_autostart_mode` | test systemd mirror runs autostart mode |
@@ -278,6 +283,8 @@ Total: **892** tests.
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_incognito_status_and_extension_hint` | test incognito status and extension hint |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_sync_incognito_ui_enabled_label` | test sync incognito ui enabled label |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_wipe` | test panic wipe |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_clear_stops_our_pastes_before_clearing` | CodeRabbit on PR #60: no pending paste may publish after Panic Wipe. |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_clear_still_clears_if_stopping_pastes_fails` | test panic clear still clears if stopping pastes fails |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_ensure_login_autostart` | test ensure login autostart |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_handle_signal` | test handle signal |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_start_happy_path` | test start happy path |
@@ -383,6 +390,7 @@ Total: **892** tests.
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_image_b64` | test ingest image b64 |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_set_clipboard_text_calls_wl_copy` | test set clipboard text calls wl copy |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_owns_asks_the_paster` | test owns asks the paster |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_release_all_pastes_asks_the_paster` | test release all pastes asks the paster |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_clear_if_owned_releases_through_the_paster` | test clear if owned releases through the paster |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_stop` | test stop |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_on_text_without_pm_hint` | test on text without pm hint |
@@ -877,6 +885,7 @@ Total: **892** tests.
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_spawn_watch_args` | test spawn watch args |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_set_clipboard_text` | test set clipboard text |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_owns_asks_the_paster` | test owns asks the paster |
+| `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_release_all_pastes_asks_the_paster` | test release all pastes asks the paster |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_clear_if_owned_releases_through_the_paster` | test clear if owned releases through the paster |
 | `tests.test_whats_new.TestWhatsNew.test_load_bundled_mentions_version` | test load bundled mentions version |
 | `tests.test_whats_new.TestWhatsNew.test_fresh_install_does_not_show_notice` | test fresh install does not show notice |
@@ -895,6 +904,7 @@ Total: **892** tests.
 | `tests.test_wl_copy.TestWlCopyPaster.test_paste_failure_returns_none` | test paste failure returns none |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_of_exited_process_means_another_app_copied` | wl-copy exits once another app copies: never clear in that case. |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_stops_the_process_still_serving_our_paste` | test release stops the process still serving our paste |
+| `tests.test_wl_copy.TestWlCopyPaster.test_release_all_stops_every_paste_before_a_panic_clear` | CodeRabbit on PR #60: a pending paste must not publish after Panic Wipe. |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_kills_a_process_that_ignores_terminate` | test release kills a process that ignores terminate |
 | `tests.test_wl_copy.TestWlCopyPaster.test_finished_processes_are_reaped_on_the_next_paste` | test finished processes are reaped on the next paste |
 | `tests.test_wl_copy.TestWlCopyPaster.test_default_popen_is_subprocess` | test default popen is subprocess |

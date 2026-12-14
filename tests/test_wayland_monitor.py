@@ -112,6 +112,12 @@ class TestWaylandMonitorUnit(unittest.TestCase):
         self.assertTrue(mon.owns("proc"))
         mon._paster.owns.assert_called_once_with("proc")
 
+    def test_release_all_pastes_asks_the_paster(self):
+        mon = WaylandClipboardMonitor()
+        mon._paster = mock.Mock()
+        mon.release_all_pastes()
+        mon._paster.release_all.assert_called_once_with()
+
     def test_clear_if_owned_releases_through_the_paster(self):
         mon = WaylandClipboardMonitor()
         mon._paster = mock.Mock()

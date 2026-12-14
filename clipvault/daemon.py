@@ -313,6 +313,17 @@ class ClipVaultDaemon:
         except Exception as e:
             logger.error(f"Clear clipboard failed: {e}")
 
+    def _panic_clear_clipboard(self):
+        """Panic Wipe: stop our own pastes first, so none publishes after the clear."""
+        self.auto_clear.cancel()
+        release_all = getattr(self.monitor, "release_all_pastes", None)
+        if release_all:
+            try:
+                release_all()
+            except Exception as e:
+                logger.error(f"Stopping our clipboard pastes failed: {e}")
+        self._clear_live_clipboard()
+
     def _on_clear_countdown(self, remaining: int):
         # Forward to GUI if window exists
         if self.app and self.app.window:
@@ -385,7 +396,7 @@ class ClipVaultDaemon:
             crypto_manager=self.crypto,
             keyring_manager=self.keyring,
             memory_store=self.memory_store,
-            clear_clipboard=self._clear_live_clipboard,
+            clear_clipboard=self._panic_clear_clipboard,
         )
         results = wipe.wipe()
         # Re-init empty storage with new key

@@ -56,6 +56,9 @@ class AutoClearManager:
         self._target_hash: str | None = None
         self._owner: object | None = None
         self._remaining: int = 0
+        # Bumped on every schedule and cancel, so a check that dropped the lock
+        # (or a timer that already fired) can tell its clear was replaced.
+        self._generation = 0
         self._lock = threading.Lock()
 
     @staticmethod
@@ -81,7 +84,19 @@ class AutoClearManager:
             content_hash: Hash of the sensitive content now on the clipboard
             owner: Token from the monitor when ClipVault pasted the item itself
                 (see ``clear_if_owned``); None for content another app copied
+
+        A capture (``owner`` None) does not replace the clear of our own paste
+        while that paste still owns the clipboard: the capture is stale.
         """
+        if owner is None:
+            with self._lock:
+                live_owner = self._owner
+                generation = self._generation
+            if live_owner is not None and self._still_owns(live_owner):
+                with self._lock:
+                    if self._generation == generation:
+                        logger.debug("Auto-clear kept for our paste: capture is stale")
+                        return
         with self._lock:
             self._cancel_unlocked()
 
@@ -91,8 +106,11 @@ class AutoClearManager:
             self._target_hash = content_hash
             self._owner = owner
             self._remaining = self.timeout_seconds
+            self._generation += 1
 
-            self._timer = threading.Timer(self.timeout_seconds, self._fire)
+            self._timer = threading.Timer(
+                self.timeout_seconds, self._fire, kwargs={"generation": self._generation}
+            )
             self._timer.daemon = True
             self._timer.start()
 
@@ -114,11 +132,12 @@ class AutoClearManager:
             if self._target_hash is None or content_hash == self._target_hash:
                 return
             owner = self._owner
+            generation = self._generation
         if owner is not None and self._still_owns(owner):
             logger.debug("Auto-clear kept: our paste still owns the clipboard")
             return
         with self._lock:
-            if self._owner is not owner or self._target_hash in (None, content_hash):
+            if self._generation != generation:
                 return  # rescheduled or cancelled meanwhile
             self._cancel_unlocked()
             # Under the lock, so a countdown tick cannot show the old time after this.
@@ -141,6 +160,7 @@ class AutoClearManager:
             self._cancel_unlocked()
 
     def _cancel_unlocked(self):
+        self._generation += 1
         if self._timer:
             self._timer.cancel()
             self._timer = None
@@ -172,9 +192,15 @@ class AutoClearManager:
         if self.on_countdown:
             self.on_countdown(self.timeout_seconds)
 
-    def _fire(self):
-        """Called when timeout expires; clear only if clipboard still holds same item."""
+    def _fire(self, generation: int | None = None):
+        """Called when timeout expires; clear only if clipboard still holds same item.
+
+        ``generation`` is the schedule this timer was started for: a timer that
+        fired just as a newer paste was scheduled must not take that paste's clear.
+        """
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return
             target = self._target_hash
             owner = self._owner
             self._timer = None

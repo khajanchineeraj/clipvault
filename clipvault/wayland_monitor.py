@@ -232,6 +232,10 @@ class WaylandClipboardMonitor:
         """Auto-clear hook: withdraw our paste only if it is still on the clipboard."""
         return self._paster.release(owner)
 
+    def release_all_pastes(self) -> None:
+        """Panic Wipe: stop every paste we still serve or are about to publish."""
+        self._paster.release_all()
+
     def set_clipboard_image(self, image_data: bytes):
         """Set clipboard to image content."""
         try:

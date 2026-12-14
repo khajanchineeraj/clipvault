@@ -73,6 +73,11 @@ class TestGnomeShellClipboardMonitor(unittest.TestCase):
         self.assertFalse(self.mon.owns("proc"))
         self.mon._paster.owns.assert_called_once_with("proc")
 
+    def test_release_all_pastes_asks_the_paster(self):
+        self.mon._paster = mock.Mock()
+        self.mon.release_all_pastes()
+        self.mon._paster.release_all.assert_called_once_with()
+
     def test_clear_if_owned_releases_through_the_paster(self):
         self.mon._paster = mock.Mock()
         self.mon._paster.release.return_value = "lost"

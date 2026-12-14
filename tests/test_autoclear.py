@@ -291,5 +291,79 @@ class TestStaleCaptureAndCountdownReset(unittest.TestCase):
         self.assertEqual(self.countdowns, [30])  # nothing pending: no extra reset
 
 
+class TestScheduleGenerations(unittest.TestCase):
+    """CodeRabbit's second review of PR #60: a check or a timer that started
+    before a newer schedule must not cancel or take that newer clear."""
+
+    def tearDown(self):
+        self.mgr.cancel()
+
+    def test_ownerless_reschedule_during_the_check_is_not_cancelled(self):
+        """An image notice racing a newer sensitive text capture (both ownerless)."""
+        self.mgr = AutoClearManager(timeout_seconds=30)
+        self.mgr.schedule("text-a")
+        real_lock = self.mgr._lock
+        mgr = self.mgr
+
+        class _ReplaceOnSecondEntry:
+            entries = 0
+
+            def __enter__(self):
+                type(self).entries += 1
+                if type(self).entries == 2:
+                    mgr._lock = real_lock
+                    mgr.schedule("text-c")  # newer capture lands between the checks
+                return real_lock.__enter__()
+
+            def __exit__(self, *exc):
+                return real_lock.__exit__(*exc)
+
+        self.mgr._lock = _ReplaceOnSecondEntry()
+        self.mgr.notice_clipboard_change("image-b")
+        self.mgr._lock = real_lock
+        self.assertTrue(self.mgr.is_active())
+        self.assertEqual(self.mgr._target_hash, "text-c")
+
+    def test_a_timer_that_fired_for_an_older_schedule_does_nothing(self):
+        cleared = []
+        self.mgr = AutoClearManager(
+            timeout_seconds=30,
+            get_clipboard_hash=lambda: "paste-2",
+            clear_clipboard=lambda: cleared.append(True),
+        )
+        self.mgr.schedule("paste-1")
+        old = self.mgr._generation
+        self.mgr.schedule("paste-2")
+        self.mgr._fire(generation=old)  # the old timer was already running
+        self.assertEqual(cleared, [])
+        self.assertTrue(self.mgr.is_active())
+        self.assertEqual(self.mgr._target_hash, "paste-2")
+
+    def test_stale_capture_does_not_replace_the_clear_of_our_live_paste(self):
+        """A sensitive capture read before our paste would schedule without an owner."""
+        self.mgr = AutoClearManager(timeout_seconds=30, still_owned=lambda owner: True)
+        self.mgr.schedule("our-paste", owner="proc")
+        self.mgr.schedule("stale-capture")
+        self.assertEqual(self.mgr._target_hash, "our-paste")
+        self.assertEqual(self.mgr._owner, "proc")
+
+    def test_capture_replaces_the_clear_once_our_paste_is_gone(self):
+        self.mgr = AutoClearManager(timeout_seconds=30, still_owned=lambda owner: False)
+        self.mgr.schedule("our-paste", owner="proc")
+        self.mgr.schedule("new-secret")
+        self.assertEqual(self.mgr._target_hash, "new-secret")
+        self.assertIsNone(self.mgr._owner)
+
+    def test_a_reschedule_during_the_ownership_check_wins(self):
+        def still_owned(owner):
+            self.mgr.schedule("paste-2", owner="proc-2")
+            return True
+
+        self.mgr = AutoClearManager(timeout_seconds=30, still_owned=still_owned)
+        self.mgr.schedule("paste-1", owner="proc-1")
+        self.mgr.schedule("capture")
+        self.assertEqual(self.mgr._target_hash, "capture")
+
+
 if __name__ == "__main__":
     unittest.main()

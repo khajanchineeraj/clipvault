@@ -66,6 +66,18 @@ class WlCopyPaster:
         self._forget(proc)
         return OWNED_RELEASED
 
+    def release_all(self) -> None:
+        """Stop every paste we still run, so none can publish after a Panic Wipe."""
+        for proc in list(self._procs):
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=_WAIT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=_WAIT_SECONDS)
+        self._procs = []
+
     def _forget(self, proc) -> None:
         if proc in self._procs:
             self._procs.remove(proc)
