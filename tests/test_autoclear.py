@@ -210,5 +210,86 @@ class TestClipboardChangeNotice(unittest.TestCase):
         self.assertFalse(self.mgr.is_active())
 
 
+class TestStaleCaptureAndCountdownReset(unittest.TestCase):
+    """CodeRabbit on PR #60: a capture read before our paste must not cancel its
+    clear while our paste still owns the clipboard, and a cancel resets the hint."""
+
+    def setUp(self):
+        self.countdowns = []
+        self.owned = True
+        self.checked = []
+
+        def still_owned(owner):
+            self.checked.append(owner)
+            if isinstance(self.owned, Exception):
+                raise self.owned
+            return self.owned
+
+        self.mgr = AutoClearManager(
+            timeout_seconds=30,
+            on_countdown=self.countdowns.append,
+            still_owned=still_owned,
+        )
+
+    def tearDown(self):
+        self.mgr.cancel()
+
+    def test_stale_capture_keeps_the_clear_while_we_own_the_clipboard(self):
+        self.mgr.schedule("secret", owner="paste")
+        self.mgr.notice_clipboard_change("older-content")
+        self.assertTrue(self.mgr.is_active())
+        self.assertEqual(self.checked, ["paste"])
+        self.assertEqual(self.countdowns, [30])  # no reset
+
+    def test_capture_after_losing_ownership_cancels_and_resets_the_hint(self):
+        self.owned = False
+        self.mgr.schedule("secret", owner="paste")
+        self.mgr.notice_clipboard_change("newer-copy")
+        self.assertFalse(self.mgr.is_active())
+        self.assertEqual(self.countdowns, [30, 0])
+
+    def test_unknown_or_failing_ownership_check_cancels(self):
+        for owned in (None, RuntimeError("boom")):
+            with self.subTest(owned=owned):
+                self.owned = owned
+                self.mgr.schedule("secret", owner="paste")
+                self.mgr.notice_clipboard_change("newer-copy")
+                self.assertFalse(self.mgr.is_active())
+
+    def test_capture_of_another_apps_copy_cancels_without_asking(self):
+        self.mgr.schedule("secret")  # no owner: another app copied it
+        self.mgr.notice_clipboard_change("newer-copy")
+        self.assertFalse(self.mgr.is_active())
+        self.assertEqual(self.checked, [])
+        self.assertEqual(self.countdowns, [30, 0])
+
+    def test_owned_paste_without_ownership_hook_cancels(self):
+        mgr = AutoClearManager(timeout_seconds=30)
+        mgr.schedule("secret", owner="paste")
+        mgr.notice_clipboard_change("newer-copy")
+        self.assertFalse(mgr.is_active())
+
+    def test_a_reschedule_during_the_check_is_not_cancelled(self):
+        def still_owned(owner):
+            self.mgr.schedule("next-secret", owner="paste-2")
+            return False
+
+        self.mgr.still_owned = still_owned
+        self.mgr.schedule("secret", owner="paste-1")
+        self.mgr.notice_clipboard_change("newer-copy")
+        self.assertTrue(self.mgr.is_active())
+
+    def test_a_cancel_during_the_check_stays_cancelled(self):
+        def still_owned(owner):
+            self.mgr.cancel()
+            return False
+
+        self.mgr.still_owned = still_owned
+        self.mgr.schedule("secret", owner="paste")
+        self.mgr.notice_clipboard_change("newer-copy")
+        self.assertFalse(self.mgr.is_active())
+        self.assertEqual(self.countdowns, [30])  # nothing pending: no extra reset
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -107,6 +107,22 @@ class TestDaemonIncognito(unittest.TestCase):
             self.assertIsNone(self.daemon._get_live_clipboard_hash())
         self.daemon.monitor.read_text_blocking.assert_not_called()
 
+    def test_still_owns_routes_to_the_monitor(self):
+        self.daemon.monitor.owns.return_value = True
+        self.assertTrue(self.daemon._still_owns("token"))
+        self.daemon.monitor.owns.assert_called_once_with("token")
+        self.daemon.monitor = mock.Mock(spec=[])
+        self.assertIsNone(self.daemon._still_owns("token"))
+
+    def test_x11_clear_timeout_is_not_swallowed(self):
+        """A main-loop timeout must reach auto-clear so it is not reported as cleared."""
+        self.daemon.monitor.clear_clipboard_blocking.side_effect = TimeoutError("stuck")
+        with (
+            mock.patch("clipvault.daemon.is_wayland", return_value=False),
+            self.assertRaises(TimeoutError),
+        ):
+            self.daemon._clear_live_clipboard()
+
     def test_clear_if_owned_routes_to_the_monitor(self):
         self.daemon.monitor.clear_if_owned.return_value = "released"
         self.assertEqual(self.daemon._clear_if_owned("token"), "released")

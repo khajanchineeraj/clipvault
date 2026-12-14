@@ -17,6 +17,11 @@ def _proc(alive=True):
 
 
 class TestWlCopyPaster(unittest.TestCase):
+    def test_owns_while_wl_copy_still_serves_the_paste(self):
+        paster = WlCopyPaster()
+        self.assertTrue(paster.owns(_proc(alive=True)))
+        self.assertFalse(paster.owns(_proc(alive=False)))
+
     def test_paste_starts_foreground_wl_copy_and_feeds_text(self):
         proc = _proc()
         popen = mock.Mock(return_value=proc)

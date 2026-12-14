@@ -105,6 +105,10 @@ class GnomeShellClipboardMonitor:
         self.last_text = text
         return self._paster.paste_text(text)
 
+    def owns(self, owner) -> bool:
+        """Whether our paste is still on the clipboard."""
+        return self._paster.owns(owner)
+
     def clear_if_owned(self, owner) -> str:
         """Auto-clear hook: withdraw our paste only if it is still on the clipboard."""
         return self._paster.release(owner)

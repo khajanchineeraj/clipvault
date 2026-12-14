@@ -105,6 +105,13 @@ class TestWaylandMonitorUnit(unittest.TestCase):
             self.assertIs(owner, popen.return_value)
             self.assertEqual(mon.last_text, "abc")
 
+    def test_owns_asks_the_paster(self):
+        mon = WaylandClipboardMonitor()
+        mon._paster = mock.Mock()
+        mon._paster.owns.return_value = True
+        self.assertTrue(mon.owns("proc"))
+        mon._paster.owns.assert_called_once_with("proc")
+
     def test_clear_if_owned_releases_through_the_paster(self):
         mon = WaylandClipboardMonitor()
         mon._paster = mock.Mock()

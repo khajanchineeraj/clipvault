@@ -141,6 +141,7 @@ class ClipVaultDaemon:
             clear_clipboard=self._clear_live_clipboard,
             on_countdown=self._on_clear_countdown,
             clear_if_owned=self._clear_if_owned,
+            still_owned=self._still_owns,
         )
 
         # GUI
@@ -270,6 +271,11 @@ class ClipVaultDaemon:
         clear = getattr(self.monitor, "clear_if_owned", None)
         return clear(owner) if clear else None
 
+    def _still_owns(self, owner):
+        """Whether our paste still owns the clipboard; None when the monitor cannot tell."""
+        owns = getattr(self.monitor, "owns", None)
+        return owns(owner) if owns else None
+
     def _get_live_clipboard_hash(self):
         """Best-effort current clipboard content hash."""
         try:
@@ -292,14 +298,16 @@ class ClipVaultDaemon:
             return None
 
     def _clear_live_clipboard(self):
+        if not is_wayland() and hasattr(self.monitor, "clear_clipboard_blocking"):
+            # GTK calls must run on the main loop; auto-clear fires on a timer thread.
+            # A main-loop timeout propagates, so auto-clear does not report it cleared.
+            self.monitor.clear_clipboard_blocking()
+            return
         try:
             if is_wayland():
                 import subprocess
 
                 subprocess.run(["wl-copy", "--clear"], check=False, timeout=2)
-            elif hasattr(self.monitor, "clear_clipboard_blocking"):
-                # GTK calls must run on the main loop; auto-clear fires on a timer thread.
-                self.monitor.clear_clipboard_blocking()
             elif hasattr(self.monitor, "set_clipboard_text"):
                 self.monitor.set_clipboard_text("")
         except Exception as e:

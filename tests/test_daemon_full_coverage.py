@@ -167,6 +167,7 @@ class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
         self.assertFalse(daemon._extension_status.get("blocked"))
         # CV-28: our own pastes are cleared through the monitor's ownership check.
         self.assertEqual(daemon.auto_clear.clear_if_owned, daemon._clear_if_owned)
+        self.assertEqual(daemon.auto_clear.still_owned, daemon._still_owns)
         daemon.stop()
 
     def test_init_gnome_shell_backend_auto_enables(self):

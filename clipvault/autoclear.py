@@ -24,6 +24,7 @@ class AutoClearManager:
         on_countdown: Callable[[int], None] | None = None,
         on_cleared: Callable[[], None] | None = None,
         clear_if_owned: Callable[[object], str | None] | None = None,
+        still_owned: Callable[[object], bool | None] | None = None,
     ):
         """Initialize auto-clear manager.
 
@@ -38,6 +39,9 @@ class AutoClearManager:
                 OWNED_CLEARED, OWNED_RELEASED or OWNED_LOST (None = unknown, use
                 the content check). Clearing through ownership cannot wipe a
                 newer copy, unlike a read followed by a separate clear.
+            still_owned: Optional callback: True while the clipboard still holds
+                the paste for this owner token. A capture of other content then
+                keeps the clear: the capture is stale (it was read before our paste).
         """
         self.timeout_seconds = timeout_seconds
         self.get_clipboard_hash = get_clipboard_hash
@@ -45,6 +49,7 @@ class AutoClearManager:
         self.on_countdown = on_countdown
         self.on_cleared = on_cleared
         self.clear_if_owned = clear_if_owned
+        self.still_owned = still_owned
 
         self._timer: threading.Timer | None = None
         self._countdown_timer: threading.Timer | None = None
@@ -101,13 +106,34 @@ class AutoClearManager:
         """Cancel a pending clear when the clipboard now holds other content (CV-28).
 
         Called for every capture. The same content (our own paste echoed back)
-        keeps the timer.
+        keeps the timer, and so does other content while our own paste still
+        owns the clipboard: that capture was read before the paste. A cancel
+        also clears the countdown hint.
         """
         with self._lock:
             if self._target_hash is None or content_hash == self._target_hash:
                 return
+            owner = self._owner
+        if owner is not None and self._still_owns(owner):
+            logger.debug("Auto-clear kept: our paste still owns the clipboard")
+            return
+        with self._lock:
+            if self._owner is not owner or self._target_hash in (None, content_hash):
+                return  # rescheduled or cancelled meanwhile
             self._cancel_unlocked()
+            # Under the lock, so a countdown tick cannot show the old time after this.
+            if self.on_countdown:
+                self.on_countdown(0)
         logger.info("Auto-clear cancelled: clipboard content changed")
+
+    def _still_owns(self, owner: object) -> bool:
+        if not self.still_owned:
+            return False
+        try:
+            return self.still_owned(owner) is True
+        except Exception as e:
+            logger.debug("Ownership check for auto-clear failed: %s", e)
+            return False
 
     def cancel(self):
         """Cancel any pending auto-clear."""
@@ -131,13 +157,9 @@ class AutoClearManager:
                 if self._target_hash is None:
                     return
                 self._remaining = max(0, self._remaining - 1)
-                remaining = self._remaining
-                callback = self.on_countdown
-
-            if callback:
-                callback(remaining)
-
-            with self._lock:
+                # Under the lock, so it cannot land after a cancel's 0 (CV-28).
+                if self.on_countdown:
+                    self.on_countdown(self._remaining)
                 if self._target_hash is not None and self._remaining > 0:
                     self._countdown_timer = threading.Timer(1.0, tick)
                     self._countdown_timer.daemon = True

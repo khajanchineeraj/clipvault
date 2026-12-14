@@ -44,6 +44,10 @@ class WlCopyPaster:
         self._procs.append(proc)
         return proc
 
+    def owns(self, proc) -> bool:
+        """Whether our ``wl-copy`` still serves the clipboard (it exits once another app copies)."""
+        return proc.poll() is None
+
     def release(self, proc) -> str:
         """Withdraw our paste if it still owns the clipboard.
 

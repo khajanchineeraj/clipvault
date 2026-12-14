@@ -19,19 +19,55 @@ logger = logging.getLogger(__name__)
 MAIN_LOOP_WAIT_SECONDS = 2.0
 
 
+class MainLoopTimeout(TimeoutError):
+    """The GTK main loop did not start a queued clipboard call in time."""
+
+
+class _QueuedCall:
+    """A main-loop call that is cancelled for good if it has not started by the deadline.
+
+    Without this, a clear queued by auto-clear could run later, after the
+    caller gave up, and wipe a copy made in the meantime.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._started = False
+        self._expired = False
+
+    def start(self) -> bool:
+        """Main loop: True if the call may run (it has not expired)."""
+        with self._lock:
+            if self._expired:
+                return False
+            self._started = True
+            return True
+
+    def expire(self) -> bool:
+        """Caller: cancel the call; False if it already started."""
+        with self._lock:
+            if self._started:
+                return False
+            self._expired = True
+            return True
+
+
 def call_on_main_loop(fn: Callable, timeout: float = MAIN_LOOP_WAIT_SECONDS):
     """Run ``fn`` on the GLib main loop and return its result.
 
     GTK clipboard calls must run on the main thread, but auto-clear fires on a
-    timer thread. Returns None if the main loop does not run ``fn`` in time.
-    On the main thread itself ``fn`` runs directly.
+    timer thread. Raises MainLoopTimeout if the main loop does not start ``fn``
+    in time; ``fn`` then never runs. On the main thread itself ``fn`` runs directly.
     """
     if threading.current_thread() is threading.main_thread():
         return fn()
     done = threading.Event()
     box: dict = {}
+    call = _QueuedCall()
 
     def run():
+        if not call.start():
+            return False
         try:
             box["value"] = fn()
         except Exception as e:
@@ -42,8 +78,10 @@ def call_on_main_loop(fn: Callable, timeout: float = MAIN_LOOP_WAIT_SECONDS):
 
     GLib.idle_add(run)
     if not done.wait(timeout):
-        logger.warning("Clipboard call timed out waiting for the main loop")
-        return None
+        if call.expire():
+            logger.warning("Clipboard call timed out waiting for the main loop")
+            raise MainLoopTimeout("the main loop did not run the clipboard call in time")
+        done.wait()  # it is running on the main loop now; a GTK call is short
     if "error" in box:
         raise box["error"]
     return box.get("value")
@@ -306,14 +344,29 @@ class ClipboardMonitor:
                 done.set()
             return False
 
-        GLib.idle_add(start)
+        call = _QueuedCall()
+
+        def start_once():
+            return start() if call.start() else False
+
+        GLib.idle_add(start_once)
         if not done.wait(timeout):
+            # Not started yet: it never will. Started: the reply is late; give up.
+            call.expire()
             return None
         return box.get("text")
 
-    def clear_clipboard_blocking(self) -> None:
-        """Clear the clipboard from a non-main thread via the main loop."""
-        call_on_main_loop(lambda: self.set_clipboard_text(""))
+    def clear_clipboard_blocking(self, timeout: float = MAIN_LOOP_WAIT_SECONDS) -> None:
+        """Clear the clipboard from a non-main thread via the main loop.
+
+        Raises MainLoopTimeout if the main loop does not run the clear in time,
+        so auto-clear does not report a clear that never happened.
+        """
+        call_on_main_loop(lambda: self.set_clipboard_text(""), timeout=timeout)
+
+    def owns(self, owner) -> bool:
+        """Whether the clipboard still holds our paste (main loop only)."""
+        return bool(self.clipboard) and self.clipboard.get_content() is owner
 
     def set_clipboard_image(self, image_data: bytes):
         """Set clipboard to image content.

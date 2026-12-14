@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import threading
+import time
 import unittest
 from unittest import mock
 
 from clipvault.autoclear import OWNED_CLEARED, OWNED_LOST
-from clipvault.monitor import ClipboardMonitor, call_on_main_loop
+from clipvault.monitor import ClipboardMonitor, MainLoopTimeout, call_on_main_loop
 
 
 class TestClipboardMonitorHelpers(unittest.TestCase):
@@ -159,7 +160,10 @@ class TestClipboardMonitorHelpers(unittest.TestCase):
 
 
 def _run_in_worker(fn):
-    """Call ``fn`` on a worker thread while the GLib main loop runs here."""
+    """Call ``fn`` on a worker thread while the GLib main loop runs here.
+
+    Fails the test if the worker does not finish within 5 s (never hangs the suite).
+    """
     from gi.repository import GLib
 
     loop = GLib.MainLoop()
@@ -171,14 +175,35 @@ def _run_in_worker(fn):
         except Exception as e:
             box["error"] = e
         finally:
+            box["done"] = True
             GLib.idle_add(loop.quit)
 
+    def watchdog():
+        box["hung"] = True
+        loop.quit()
+        return False
+
     threading.Thread(target=work, daemon=True).start()
-    GLib.timeout_add_seconds(5, loop.quit)  # never hang the suite
+    watchdog_id = GLib.timeout_add_seconds(5, watchdog)
     loop.run()
+    if not box.get("hung"):
+        GLib.source_remove(watchdog_id)
+    if not box.get("done"):
+        raise AssertionError("worker did not finish within 5 s")
     if "error" in box:
         raise box["error"]
     return box.get("value")
+
+
+def _pump_main_loop(seconds=0.2):
+    """Let queued idle callbacks run on this (main) thread."""
+    from gi.repository import GLib
+
+    ctx = GLib.MainContext.default()
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        ctx.iteration(False)
+        time.sleep(0.01)
 
 
 class TestOwnedClearAndMainLoop(unittest.TestCase):
@@ -224,15 +249,58 @@ class TestOwnedClearAndMainLoop(unittest.TestCase):
         with self.assertRaises(ValueError):
             _run_in_worker(lambda: call_on_main_loop(boom))
 
-    def test_call_on_main_loop_times_out_without_a_loop(self):
+    def test_call_on_main_loop_times_out_and_never_runs_late(self):
+        """CodeRabbit on PR #60: a timed-out clear must not run later and wipe a newer copy."""
+        ran = []
         box = {}
-        worker = threading.Thread(
-            target=lambda: box.setdefault("v", call_on_main_loop(lambda: 1, timeout=0.05))
-        )
+
+        def work():
+            try:
+                call_on_main_loop(lambda: ran.append(True), timeout=0.05)
+            except MainLoopTimeout as e:
+                box["error"] = e
+
+        worker = threading.Thread(target=work)
         with self.assertLogs("clipvault.monitor", level="WARNING"):
             worker.start()
             worker.join(5)
-        self.assertIsNone(box["v"])
+        self.assertIsInstance(box.get("error"), MainLoopTimeout)
+        _pump_main_loop()  # the queued callback now gets its turn
+        self.assertEqual(ran, [])
+
+    def test_call_on_main_loop_waits_for_a_call_that_already_started(self):
+        def slow():
+            time.sleep(0.2)
+            return 7
+
+        self.assertEqual(_run_in_worker(lambda: call_on_main_loop(slow, timeout=0.05)), 7)
+
+    def test_clear_clipboard_blocking_timeout_raises_and_never_clears_later(self):
+        mon = self._mon()
+        box = {}
+
+        def work():
+            try:
+                mon.clear_clipboard_blocking(timeout=0.05)
+            except MainLoopTimeout as e:
+                box["error"] = e
+
+        worker = threading.Thread(target=work)
+        with self.assertLogs("clipvault.monitor", level="WARNING"):
+            worker.start()
+            worker.join(5)
+        self.assertIsInstance(box.get("error"), MainLoopTimeout)
+        _pump_main_loop()
+        mon.clipboard.set_content.assert_not_called()
+
+    def test_owns_while_the_clipboard_holds_our_provider(self):
+        mon = self._mon()
+        owner = mon.set_clipboard_text("secret")
+        mon.clipboard.get_content.return_value = owner
+        self.assertTrue(mon.owns(owner))
+        mon.clipboard.get_content.return_value = None
+        self.assertFalse(mon.owns(owner))
+        self.assertFalse(ClipboardMonitor().owns(owner))
 
     def test_read_text_blocking_reads_through_the_main_loop(self):
         mon = self._mon()
@@ -259,6 +327,18 @@ class TestOwnedClearAndMainLoop(unittest.TestCase):
     def test_read_text_blocking_times_out(self):
         mon = self._mon()  # read_text_async never calls back
         self.assertIsNone(_run_in_worker(lambda: mon.read_text_blocking(timeout=0.05)))
+
+    def test_read_text_blocking_that_never_started_does_not_start_later(self):
+        mon = self._mon()
+        box = {}
+        worker = threading.Thread(
+            target=lambda: box.setdefault("v", mon.read_text_blocking(timeout=0.05))
+        )
+        worker.start()
+        worker.join(5)
+        self.assertIsNone(box["v"])
+        _pump_main_loop()
+        mon.clipboard.read_text_async.assert_not_called()
 
     def test_read_text_blocking_refuses_main_thread_and_no_clipboard(self):
         self.assertIsNone(self._mon().read_text_blocking())

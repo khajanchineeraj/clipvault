@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **876** tests.
+Total: **892** tests.
 
 | Test | Description |
 |------|-------------|
@@ -30,6 +30,13 @@ Total: **876** tests.
 | `tests.test_autoclear.TestClipboardChangeNotice.test_other_content_cancels` | test other content cancels |
 | `tests.test_autoclear.TestClipboardChangeNotice.test_same_content_keeps_the_timer` | test same content keeps the timer |
 | `tests.test_autoclear.TestClipboardChangeNotice.test_nothing_pending_is_a_no_op` | test nothing pending is a no op |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_stale_capture_keeps_the_clear_while_we_own_the_clipboard` | test stale capture keeps the clear while we own the clipboard |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_capture_after_losing_ownership_cancels_and_resets_the_hint` | test capture after losing ownership cancels and resets the hint |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_unknown_or_failing_ownership_check_cancels` | test unknown or failing ownership check cancels |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_capture_of_another_apps_copy_cancels_without_asking` | test capture of another apps copy cancels without asking |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_owned_paste_without_ownership_hook_cancels` | test owned paste without ownership hook cancels |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_a_reschedule_during_the_check_is_not_cancelled` | test a reschedule during the check is not cancelled |
+| `tests.test_autoclear.TestStaleCaptureAndCountdownReset.test_a_cancel_during_the_check_stays_cancelled` | test a cancel during the check stays cancelled |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_enable_disable_round_trip` | test enable disable round trip |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_removes_legacy_autostart_names` | test removes legacy autostart names |
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_mirror_runs_autostart_mode` | test systemd mirror runs autostart mode |
@@ -290,6 +297,8 @@ Total: **876** tests.
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_live_clipboard_x11_without_main_loop_helper` | test clear live clipboard x11 without main loop helper |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_x11_reads_the_live_clipboard_through_the_monitor` | CV-28: on X11 the read returned None, so auto-clear never fired. |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_wayland_read_failure_does_not_fall_back` | test wayland read failure does not fall back |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_still_owns_routes_to_the_monitor` | test still owns routes to the monitor |
+| `tests.test_daemon_incognito.TestDaemonIncognito.test_x11_clear_timeout_is_not_swallowed` | A main-loop timeout must reach auto-clear so it is not reported as cleared. |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_clear_if_owned_routes_to_the_monitor` | test clear if owned routes to the monitor |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_paste_passes_its_owner_to_the_timer` | test paste passes its owner to the timer |
 | `tests.test_daemon_incognito.TestDaemonIncognito.test_captures_cancel_a_clear_of_older_content` | CV-28: copying something new cancels the pending clear of the old secret. |
@@ -373,6 +382,7 @@ Total: **876** tests.
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_image_formats` | test image formats |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_ingest_image_b64` | test ingest image b64 |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_set_clipboard_text_calls_wl_copy` | test set clipboard text calls wl copy |
+| `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_owns_asks_the_paster` | test owns asks the paster |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_clear_if_owned_releases_through_the_paster` | test clear if owned releases through the paster |
 | `tests.test_gnome_monitor.TestGnomeShellClipboardMonitor.test_stop` | test stop |
 | `tests.test_gnome_monitor_full.TestGnomeMonitorGaps.test_on_text_without_pm_hint` | test on text without pm hint |
@@ -498,10 +508,14 @@ Total: **876** tests.
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_if_owned_without_clipboard` | test clear if owned without clipboard |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_from_worker_thread` | test call on main loop from worker thread |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_reraises_errors` | test call on main loop reraises errors |
-| `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_times_out_without_a_loop` | test call on main loop times out without a loop |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_times_out_and_never_runs_late` | CodeRabbit on PR #60: a timed-out clear must not run later and wipe a newer copy. |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_call_on_main_loop_waits_for_a_call_that_already_started` | test call on main loop waits for a call that already started |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_clipboard_blocking_timeout_raises_and_never_clears_later` | test clear clipboard blocking timeout raises and never clears later |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_owns_while_the_clipboard_holds_our_provider` | test owns while the clipboard holds our provider |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_reads_through_the_main_loop` | test read text blocking reads through the main loop |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_failures_return_none` | test read text blocking failures return none |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_times_out` | test read text blocking times out |
+| `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_that_never_started_does_not_start_later` | test read text blocking that never started does not start later |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_read_text_blocking_refuses_main_thread_and_no_clipboard` | test read text blocking refuses main thread and no clipboard |
 | `tests.test_monitor.TestOwnedClearAndMainLoop.test_clear_clipboard_blocking_sets_empty_text` | test clear clipboard blocking sets empty text |
 | `tests.test_monitors_coverage.TestMonitorCoverage.test_start_stop_no_display` | test start stop no display |
@@ -862,6 +876,7 @@ Total: **876** tests.
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_watch_mark_constant` | test watch mark constant |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_spawn_watch_args` | test spawn watch args |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_set_clipboard_text` | test set clipboard text |
+| `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_owns_asks_the_paster` | test owns asks the paster |
 | `tests.test_wayland_monitor.TestWaylandMonitorUnit.test_clear_if_owned_releases_through_the_paster` | test clear if owned releases through the paster |
 | `tests.test_whats_new.TestWhatsNew.test_load_bundled_mentions_version` | test load bundled mentions version |
 | `tests.test_whats_new.TestWhatsNew.test_fresh_install_does_not_show_notice` | test fresh install does not show notice |
@@ -875,6 +890,7 @@ Total: **876** tests.
 | `tests.test_whats_new.TestWhatsNewEdges.test_none_config_is_quiet` | test none config is quiet |
 | `tests.test_whats_new.TestWhatsNewEdges.test_new_dir_without_marker_writes_marker_and_stays_quiet` | If Config could not write the marker, the notice path still treats a |
 | `tests.test_whats_new.TestWhatsNewEdges.test_unreadable_marker_counts_as_the_running_version` | test unreadable marker counts as the running version |
+| `tests.test_wl_copy.TestWlCopyPaster.test_owns_while_wl_copy_still_serves_the_paste` | test owns while wl copy still serves the paste |
 | `tests.test_wl_copy.TestWlCopyPaster.test_paste_starts_foreground_wl_copy_and_feeds_text` | test paste starts foreground wl copy and feeds text |
 | `tests.test_wl_copy.TestWlCopyPaster.test_paste_failure_returns_none` | test paste failure returns none |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_of_exited_process_means_another_app_copied` | wl-copy exits once another app copies: never clear in that case. |
