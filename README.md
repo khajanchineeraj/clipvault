@@ -228,16 +228,17 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
    sudo apt purge clipvault
    ```
 
-4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good:**
+4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good.** If you also have a source install (`./install.sh`), skip steps 4 and 5: it shares this history and key, so remove it afterwards with `./uninstall.sh --purge` instead.
 
    ```bash
+   rm -rf ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
    rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/clipvault" "${XDG_CONFIG_HOME:-$HOME/.config}/clipvault" "${XDG_CACHE_HOME:-$HOME/.cache}/clipvault"
    rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/clipvault@khajanchineeraj.github.io"
    rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop"
    rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/clipvault.pid"
    ```
 
-5. Delete the encryption key from your keyring. Skip this if the ClipVault Flatpak or Snap is still installed: it uses the same key. The command checks again afterwards, locked items included, and says whether a key is left. If it fails with `Namespace Secret not available`, ClipVault could not use the keyring, so its key was a file and step 4 deleted it:
+5. Delete the encryption key from your keyring. Skip this if the ClipVault Flatpak or Snap is still installed: it uses the same key. The command checks again afterwards, locked items included, and says whether a key is left. If it fails with `Namespace Secret not available`, run `sudo apt install gir1.2-secret-1` and try again, or delete "ClipVault Encryption Key" in Passwords and Keys:
 
    ```bash
    python3 -c "import gi; gi.require_version('Secret', '1'); from gi.repository import Secret as S; t = S.SchemaAttributeType.STRING; s = S.Schema.new('io.github.khajanchineeraj.ClipVault.EncryptionKey', S.SchemaFlags.NONE, {'application': t, 'key_id': t}); a = {'application': 'clipvault', 'key_id': 'main_encryption_key'}; S.password_clear_sync(s, a, None); print('Key still there: unlock your keyring and run this again' if S.password_search_sync(s, a, S.SearchFlags.ALL, None) else 'No ClipVault key left in your keyring')"
