@@ -130,8 +130,8 @@ publish, confirm:
       higher finding is left open (`static_analysis`, `static_analysis_fixed`)
 - [ ] No publicly known medium or higher vulnerability has been open for more
       than 60 days (`vulnerabilities_fixed_60_days`)
-- [ ] Every security report since the last release got a first reply within
-      14 days (`vulnerability_report_response`)
+- [ ] Every security report received in the last six months got a first
+      reply within 14 days (`vulnerability_report_response`)
 - [ ] If anything above, or any other badge answer, changed, update the entry
       on bestpractices.dev and
       [openssf-best-practices-answers.md](openssf-best-practices-answers.md)
