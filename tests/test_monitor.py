@@ -183,6 +183,13 @@ def _run_in_worker(fn):
         loop.quit()
         return False
 
+    # Earlier GTK tests can leave idle work queued on the default context;
+    # run it first so it does not eat the worker's main-loop wait.
+    ctx = GLib.MainContext.default()
+    deadline = time.monotonic() + 5
+    while ctx.pending() and time.monotonic() < deadline:
+        ctx.iteration(False)
+
     threading.Thread(target=work, daemon=True).start()
     watchdog_id = GLib.timeout_add_seconds(5, watchdog)
     loop.run()
