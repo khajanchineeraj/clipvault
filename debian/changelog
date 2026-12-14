@@ -4,7 +4,7 @@ clipvault (0.4.2-1) unstable; urgency=medium
   * uninstall.sh keeps history unless --purge; --purge also clears the key.
   * Complete uninstall steps for the .deb, source, Flatpak and Snap.
 
- -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 14 Dec 2026 12:00:00 +0000
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 14 Dec 2026 17:30:00 +0000
 
 clipvault (0.4.1-1) unstable; urgency=medium
 
