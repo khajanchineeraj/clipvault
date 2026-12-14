@@ -70,6 +70,18 @@ class TestWlCopyPaster(unittest.TestCase):
         done.terminate.assert_not_called()
         self.assertEqual(paster._procs, [])
 
+    def test_release_all_tries_every_paste_and_reports_a_failure(self):
+        """CodeRabbit on PR #60: one stuck paste must not stop the rest or hide the failure."""
+        broken, live = _proc(), _proc()
+        broken.terminate.side_effect = OSError("denied")
+        paster = WlCopyPaster(popen=mock.Mock(side_effect=[broken, live]))
+        paster.paste_text("a")
+        paster.paste_text("b")
+        with self.assertRaises(RuntimeError):
+            paster.release_all()
+        live.terminate.assert_called_once_with()
+        self.assertEqual(paster._procs, [broken])
+
     def test_release_kills_a_process_that_ignores_terminate(self):
         proc = _proc()
         proc.wait.side_effect = [subprocess.TimeoutExpired("wl-copy", 2), 0]

@@ -661,9 +661,28 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
         with (
             mock.patch.object(self.daemon, "monitor", monitor),
             mock.patch.object(self.daemon, "_clear_live_clipboard") as clear,
+            self.assertRaises(RuntimeError),
         ):
             self.daemon._panic_clear_clipboard()
         clear.assert_called_once_with()
+
+    def test_panic_wipe_marks_the_clipboard_step_failed_if_pastes_survive(self):
+        """CodeRabbit on PR #60: a surviving paste must not read as a safe clipboard."""
+        from clipvault.panic import PanicWipe
+
+        monitor = mock.Mock(spec=["release_all_pastes"])
+        monitor.release_all_pastes.side_effect = RuntimeError("boom")
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(self.daemon, "monitor", monitor),
+            mock.patch.object(self.daemon, "_clear_live_clipboard"),
+        ):
+            results = PanicWipe(
+                data_dir=Path(tmp) / "d",
+                config_dir=Path(tmp) / "c",
+                clear_clipboard=self.daemon._panic_clear_clipboard,
+            ).wipe()
+        self.assertFalse(results["clipboard"])
 
     def test_ensure_login_autostart(self):
         self.config.set("start_at_login", True)

@@ -67,16 +67,26 @@ class WlCopyPaster:
         return OWNED_RELEASED
 
     def release_all(self) -> None:
-        """Stop every paste we still run, so none can publish after a Panic Wipe."""
+        """Stop every paste we still run, so none can publish after a Panic Wipe.
+
+        Every paste is tried even if one fails, and the failure is raised at the end
+        so the caller does not report the clipboard as safe.
+        """
+        failed = []
         for proc in list(self._procs):
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=_WAIT_SECONDS)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=_WAIT_SECONDS)
-        self._procs = []
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=_WAIT_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=_WAIT_SECONDS)
+            except Exception as e:  # keep going: the other pastes must still stop
+                failed.append((proc, e))
+        self._procs = [proc for proc, _ in failed]
+        if failed:
+            raise RuntimeError(f"could not stop {len(failed)} clipboard paste(s): {failed[0][1]}")
 
     def _forget(self, proc) -> None:
         if proc in self._procs:

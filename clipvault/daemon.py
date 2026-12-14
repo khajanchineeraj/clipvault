@@ -316,13 +316,18 @@ class ClipVaultDaemon:
     def _panic_clear_clipboard(self):
         """Panic Wipe: stop our own pastes first, so none publishes after the clear."""
         self.auto_clear.cancel()
+        release_error = None
         release_all = getattr(self.monitor, "release_all_pastes", None)
         if release_all:
             try:
                 release_all()
             except Exception as e:
                 logger.error(f"Stopping our clipboard pastes failed: {e}")
+                release_error = e
         self._clear_live_clipboard()
+        if release_error is not None:
+            # Clear anyway, but let Panic Wipe report the clipboard step as failed.
+            raise release_error
 
     def _on_clear_countdown(self, remaining: int):
         # Forward to GUI if window exists

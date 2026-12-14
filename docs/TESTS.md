@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **902** tests.
+Total: **904** tests.
 
 | Test | Description |
 |------|-------------|
@@ -285,6 +285,7 @@ Total: **902** tests.
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_wipe` | test panic wipe |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_clear_stops_our_pastes_before_clearing` | CodeRabbit on PR #60: no pending paste may publish after Panic Wipe. |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_clear_still_clears_if_stopping_pastes_fails` | test panic clear still clears if stopping pastes fails |
+| `tests.test_daemon_full_coverage.TestDaemonHandlers.test_panic_wipe_marks_the_clipboard_step_failed_if_pastes_survive` | CodeRabbit on PR #60: a surviving paste must not read as a safe clipboard. |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_ensure_login_autostart` | test ensure login autostart |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_handle_signal` | test handle signal |
 | `tests.test_daemon_full_coverage.TestDaemonHandlers.test_start_happy_path` | test start happy path |
@@ -905,6 +906,7 @@ Total: **902** tests.
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_of_exited_process_means_another_app_copied` | wl-copy exits once another app copies: never clear in that case. |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_stops_the_process_still_serving_our_paste` | test release stops the process still serving our paste |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_all_stops_every_paste_before_a_panic_clear` | CodeRabbit on PR #60: a pending paste must not publish after Panic Wipe. |
+| `tests.test_wl_copy.TestWlCopyPaster.test_release_all_tries_every_paste_and_reports_a_failure` | CodeRabbit on PR #60: one stuck paste must not stop the rest or hide the failure. |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_kills_a_process_that_ignores_terminate` | test release kills a process that ignores terminate |
 | `tests.test_wl_copy.TestWlCopyPaster.test_finished_processes_are_reaped_on_the_next_paste` | test finished processes are reaped on the next paste |
 | `tests.test_wl_copy.TestWlCopyPaster.test_default_popen_is_subprocess` | test default popen is subprocess |
