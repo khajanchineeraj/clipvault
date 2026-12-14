@@ -233,8 +233,8 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
    ```bash
    rm -rf ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
    rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/clipvault" "${XDG_CONFIG_HOME:-$HOME/.config}/clipvault" "${XDG_CACHE_HOME:-$HOME/.cache}/clipvault"
-   rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/clipvault@khajanchineeraj.github.io"
-   rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop"
+   rm -rf ~/.local/share/gnome-shell/extensions/clipvault@khajanchineeraj.github.io "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/clipvault@khajanchineeraj.github.io"
+   rm -f ~/.config/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop"
    rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/clipvault.pid"
    ```
 
