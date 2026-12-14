@@ -164,10 +164,51 @@ def _dbus_daemon_pid() -> int | None:
     return pid if pid > 0 else None
 
 
-# Python options that take no value (``python3 -u /usr/bin/clipvault-daemon``).
-_PYTHON_PLAIN_FLAGS = frozenset(
-    {"-b", "-bb", "-B", "-d", "-E", "-I", "-O", "-OO", "-P", "-q", "-s", "-S", "-u", "-v"}
-)
+# Python options that take no value, alone or combined (``-u``, ``-Es``).
+_PYTHON_PLAIN_FLAG_LETTERS = frozenset("bBdEIOPqsSuv")
+
+
+def _runs_clipvault_daemon(args: list[str]) -> bool:
+    """True if command line *args* runs the ClipVault daemon (CV-18).
+
+    Accepted: ``clipvault-daemon`` and ``clipvault start`` run directly or by
+    Python as a script, ``python -m clipvault.daemon`` and ``python -m
+    clipvault.cli start``. Anything else, including another program that only
+    names ClipVault in its arguments, is rejected.
+    """
+
+    def is_entry(target: str, after: list[str]) -> bool:
+        name = Path(target).name
+        if name == "clipvault-daemon" or target.endswith("clipvault/daemon.py"):
+            return True
+        return name == "clipvault" and after == ["start"]
+
+    if not args:
+        return False
+    if is_entry(args[0], args[1:]):
+        return True
+    if not Path(args[0]).name.startswith("python"):
+        return False
+    rest = args[1:]
+    while rest:
+        opt = rest[0]
+        if opt == "--":
+            rest = rest[1:]
+            break
+        if opt == "-m":
+            module, after = rest[1:2], rest[2:]
+            return module == ["clipvault.daemon"] or (
+                module in (["clipvault.cli"], ["clipvault"]) and after == ["start"]
+            )
+        if not opt.startswith("-") or opt == "-":
+            break
+        if opt in ("-X", "-W", "--check-hash-based-pycs"):
+            rest = rest[2:]  # the option's value is the next argument
+        elif opt.startswith(("-X", "-W")) or set(opt[1:]) <= _PYTHON_PLAIN_FLAG_LETTERS:
+            rest = rest[1:]
+        else:
+            return False  # -c or an option we can't read: not the daemon
+    return bool(rest) and rest[0] != "-" and is_entry(rest[0], rest[1:])
 
 
 def _is_clipvault_daemon(pid: int) -> bool:
@@ -183,27 +224,7 @@ def _is_clipvault_daemon(pid: int) -> bool:
     except OSError:
         return False
     args = [a.decode(errors="replace") for a in raw.split(b"\0") if a]
-    if not args:
-        return False
-    program = Path(args[0]).name
-    if program == "clipvault-daemon":
-        return True
-    if not program.startswith("python"):
-        return False  # another program, even if an argument names ClipVault
-    rest = args[1:]
-    while rest and rest[0].startswith("-") and rest[0] != "-m":
-        opt = rest[0]
-        if opt in ("-X", "-W", "--check-hash-based-pycs"):
-            rest = rest[2:]  # the option's value is the next argument
-        elif opt in _PYTHON_PLAIN_FLAGS or opt.startswith(("-X", "-W")):
-            rest = rest[1:]
-        else:
-            return False  # -c, stdin, or an option we can't read: not the daemon
-    if rest[:2] == ["-m", "clipvault.daemon"]:
-        return True
-    return bool(rest) and (
-        Path(rest[0]).name == "clipvault-daemon" or rest[0].endswith("clipvault/daemon.py")
-    )
+    return _runs_clipvault_daemon(args)
 
 
 def _pidfd_exited(fd: int, timeout: float) -> bool:
