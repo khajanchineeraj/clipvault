@@ -338,10 +338,11 @@ ruff format clipvault tests scripts
 bandit -r clipvault -ll
 ```
 
-Screenshots (needs `xvfb`, `scrot`, `adwaita-icon-theme`, `librsvg2-common`):
+Screenshots (needs `xvfb`, `imagemagick`, `adwaita-icon-theme`, `librsvg2-common`; uses made-up sample data, never your clipboard):
 
 ```bash
-xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
+dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
+ADW_COLOR_SCHEME=prefer-dark dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' python3 scripts/capture_screenshots.py
 ```
 
 ## Contributing
