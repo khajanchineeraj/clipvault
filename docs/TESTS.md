@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **904** tests.
+Total: **905** tests.
 
 | Test | Description |
 |------|-------------|
@@ -907,6 +907,7 @@ Total: **904** tests.
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_stops_the_process_still_serving_our_paste` | test release stops the process still serving our paste |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_all_stops_every_paste_before_a_panic_clear` | CodeRabbit on PR #60: a pending paste must not publish after Panic Wipe. |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_all_tries_every_paste_and_reports_a_failure` | CodeRabbit on PR #60: one stuck paste must not stop the rest or hide the failure. |
+| `tests.test_wl_copy.TestWlCopyPaster.test_a_failed_write_stops_the_child_instead_of_leaving_it_untracked` | CodeRabbit on PR #60: a live child after a failed transfer must not publish later. |
 | `tests.test_wl_copy.TestWlCopyPaster.test_release_kills_a_process_that_ignores_terminate` | test release kills a process that ignores terminate |
 | `tests.test_wl_copy.TestWlCopyPaster.test_finished_processes_are_reaped_on_the_next_paste` | test finished processes are reaped on the next paste |
 | `tests.test_wl_copy.TestWlCopyPaster.test_default_popen_is_subprocess` | test default popen is subprocess |

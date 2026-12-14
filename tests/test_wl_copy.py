@@ -82,6 +82,15 @@ class TestWlCopyPaster(unittest.TestCase):
         live.terminate.assert_called_once_with()
         self.assertEqual(paster._procs, [broken])
 
+    def test_a_failed_write_stops_the_child_instead_of_leaving_it_untracked(self):
+        """CodeRabbit on PR #60: a live child after a failed transfer must not publish later."""
+        proc = _proc()
+        proc.stdin.write.side_effect = BrokenPipeError("pipe")
+        paster = WlCopyPaster(popen=mock.Mock(return_value=proc))
+        self.assertIsNone(paster.paste_text("secret"))
+        proc.terminate.assert_called_once_with()
+        self.assertEqual(paster._procs, [])
+
     def test_release_kills_a_process_that_ignores_terminate(self):
         proc = _proc()
         proc.wait.side_effect = [subprocess.TimeoutExpired("wl-copy", 2), 0]

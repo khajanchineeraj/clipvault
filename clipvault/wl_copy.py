@@ -36,10 +36,20 @@ class WlCopyPaster:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
+        except Exception as e:
+            logger.error(f"Failed to set clipboard text: {e}")
+            return None
+        try:
             proc.stdin.write(text.encode())
             proc.stdin.close()
         except Exception as e:
             logger.error(f"Failed to set clipboard text: {e}")
+            # The child may still be alive: stop it so it cannot publish untracked.
+            self._procs.append(proc)
+            try:
+                self.release(proc)
+            except Exception as stop_error:
+                logger.error(f"Could not stop wl-copy after a failed paste: {stop_error}")
             return None
         self._procs.append(proc)
         return proc
