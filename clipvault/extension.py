@@ -333,16 +333,41 @@ def unwatch_extension_loaded(watch_id: int) -> None:
 
 
 def _parse_strv(raw: str) -> list[str]:
-    """Parse ``gsettings get`` output such as ``['a', 'b']`` or ``@as []``."""
+    """Parse ``gsettings get`` output such as ``['a', 'b']`` or ``@as []``.
+
+    Quote-aware, so an entry that holds a comma or a quote stays one entry
+    and is written back unchanged by ``_encode_strv``.
+    """
     raw = (raw or "").strip()
+    if "[" not in raw or "]" not in raw:
+        return []
+    inner = raw[raw.index("[") + 1 : raw.rindex("]")]
     items: list[str] = []
-    if "[" in raw and "]" in raw:
-        inner = raw[raw.index("[") + 1 : raw.rindex("]")]
-        for part in inner.split(","):
-            part = part.strip().strip("'\"")
-            if part:
-                items.append(part)
+    i = 0
+    while i < len(inner):
+        quote = inner[i]
+        if quote not in ("'", '"'):
+            i += 1
+            continue
+        i += 1
+        buf: list[str] = []
+        while i < len(inner) and inner[i] != quote:
+            if inner[i] == "\\" and i + 1 < len(inner):
+                i += 1
+            buf.append(inner[i])
+            i += 1
+        i += 1  # closing quote
+        items.append("".join(buf))
     return items
+
+
+def _encode_strv(items: list[str]) -> str:
+    """GVariant text for a string list, escaping backslashes and quotes."""
+    quoted = []
+    for item in items:
+        escaped = item.replace("\\", "\\\\").replace("'", "\\'")
+        quoted.append(f"'{escaped}'")
+    return "[" + ", ".join(quoted) + "]"
 
 
 def _gsettings_get_strv(key: str) -> list[str] | None:
@@ -367,9 +392,8 @@ def _gsettings_get_strv(key: str) -> list[str] | None:
 
 
 def _gsettings_set_strv(gsettings: str, key: str, items: list[str]) -> bool:
-    encoded = "[" + ", ".join(f"'{u}'" for u in items) + "]"
     r = subprocess.run(
-        [gsettings, "set", "org.gnome.shell", key, encoded],
+        [gsettings, "set", "org.gnome.shell", key, _encode_strv(items)],
         capture_output=True,
         text=True,
         timeout=5,

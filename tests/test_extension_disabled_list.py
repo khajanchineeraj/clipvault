@@ -122,6 +122,22 @@ class TestGsettingsCliFallback(unittest.TestCase):
         self.assertFalse([c for c in calls if c[1] == "set"])
         self.assertEqual(values["enabled-extensions"], "['other@x']")
 
+    def test_entry_with_a_comma_is_kept_whole(self):
+        odd = "odd,name@x"
+        values = {
+            "enabled-extensions": f"['{UUID}']",
+            "disabled-extensions": f"['{odd}', '{UUID}']",
+        }
+        ok, _calls = self._run(values)
+        self.assertTrue(ok)
+        self.assertEqual(values["disabled-extensions"], f"['{odd}']")
+
+    def test_entry_with_a_quote_round_trips(self):
+        raw = "['it\\'s@x', \"dq@x\"]"
+        items = ext._parse_strv(raw)
+        self.assertEqual(items, ["it's@x", "dq@x"])
+        self.assertEqual(ext._parse_strv(ext._encode_strv(items)), items)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **963** tests.
+Total: **965** tests.
 
 | Test | Description |
 |------|-------------|
@@ -356,6 +356,8 @@ Total: **963** tests.
 | `tests.test_extension_disabled_list.TestIsListedEnabled.test_cli_disabled_list_wins` | test cli disabled list wins |
 | `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_removes_uuid_from_disabled_extensions` | test removes uuid from disabled extensions |
 | `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_unreadable_enabled_list_is_not_overwritten` | test unreadable enabled list is not overwritten |
+| `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_entry_with_a_comma_is_kept_whole` | test entry with a comma is kept whole |
+| `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_entry_with_a_quote_round_trips` | test entry with a quote round trips |
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
 | `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_points_to_extensions_app` | test disabled message points to extensions app |
