@@ -354,15 +354,22 @@ class TestScheduleGenerations(unittest.TestCase):
         self.assertEqual(self.mgr._target_hash, "new-secret")
         self.assertIsNone(self.mgr._owner)
 
-    def test_a_reschedule_during_the_ownership_check_wins(self):
+    def test_a_paste_scheduled_during_the_ownership_check_survives(self):
+        """CodeRabbit's third review: re-decide against the newer paste, not replace it."""
+        checked = []
+
         def still_owned(owner):
-            self.mgr.schedule("paste-2", owner="proc-2")
+            checked.append(owner)
+            if owner == "proc-1":
+                self.mgr.schedule("paste-2", owner="proc-2")  # our next paste lands now
             return True
 
         self.mgr = AutoClearManager(timeout_seconds=30, still_owned=still_owned)
         self.mgr.schedule("paste-1", owner="proc-1")
         self.mgr.schedule("capture")
-        self.assertEqual(self.mgr._target_hash, "capture")
+        self.assertEqual(checked, ["proc-1", "proc-2"])
+        self.assertEqual(self.mgr._target_hash, "paste-2")
+        self.assertEqual(self.mgr._owner, "proc-2")
 
 
 if __name__ == "__main__":

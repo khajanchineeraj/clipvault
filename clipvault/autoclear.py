@@ -88,37 +88,43 @@ class AutoClearManager:
         A capture (``owner`` None) does not replace the clear of our own paste
         while that paste still owns the clipboard: the capture is stale.
         """
-        if owner is None:
+        while True:
             with self._lock:
                 live_owner = self._owner
                 generation = self._generation
-            if live_owner is not None and self._still_owns(live_owner):
-                with self._lock:
-                    if self._generation == generation:
-                        logger.debug("Auto-clear kept for our paste: capture is stale")
-                        return
-        with self._lock:
-            self._cancel_unlocked()
-
-            if self.timeout_seconds <= 0:
+            # Ask the backend outside the lock; it may wait on the main loop.
+            stale = owner is None and live_owner is not None and self._still_owns(live_owner)
+            with self._lock:
+                if self._generation != generation:
+                    continue  # rescheduled meanwhile: decide again against the newer clear
+                if stale:
+                    logger.debug("Auto-clear kept for our paste: capture is stale")
+                    return
+                self._schedule_unlocked(content_hash, owner)
                 return
 
-            self._target_hash = content_hash
-            self._owner = owner
-            self._remaining = self.timeout_seconds
-            self._generation += 1
+    def _schedule_unlocked(self, content_hash: str, owner: object | None) -> None:
+        self._cancel_unlocked()
 
-            self._timer = threading.Timer(
-                self.timeout_seconds, self._fire, kwargs={"generation": self._generation}
-            )
-            self._timer.daemon = True
-            self._timer.start()
+        if self.timeout_seconds <= 0:
+            return
 
-            # Countdown ticks for UI (every second)
-            if self.on_countdown:
-                self._schedule_countdown_tick()
+        self._target_hash = content_hash
+        self._owner = owner
+        self._remaining = self.timeout_seconds
+        self._generation += 1
 
-            logger.info(f"Auto-clear scheduled in {self.timeout_seconds}s")
+        self._timer = threading.Timer(
+            self.timeout_seconds, self._fire, kwargs={"generation": self._generation}
+        )
+        self._timer.daemon = True
+        self._timer.start()
+
+        # Countdown ticks for UI (every second)
+        if self.on_countdown:
+            self._schedule_countdown_tick()
+
+        logger.info(f"Auto-clear scheduled in {self.timeout_seconds}s")
 
     def notice_clipboard_change(self, content_hash: str) -> None:
         """Cancel a pending clear when the clipboard now holds other content (CV-28).

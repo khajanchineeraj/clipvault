@@ -41,7 +41,7 @@ Total: **902** tests.
 | `tests.test_autoclear.TestScheduleGenerations.test_a_timer_that_fired_for_an_older_schedule_does_nothing` | test a timer that fired for an older schedule does nothing |
 | `tests.test_autoclear.TestScheduleGenerations.test_stale_capture_does_not_replace_the_clear_of_our_live_paste` | A sensitive capture read before our paste would schedule without an owner. |
 | `tests.test_autoclear.TestScheduleGenerations.test_capture_replaces_the_clear_once_our_paste_is_gone` | test capture replaces the clear once our paste is gone |
-| `tests.test_autoclear.TestScheduleGenerations.test_a_reschedule_during_the_ownership_check_wins` | test a reschedule during the ownership check wins |
+| `tests.test_autoclear.TestScheduleGenerations.test_a_paste_scheduled_during_the_ownership_check_survives` | CodeRabbit's third review: re-decide against the newer paste, not replace it. |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_enable_disable_round_trip` | test enable disable round trip |
 | `tests.test_autostart.TestXdgAutostartRoundTrip.test_removes_legacy_autostart_names` | test removes legacy autostart names |
 | `tests.test_autostart.TestSystemdAutostart.test_systemd_mirror_runs_autostart_mode` | test systemd mirror runs autostart mode |
