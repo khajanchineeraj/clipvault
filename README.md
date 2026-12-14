@@ -202,7 +202,7 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
 
 ## Uninstall
 
-**`.deb` install.** Run steps 1 to 3 while ClipVault is still installed: they use the `clipvault` command and the Python bindings the package brought in.
+**`.deb` install.** Run steps 1 and 2 while ClipVault is still installed: they use the `clipvault` command.
 
 1. Remove the keyboard shortcut and turn off the GNOME Shell extension:
 
@@ -222,40 +222,44 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
    sudo systemctl --global disable clipvault.service
    ```
 
-3. Delete the encryption key from your keyring. This checks again afterwards, locked items included, and says whether a key is left (with no key in the keyring, the key was in a file under `~/.local/share/clipvault`, deleted in step 5):
+3. Remove the package. Leave `autoremove` for step 6, so the Python bindings step 5 needs are still there:
+
+   ```bash
+   sudo apt purge clipvault
+   ```
+
+4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good:**
+
+   ```bash
+   rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/clipvault" "${XDG_CONFIG_HOME:-$HOME/.config}/clipvault" "${XDG_CACHE_HOME:-$HOME/.cache}/clipvault"
+   rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/clipvault@khajanchineeraj.github.io"
+   rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop"
+   rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/clipvault.pid"
+   ```
+
+5. Delete the encryption key from your keyring. Skip this if the ClipVault Flatpak or Snap is still installed: it uses the same key. The command checks again afterwards, locked items included, and says whether a key is left. If it fails with `Namespace Secret not available`, ClipVault could not use the keyring, so its key was a file and step 4 deleted it:
 
    ```bash
    python3 -c "import gi; gi.require_version('Secret', '1'); from gi.repository import Secret as S; t = S.SchemaAttributeType.STRING; s = S.Schema.new('io.github.khajanchineeraj.ClipVault.EncryptionKey', S.SchemaFlags.NONE, {'application': t, 'key_id': t}); a = {'application': 'clipvault', 'key_id': 'main_encryption_key'}; S.password_clear_sync(s, a, None); print('Key still there: unlock your keyring and run this again' if S.password_search_sync(s, a, S.SearchFlags.ALL, None) else 'No ClipVault key left in your keyring')"
    ```
 
-4. Remove the package (one line, so apt's "Continue?" prompt does not take the next command as its answer). Check the list `autoremove` shows before you confirm:
+6. Remove the packages ClipVault brought in. Check the list before you confirm:
 
    ```bash
-   sudo apt purge clipvault && sudo apt autoremove
+   sudo apt autoremove
    ```
 
-5. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good:**
-
-   ```bash
-   rm -rf ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
-   rm -rf ~/.local/share/gnome-shell/extensions/clipvault@khajanchineeraj.github.io
-   rm -f ~/.config/autostart/io.github.khajanchineeraj.ClipVault-autostart.desktop
-   rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/clipvault.pid"
-   ```
-
-6. Check that nothing is left (both commands should print nothing), then log out and back in:
+7. Check that nothing is left (both commands should print nothing), then log out and back in:
 
    ```bash
    pgrep -af clipvault; dpkg -l | grep clipvault
    ```
 
-Already removed the package without steps 1 to 3? Delete the "ClipVault" entry under Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts, check that `ls /etc/systemd/user/*/clipvault.service` finds nothing (`sudo rm` any path it prints), and drop the extension from GNOME's list:
+Already removed the package without steps 1 and 2? Delete the "ClipVault" entry under Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts, and check that `ls /etc/systemd/user/*/clipvault.service` finds nothing (`sudo rm` any path it prints). If `autoremove` already ran, bring the Python bindings back first with `sudo apt install python3-gi gir1.2-secret-1`. Then drop the extension from GNOME's list, and run steps 4 and 5 (or delete "ClipVault Encryption Key" in Passwords and Keys):
 
 ```bash
 python3 -c "from gi.repository import Gio; s = Gio.Settings.new('org.gnome.shell'); u = 'clipvault@khajanchineeraj.github.io'; s.set_strv('enabled-extensions', [e for e in s.get_strv('enabled-extensions') if e != u]); Gio.Settings.sync()"
 ```
-
-Then run the step 3 command. If `autoremove` took its Python bindings, it fails with an import error: `sudo apt install gir1.2-secret-1` brings them back, or delete "ClipVault Encryption Key" in Passwords and Keys.
 
 **Source install** (`./install.sh`):
 
@@ -264,13 +268,13 @@ Then run the step 3 command. If `autoremove` took its Python bindings, it fails 
 ./uninstall.sh --purge  # also deletes history, settings, cache and the keyring key
 ```
 
-With the `.deb` also installed, `./uninstall.sh` removes only the source install's files and leaves the shared service, shortcut and extension; `--purge` refuses to run.
+With the `.deb` also installed, `./uninstall.sh` removes only the source install's files and leaves the shared service, shortcut and extension; `--purge` refuses to run. With the Flatpak or Snap also installed, `--purge` keeps the keyring key they use.
 
 **Flatpak:** `flatpak uninstall --user --delete-data io.github.khajanchineeraj.ClipVault`
 
 **Snap:** `sudo snap remove --purge clipvault`
 
-Neither command deletes the encryption key, which ClipVault keeps in your desktop keyring. Run the step 3 command above, or delete "ClipVault Encryption Key" in Passwords and Keys.
+Neither command deletes the encryption key, which ClipVault keeps in your desktop keyring. Unless another ClipVault install is left, run the step 5 command above, or delete "ClipVault Encryption Key" in Passwords and Keys.
 
 ## Troubleshooting
 
