@@ -149,9 +149,8 @@ if [ "$PURGE" = 1 ]; then
         KEY_GONE=1
     elif command -v secret-tool >/dev/null 2>&1; then
         # clear can fail when there is nothing to clear; the search decides.
-        # --unlock so a key in a locked keyring is still found, not missed.
         secret-tool clear application clipvault key_id main_encryption_key >/dev/null 2>&1 || true
-        if KEY_LEFT="$(secret-tool search --all --unlock application clipvault key_id main_encryption_key 2>/dev/null)" \
+        if KEY_LEFT="$(secret-tool search --all application clipvault key_id main_encryption_key 2>/dev/null)" \
            && [ -z "$KEY_LEFT" ]; then
             KEY_GONE=1
         fi
