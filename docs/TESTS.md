@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **937** tests.
+Total: **941** tests.
 
 | Test | Description |
 |------|-------------|
@@ -893,6 +893,10 @@ Total: **937** tests.
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_resolve_prefers_clipvault_tray_binary` | test resolve prefers clipvault tray binary |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_resolve_falls_back_to_module_with_pythonpath` | test resolve falls back to module with pythonpath |
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_start_helper_uses_resolve_and_watches_exit` | test start helper uses resolve and watches exit |
+| `tests.test_uninstall_script.TestUninstallScript.test_default_keeps_history_and_settings` | test default keeps history and settings |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_deletes_data_config_cache_and_keyring_key` | test purge deletes data config cache and keyring key |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_clears_key_through_libsecret_without_secret_tool` | test purge clears key through libsecret without secret tool |
+| `tests.test_uninstall_script.TestUninstallScript.test_unknown_option_changes_nothing` | test unknown option changes nothing |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_diagnostic_between_identity_and_status_keeps_the_test` | test diagnostic between identity and status keeps the test |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_python310_class_only_ids_get_the_method` | test python310 class only ids get the method |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_error_is_distinct_from_failure` | test error is distinct from failure |
