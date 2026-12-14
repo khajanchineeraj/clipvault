@@ -133,7 +133,8 @@ if [ "$PURGE" = 1 ]; then
         KEY_GONE=1
     elif command -v secret-tool >/dev/null 2>&1 \
          && secret-tool clear application clipvault key_id main_encryption_key >/dev/null 2>&1 \
-         && [ -z "$(secret-tool search --all application clipvault key_id main_encryption_key 2>/dev/null)" ]; then
+         && KEY_LEFT="$(secret-tool search --all application clipvault key_id main_encryption_key 2>/dev/null)" \
+         && [ -z "$KEY_LEFT" ]; then
         KEY_GONE=1
     fi
 

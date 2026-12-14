@@ -164,6 +164,20 @@ class TestUninstallScript(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("could not be confirmed deleted", result.stdout)
 
+    def test_purge_reports_a_key_search_that_failed(self):
+        # secret-tool clears, then its search fails with no output: that proves nothing
+        stub = self.stub_bin / "secret-tool"
+        stub.write_text(
+            f'#!/bin/sh\necho "secret-tool $*" >> "{self.log}"\n'
+            '[ "$1" = clear ] && exit 0\nexit 1\n',
+            encoding="utf-8",
+        )
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("secret-tool search --all application clipvault key_id", self._calls())
+        self.assertIn("could not be confirmed deleted", result.stdout)
+        self.assertNotIn("all its data were removed", result.stdout)
+
     def test_purge_refused_while_deb_installed(self):
         self._deb_installed()
         result = self._run("--purge")
