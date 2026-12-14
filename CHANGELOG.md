@@ -4,6 +4,11 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `uninstall.sh` no longer deletes your clipboard history while saying it was kept. It removed the whole `~/.local/share/clipvault` folder, which holds both the source install and the history. It now removes only the app's files and keeps history and settings; `./uninstall.sh --purge` also deletes history, settings, cache and the encryption key in your keyring. It also removes the GNOME Shell extension (and turns it off), the AppStream metainfo file and the PID lock file, which it left behind before
+- README's uninstall steps for the `.deb` now remove everything ClipVault leaves: the keyring key, settings and cache, the Shell extension, the shortcut, and the start-at-login link the package makes for every account. They also cover Flatpak and Snap
+
 ## [0.4.1] — 2026-12-14
 
 ### Fixed
