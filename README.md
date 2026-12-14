@@ -182,10 +182,10 @@ sudo apt install ./dist/clipvault_<version>_all.deb
 ```bash
 clipvault                     # same as clipvault show
 clipvault launch              # start the daemon if needed, then show the popup
-clipvault launch --autostart  # login start: no popup, does nothing if start at login is off
+clipvault launch --autostart  # login start: no popup, does nothing if the Start at login preference is off
 clipvault start | stop | status | show
 clipvault stats
-clipvault clear               # clear history, pinned items are kept
+clipvault clear               # clear saved history, pinned items are kept (memory-only items stay until the daemon stops)
 clipvault autostart on | off | status
 clipvault extension install | status   # GNOME Shell capture extension
 clipvault shortcut install | remove | show [--binding '<Control><Alt>v'] [--move-super-v]
