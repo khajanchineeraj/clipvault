@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import io
 import os
 import subprocess
@@ -538,23 +539,43 @@ class TestCliMainBranches(unittest.TestCase):
 class TestPidFileRaceAndDbusFallback(unittest.TestCase):
     """CV-18: stop/status vs a daemon claiming its PID file; daemon with no PID file."""
 
-    def test_stale_cleanup_never_deletes_a_pid_file_claimed_meanwhile(self):
-        """A daemon that claims the PID file during stop's cleanup keeps it."""
+    def _race_claim_after_first_read(self, run_cli_step):
+        """Run *run_cli_step* while a daemon claims the PID file mid-step.
+
+        The claim starts right after the CLI reads the stale PID. The CLI step
+        goes on only once the claim has either finished (no lock) or reached
+        the PID-file lock (it then has to wait), so the result never depends
+        on timing. Returns the PID left in the file.
+        """
         from clipvault import paths
 
+        real_flock = fcntl.flock
         with tempfile.TemporaryDirectory() as td:
             pidfile = Path(td) / "clipvault.pid"
             legacy = Path(td) / "legacy.pid"
             pidfile.write_text("999999\n", encoding="utf-8")  # stale
-            claim = threading.Thread(target=paths.claim_pid_file, args=(pidfile,))
-            started = []
+            reached = threading.Event()
+
+            def claim_then_signal():
+                try:
+                    paths.claim_pid_file(pidfile)
+                finally:
+                    reached.set()
+
+            claim = threading.Thread(target=claim_then_signal)
+
+            def flock(fd, op):
+                if threading.current_thread() is claim:
+                    try:
+                        return real_flock(fd, op | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        reached.set()  # the CLI holds the lock: the claim must wait
+                return real_flock(fd, op)
 
             def alive(pid):
-                # A new daemon starts right after stop has read the stale PID.
-                if not started:
-                    started.append(True)
+                if not claim.is_alive() and not reached.is_set():
                     claim.start()
-                    claim.join(0.3)
+                    self.assertTrue(reached.wait(5), "claim neither finished nor locked")
                 return False
 
             with (
@@ -563,11 +584,17 @@ class TestPidFileRaceAndDbusFallback(unittest.TestCase):
                 mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy),
                 mock.patch("clipvault.cli.pid_is_alive", side_effect=alive),
                 mock.patch("clipvault.paths.pid_is_alive", return_value=False),
+                mock.patch("fcntl.flock", side_effect=flock),
             ):
-                cli._remove_stale_pid_files()
+                run_cli_step()
                 claim.join(5)
             self.assertFalse(claim.is_alive())
-            self.assertEqual(paths.read_pid_file(pidfile), os.getpid())
+            return paths.read_pid_file(pidfile)
+
+    def test_stale_cleanup_never_deletes_a_pid_file_claimed_meanwhile(self):
+        """A daemon that claims the PID file during stop's cleanup keeps it."""
+        pid = self._race_claim_after_first_read(cli._remove_stale_pid_files)
+        self.assertEqual(pid, os.getpid())
 
     @staticmethod
     def _run(pid_stdout="(uint32 4242,)\n", calls=None):
@@ -684,34 +711,10 @@ class TestPidFileRaceAndDbusFallback(unittest.TestCase):
 
     def test_resolve_never_deletes_a_pid_file_claimed_meanwhile(self):
         """A daemon that claims the PID file while stop/status reads it keeps it."""
-        from clipvault import paths
-
-        with tempfile.TemporaryDirectory() as td:
-            pidfile = Path(td) / "clipvault.pid"
-            legacy = Path(td) / "legacy.pid"
-            pidfile.write_text("999999\n", encoding="utf-8")  # stale
-            claim = threading.Thread(target=paths.claim_pid_file, args=(pidfile,))
-            started = []
-
-            def alive(pid):
-                # A new daemon starts right after the stale PID was read.
-                if not started:
-                    started.append(True)
-                    claim.start()
-                    claim.join(0.3)
-                return False
-
-            with (
-                mock.patch("clipvault.cli.pid_file_path", return_value=pidfile),
-                mock.patch("clipvault.cli.legacy_pid_file_path", return_value=legacy),
-                mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy),
-                mock.patch("clipvault.cli.pid_is_alive", side_effect=alive),
-                mock.patch("clipvault.paths.pid_is_alive", return_value=False),
-            ):
-                self.assertIsNone(cli._resolve_daemon_pid())
-                claim.join(5)
-            self.assertFalse(claim.is_alive())
-            self.assertEqual(paths.read_pid_file(pidfile), os.getpid())
+        found = []
+        pid = self._race_claim_after_first_read(lambda: found.append(cli._resolve_daemon_pid()))
+        self.assertEqual(found, [None])
+        self.assertEqual(pid, os.getpid())
 
     def test_is_clipvault_daemon(self):
         me = os.getpid()
