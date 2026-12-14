@@ -88,6 +88,7 @@ class TestCliHelpers(unittest.TestCase):
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
             mock.patch("clipvault.cli._remove_stale_pid_files"),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
         ):
             self.assertEqual(cli.status(), 1)
 
@@ -96,6 +97,7 @@ class TestCliHelpers(unittest.TestCase):
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
             mock.patch("clipvault.cli._remove_stale_pid_files"),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
         ):
             self.assertEqual(cli.stop_daemon(), 0)
 
