@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **933** tests.
+Total: **936** tests.
 
 | Test | Description |
 |------|-------------|
@@ -152,6 +152,7 @@ Total: **933** tests.
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_managed_daemon` | test status managed daemon |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_reports_outside_daemon_when_unit_missing` | test status reports outside daemon when unit missing |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_unknown_cgroup_or_app_sandbox_is_plain` | test status unknown cgroup or app sandbox is plain |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_says_containment_is_unknown_when_the_cgroup_cannot_be_read` | test status says containment is unknown when the cgroup cannot be read |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_on_host_uses_sandbox_detection` | test on host uses sandbox detection |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_pid_in_unit_reads_cgroup` | test pid in unit reads cgroup |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_with_pid` | test status systemd with pid |
@@ -172,6 +173,8 @@ Total: **933** tests.
 | `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stale_cleanup_never_deletes_a_pid_file_claimed_meanwhile` | A daemon that claims the PID file during stop's cleanup keeps it. |
 | `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_finds_the_daemon_through_dbus_when_the_pid_file_is_gone` | test stop finds the daemon through dbus when the pid file is gone |
 | `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_leaves_a_bus_owner_that_is_not_a_clipvault_daemon` | test stop leaves a bus owner that is not a clipvault daemon |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_leaves_a_program_that_only_names_clipvault_daemon_in_its_arguments` | test stop leaves a program that only names clipvault daemon in its arguments |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_signals_nothing_if_the_bus_owner_changes_during_the_stop` | The PID from D-Bus may be reused before the pidfd opens. |
 | `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_succeeds_when_the_bus_owner_exits_before_the_signal` | test stop succeeds when the bus owner exits before the signal |
 | `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_reports_a_bus_owner_that_ignores_sigterm` | test stop reports a bus owner that ignores sigterm |
 | `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_bus_owner_edge_cases` | test stop bus owner edge cases |

@@ -282,6 +282,12 @@ class TestCliStatusTrayAutostart(unittest.TestCase):
             self.assertIn("running (PID 55)", out)
             self.assertNotIn("outside", out)
 
+    def test_status_says_containment_is_unknown_when_the_cgroup_cannot_be_read(self):
+        out = self._status_output(in_unit=None)
+        self.assertIn("whether it runs inside clipvault.service is unknown", out)
+        out = self._status_output(in_unit=None, on_host=False)  # app sandbox: no unit there
+        self.assertNotIn("unknown", out)
+
     def test_on_host_uses_sandbox_detection(self):
         for kind, expected in (("host", True), ("flatpak", False), ("snap", False)):
             with mock.patch("clipvault.sandbox.detect_sandbox", return_value=mock.Mock(kind=kind)):
@@ -607,7 +613,7 @@ class TestPidFileRaceAndDbusFallback(unittest.TestCase):
 
         return run
 
-    def _spawn(self, name="clipvault-daemon", ignore_term=False):
+    def _spawn(self, name="clipvault-daemon", ignore_term=False, args=()):
         """Start a real stand-in process; *name* is the script it runs."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -617,7 +623,9 @@ class TestPidFileRaceAndDbusFallback(unittest.TestCase):
             body += "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         body += "print('ready', flush=True)\ntime.sleep(30)\n"
         script.write_text(body, encoding="utf-8")
-        proc = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen(
+            [sys.executable, str(script), *args], stdout=subprocess.PIPE, text=True
+        )
         self.addCleanup(proc.wait)
         self.addCleanup(lambda: proc.poll() is None and proc.kill())
         self.assertEqual(proc.stdout.readline().strip(), "ready")
@@ -655,6 +663,31 @@ class TestPidFileRaceAndDbusFallback(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIsNone(proc.poll(), "another program must not be signalled")
         self.assertIn("not a ClipVault daemon", out)
+
+    def test_stop_leaves_a_program_that_only_names_clipvault_daemon_in_its_arguments(self):
+        proc = self._spawn(name="some-other-program", args=("/usr/bin/clipvault-daemon",))
+        rc, out = self._stop_bus_owner_only(proc.pid)
+        self.assertEqual(rc, 1)
+        self.assertIsNone(proc.poll(), "another program must not be signalled")
+
+    def test_stop_signals_nothing_if_the_bus_owner_changes_during_the_stop(self):
+        """The PID from D-Bus may be reused before the pidfd opens."""
+        proc = self._spawn()
+        rc, out = self._stop_bus_owner_only(
+            proc.pid,
+            mock.patch("clipvault.cli._dbus_daemon_pid", side_effect=[proc.pid, proc.pid + 1]),
+        )
+        self.assertEqual(rc, 1)
+        self.assertIsNone(proc.poll(), "the old PID must not be signalled")
+        self.assertIn("changed owner", out)
+        # The name went away instead: nothing is left to stop.
+        rc, out = self._stop_bus_owner_only(
+            proc.pid,
+            mock.patch("clipvault.cli._dbus_daemon_pid", side_effect=[proc.pid, None]),
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[True, False]),
+        )
+        self.assertEqual(rc, 0, out)
+        self.assertIsNone(proc.poll())
 
     def test_stop_succeeds_when_the_bus_owner_exits_before_the_signal(self):
         proc = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -720,11 +753,17 @@ class TestPidFileRaceAndDbusFallback(unittest.TestCase):
         me = os.getpid()
         cmdlines = [
             (b"python3\0/usr/bin/clipvault-daemon\0", True),
+            (b"/usr/bin/python3\0-u\0/usr/bin/clipvault-daemon\0", True),
             (b"/app/bin/clipvault-daemon\0", True),
             (b"python3\0-m\0clipvault.daemon\0", True),
-            (b"python3\0/src/clipvault/daemon.py\0", True),
+            (b"python3.12\0/src/clipvault/daemon.py\0", True),
             (b"python3\0-m\0", False),
             (b"python3\0-m\0clipvault.cli\0", False),
+            (b"python3\0/tmp/other.py\0clipvault-daemon\0", False),
+            (b"vim\0/usr/bin/clipvault-daemon\0", False),
+            (b"sh\0-c\0python3 -m clipvault.daemon\0", False),
+            (b"python3\0", False),
+            (b"", False),
             (b"sleep\030\0", False),
         ]
         for raw, expected in cmdlines:

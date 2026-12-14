@@ -177,12 +177,21 @@ def _is_clipvault_daemon(pid: int) -> bool:
     except OSError:
         return False
     args = [a.decode(errors="replace") for a in raw.split(b"\0") if a]
-    for i, arg in enumerate(args):
-        if Path(arg).name == "clipvault-daemon" or arg.endswith("clipvault/daemon.py"):
-            return True
-        if arg == "-m" and args[i + 1 : i + 2] == ["clipvault.daemon"]:
-            return True
-    return False
+    if not args:
+        return False
+    program = Path(args[0]).name
+    if program == "clipvault-daemon":
+        return True
+    if not program.startswith("python"):
+        return False  # another program, even if an argument names ClipVault
+    rest = args[1:]
+    while rest and rest[0].startswith("-") and rest[0] != "-m":
+        rest = rest[1:]  # interpreter flags such as -u or -I
+    if rest[:2] == ["-m", "clipvault.daemon"]:
+        return True
+    return bool(rest) and (
+        Path(rest[0]).name == "clipvault-daemon" or rest[0].endswith("clipvault/daemon.py")
+    )
 
 
 def _pidfd_exited(fd: int, timeout: float) -> bool:
@@ -215,6 +224,13 @@ def _stop_bus_owner() -> bool | None:
         print(f"Failed to stop daemon PID {pid}: {e}")
         return False
     try:
+        # An open pidfd pins the PID number, so if the bus name still reports
+        # this PID now, the pidfd is its owner and not a process that reused it.
+        if _dbus_daemon_pid() != pid:
+            if not _dbus_name_has_owner():
+                return None
+            print("ClipVault's D-Bus name changed owner during the stop, so nothing was stopped")
+            return False
         if not _is_clipvault_daemon(pid):
             if _pidfd_exited(fd, 0):
                 return None
@@ -623,6 +639,11 @@ def _report_running(pid: int, note: str = "") -> None:
             print("Move it under the service: clipvault stop && clipvault launch")
         else:
             print("clipvault.service is not installed")
+    elif in_unit is None and _on_host():
+        print(
+            f"ClipVault daemon is running (PID {pid}{extra}); whether it runs inside "
+            "clipvault.service is unknown"
+        )
     else:
         print(f"ClipVault daemon is running (PID {pid}{extra})")
 
