@@ -126,10 +126,11 @@ for dir in "${AUTOSTART_DIRS[@]}"; do
     entry="$dir/$APP_ID-autostart.desktop"
     # With the .deb installed, a file of this name can be the user's own
     # override of the package's /etc/xdg/autostart entry: remove only ours,
-    # and keep it if the user turned it off, since that hides the package's.
+    # and keep it if the user turned it off or limited it to some desktops,
+    # since that hides the package's. Desktop files allow spaces around "=".
     if [ "$DEB_INSTALLED" = 0 ] \
        || { grep -qxF "Exec=$BIN_DIR/clipvault launch --autostart" "$entry" 2>/dev/null \
-            && ! grep -qxE "Hidden=true|X-GNOME-Autostart-enabled=false" "$entry"; }; then
+            && ! grep -qE "^[[:space:]]*(Hidden[[:space:]]*=[[:space:]]*true|X-GNOME-Autostart-enabled[[:space:]]*=[[:space:]]*false)[[:space:]]*$|^[[:space:]]*(OnlyShowIn|NotShowIn)[[:space:]]*=" "$entry"; }; then
         rm -f "$entry"
     fi
 done

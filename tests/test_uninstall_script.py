@@ -289,6 +289,22 @@ class TestUninstallScript(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(entry.is_file())
 
+    def test_deb_installed_keeps_spaced_or_desktop_limited_entries(self):
+        # Desktop files allow spaces around "=", and OnlyShowIn/NotShowIn can
+        # turn the entry off on this desktop; each still hides the package's.
+        self._deb_installed()
+        exec_line = f"Exec={self.home}/.local/bin/clipvault launch --autostart\n"
+        for i, extra in enumerate(
+            ("Hidden = true\n", "X-GNOME-Autostart-enabled = false\n", "OnlyShowIn=KDE;\n")
+        ):
+            xdg = self.root / f"xdg-config-{i}"
+            entry = xdg / "autostart" / f"{APP_ID}-autostart.desktop"
+            entry.parent.mkdir(parents=True)
+            entry.write_text("[Desktop Entry]\n" + exec_line + extra, encoding="utf-8")
+            result = self._run(extra_env={"XDG_CONFIG_HOME": str(xdg)})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(entry.is_file(), extra)
+
     def test_purge_clears_key_through_libsecret_without_secret_tool(self):
         # Ubuntu ships python3-gi but not secret-tool: the python3 route is enough.
         self._stub("python3", exit_code=0)
