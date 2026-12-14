@@ -147,7 +147,9 @@ class TestShellSettingsAndDbus(unittest.TestCase):
 
     def test_is_listed_enabled(self):
         settings = mock.Mock()
-        settings.get_strv.return_value = [ext.EXTENSION_UUID]
+        settings.get_strv.side_effect = lambda key: (
+            [ext.EXTENSION_UUID] if key == "enabled-extensions" else []
+        )
         with mock.patch.object(ext, "_shell_settings", return_value=settings):
             self.assertTrue(ext.is_listed_enabled())
         settings.get_strv.side_effect = RuntimeError("bad")
@@ -161,7 +163,12 @@ class TestShellSettingsAndDbus(unittest.TestCase):
             mock.patch("clipvault.extension.shutil.which", return_value="/usr/bin/gsettings"),
             mock.patch("clipvault.extension.subprocess.run") as run,
         ):
-            run.return_value = mock.Mock(returncode=0, stdout=f"['{ext.EXTENSION_UUID}']\n")
+            run.side_effect = lambda cmd, **_kw: mock.Mock(
+                returncode=0,
+                stdout=f"['{ext.EXTENSION_UUID}']\n"
+                if cmd[-1] == "enabled-extensions"
+                else "@as []\n",
+            )
             self.assertTrue(ext.is_listed_enabled())
             run.side_effect = OSError("x")
             self.assertFalse(ext.is_listed_enabled())
@@ -305,8 +312,9 @@ class TestEnableViaGsettingsCli(unittest.TestCase):
             mock.patch("clipvault.extension.subprocess.run") as run,
         ):
             run.side_effect = [
-                mock.Mock(returncode=0, stdout="@as []\n", stderr=""),
-                mock.Mock(returncode=0, stdout="", stderr=""),
+                mock.Mock(returncode=0, stdout="@as []\n", stderr=""),  # disabled
+                mock.Mock(returncode=0, stdout="@as []\n", stderr=""),  # enabled
+                mock.Mock(returncode=0, stdout="", stderr=""),  # set enabled
             ]
             self.assertTrue(ext._enable_via_gsettings_cli())
             run.side_effect = OSError("fail")

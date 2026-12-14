@@ -87,7 +87,9 @@ class TestEnsureEnabled(unittest.TestCase):
 
         settings = mock.Mock()
         settings.get_boolean.return_value = False
-        settings.get_strv.return_value = [ext.EXTENSION_UUID]
+        settings.get_strv.side_effect = lambda key: (
+            [ext.EXTENSION_UUID] if key == "enabled-extensions" else []
+        )
         with (
             mock.patch.object(ext, "_shell_settings", return_value=settings),
             mock.patch.object(ext, "_packaged_extension_dir", return_value=mock.Mock()),

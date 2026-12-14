@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 EXTENSION_UUID = "clipvault@khajanchineeraj.github.io"
 EXTENSION_BUS_NAME = "org.gnome.Shell.Extensions.clipvault"
 EXTENSION_FILES = ("metadata.json", "extension.js")
+ENABLED_KEY = "enabled-extensions"
+DISABLED_KEY = "disabled-extensions"
 
 RELOGIN_MESSAGE = "Log out and back in once to enable clipboard capture"
 EXTENSIONS_DISABLED_MESSAGE = (
@@ -148,23 +150,16 @@ def is_listed_enabled() -> bool:
     settings = _shell_settings()
     if settings is not None:
         try:
-            return EXTENSION_UUID in list(settings.get_strv("enabled-extensions"))
+            return EXTENSION_UUID in list(
+                settings.get_strv(ENABLED_KEY)
+            ) and EXTENSION_UUID not in list(settings.get_strv(DISABLED_KEY))
         except Exception:
             pass
-    gsettings = shutil.which("gsettings")
-    if not gsettings:
+    enabled = _gsettings_get_strv(ENABLED_KEY)
+    if enabled is None or EXTENSION_UUID not in enabled:
         return False
-    try:
-        r = subprocess.run(
-            [gsettings, "get", "org.gnome.shell", "enabled-extensions"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        return EXTENSION_UUID in (r.stdout or "")
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        return False
+    # disabled-extensions wins over enabled-extensions in Shell.
+    return EXTENSION_UUID not in (_gsettings_get_strv(DISABLED_KEY) or [])
 
 
 def user_extensions_disabled() -> bool:
@@ -236,17 +231,28 @@ def ensure_enabled(*, allow_user_copy: bool = False) -> dict:
     settings = _shell_settings()
     if settings is not None:
         try:
-            current = list(settings.get_strv("enabled-extensions"))
+            changed = False
+            # Shell skips a UUID in disabled-extensions even when it is also in
+            # enabled-extensions; `gnome-extensions disable` (README uninstall
+            # step 1) and the Extensions app's switch put it there.
+            disabled = list(settings.get_strv(DISABLED_KEY))
+            if EXTENSION_UUID in disabled:
+                settings.set_strv(DISABLED_KEY, [u for u in disabled if u != EXTENSION_UUID])
+                changed = True
+                logger.info("Removed %s from org.gnome.shell %s", EXTENSION_UUID, DISABLED_KEY)
+            current = list(settings.get_strv(ENABLED_KEY))
             if EXTENSION_UUID not in current:
                 current.append(EXTENSION_UUID)
-                settings.set_strv("enabled-extensions", current)
+                settings.set_strv(ENABLED_KEY, current)
+                changed = True
+                logger.info("Added %s to org.gnome.shell %s", EXTENSION_UUID, ENABLED_KEY)
+            if changed:
                 try:
                     from gi.repository import Gio as _Gio
 
                     _Gio.Settings.sync()
                 except Exception:
                     pass
-                logger.info("Added %s to org.gnome.shell enabled-extensions", EXTENSION_UUID)
             result["enabled"] = True
         except Exception as e:
             result["detail"] = f"Gio.Settings enable failed: {e}"
@@ -326,38 +332,73 @@ def unwatch_extension_loaded(watch_id: int) -> None:
         logger.debug("Cannot unwatch %s: %s", EXTENSION_BUS_NAME, e)
 
 
+def _parse_strv(raw: str) -> list[str]:
+    """Parse ``gsettings get`` output such as ``['a', 'b']`` or ``@as []``."""
+    raw = (raw or "").strip()
+    items: list[str] = []
+    if "[" in raw and "]" in raw:
+        inner = raw[raw.index("[") + 1 : raw.rindex("]")]
+        for part in inner.split(","):
+            part = part.strip().strip("'\"")
+            if part:
+                items.append(part)
+    return items
+
+
+def _gsettings_get_strv(key: str) -> list[str] | None:
+    """Read a string-list key of org.gnome.shell with the gsettings CLI (None on failure)."""
+    gsettings = shutil.which("gsettings")
+    if not gsettings:
+        return None
+    try:
+        r = subprocess.run(
+            [gsettings, "get", "org.gnome.shell", key],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+        logger.debug("gsettings get %s failed: %s", key, e)
+        return None
+    if r.returncode != 0:
+        return None
+    return _parse_strv(r.stdout or "")
+
+
+def _gsettings_set_strv(gsettings: str, key: str, items: list[str]) -> bool:
+    encoded = "[" + ", ".join(f"'{u}'" for u in items) + "]"
+    r = subprocess.run(
+        [gsettings, "set", "org.gnome.shell", key, encoded],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    return r.returncode == 0
+
+
 def _enable_via_gsettings_cli() -> bool:
-    """Append UUID via gsettings CLI without clearing other entries."""
+    """Append UUID via gsettings CLI without clearing other entries.
+
+    Also drops it from disabled-extensions, which Shell lets win over
+    enabled-extensions.
+    """
     gsettings = shutil.which("gsettings")
     if not gsettings:
         return False
     try:
-        cur = subprocess.run(
-            [gsettings, "get", "org.gnome.shell", "enabled-extensions"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        raw = (cur.stdout or "").strip()
-        existing: list[str] = []
-        if "[" in raw and "]" in raw:
-            inner = raw[raw.index("[") + 1 : raw.rindex("]")]
-            for part in inner.split(","):
-                part = part.strip().strip("'\"")
-                if part:
-                    existing.append(part)
+        disabled = _gsettings_get_strv(DISABLED_KEY) or []
+        if EXTENSION_UUID in disabled and not _gsettings_set_strv(
+            gsettings, DISABLED_KEY, [u for u in disabled if u != EXTENSION_UUID]
+        ):
+            return False
+        existing = _gsettings_get_strv(ENABLED_KEY)
+        if existing is None:
+            return False  # an unread list must not be overwritten with ours alone
         if EXTENSION_UUID not in existing:
             existing.append(EXTENSION_UUID)
-        encoded = "[" + ", ".join(f"'{u}'" for u in existing) + "]"
-        r = subprocess.run(
-            [gsettings, "set", "org.gnome.shell", "enabled-extensions", encoded],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        return r.returncode == 0
+        return _gsettings_set_strv(gsettings, ENABLED_KEY, existing)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
         logger.debug("gsettings enable failed: %s", e)
         return False
