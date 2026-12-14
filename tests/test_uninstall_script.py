@@ -276,6 +276,19 @@ class TestUninstallScript(unittest.TestCase):
         self.assertTrue(override.is_file())
         self.assertFalse((self.home / f".config/autostart/{APP_ID}-autostart.desktop").exists())
 
+    def test_deb_installed_keeps_the_installer_entry_once_turned_off(self):
+        # Turning the entry off in Startup Applications edits install.sh's file;
+        # it then also hides the package's /etc/xdg/autostart entry.
+        self._deb_installed()
+        entry = self._touch(
+            f".config/autostart/{APP_ID}-autostart.desktop",
+            f"[Desktop Entry]\nExec={self.home}/.local/bin/clipvault launch --autostart\n"
+            "X-GNOME-Autostart-enabled=false\n",
+        )
+        result = self._run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(entry.is_file())
+
     def test_purge_clears_key_through_libsecret_without_secret_tool(self):
         # Ubuntu ships python3-gi but not secret-tool: the python3 route is enough.
         self._stub("python3", exit_code=0)
