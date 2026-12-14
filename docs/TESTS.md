@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **947** tests.
+Total: **949** tests.
 
 | Test | Description |
 |------|-------------|
@@ -898,6 +898,8 @@ Total: **947** tests.
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_reports_a_key_it_could_not_confirm_deleted` | test purge reports a key it could not confirm deleted |
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_reports_a_key_left_locked` | test purge reports a key left locked |
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_reports_a_key_search_that_failed` | test purge reports a key search that failed |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_confirms_an_absent_key_when_clear_fails` | test purge confirms an absent key when clear fails |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_keeps_the_key_a_flatpak_install_still_uses` | test purge keeps the key a flatpak install still uses |
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_refused_while_deb_installed` | test purge refused while deb installed |
 | `tests.test_uninstall_script.TestUninstallScript.test_deb_installed_keeps_shared_service_extension_and_pid` | test deb installed keeps shared service extension and pid |
 | `tests.test_uninstall_script.TestUninstallScript.test_installer_autostart_removed_with_custom_xdg_config_home` | test installer autostart removed with custom xdg config home |

@@ -54,6 +54,14 @@ if command -v dpkg-query >/dev/null 2>&1 \
     DEB_INSTALLED=1
 fi
 
+# A Flatpak or Snap ClipVault keeps its own files but uses the same keyring key.
+SANDBOXED_INSTALL=""
+if command -v flatpak >/dev/null 2>&1 && flatpak info "$APP_ID" >/dev/null 2>&1; then
+    SANDBOXED_INSTALL="Flatpak"
+elif command -v snap >/dev/null 2>&1 && snap list clipvault >/dev/null 2>&1; then
+    SANDBOXED_INSTALL="Snap"
+fi
+
 if [ "$DEB_INSTALLED" = 1 ] && [ "$PURGE" = 1 ]; then
     echo "The clipvault .deb is installed and uses the same history, settings and" >&2
     echo "keyring key. --purge would delete them under it, so nothing was changed." >&2
@@ -127,15 +135,25 @@ if [ "$PURGE" = 1 ]; then
     rm -rf "$DATA_DIR" "$CONFIG_DIR" "$CACHE_DIR"
     rm -rf "$HOME/.local/share/clipvault" "$HOME/.config/clipvault" "$HOME/.cache/clipvault"
 
+    if [ -n "$SANDBOXED_INSTALL" ]; then
+        echo ""
+        echo "ClipVault and its files were removed. The encryption key in your keyring"
+        echo "was kept because the $SANDBOXED_INSTALL ClipVault still uses it; remove the"
+        echo "$SANDBOXED_INSTALL as README.md describes, then delete the key."
+        exit 0
+    fi
+
     echo "Deleting the encryption key from your keyring..."
     KEY_GONE=0
     if python3 -c "$KEYRING_CLEAR" >/dev/null 2>&1; then
         KEY_GONE=1
-    elif command -v secret-tool >/dev/null 2>&1 \
-         && secret-tool clear application clipvault key_id main_encryption_key >/dev/null 2>&1 \
-         && KEY_LEFT="$(secret-tool search --all application clipvault key_id main_encryption_key 2>/dev/null)" \
-         && [ -z "$KEY_LEFT" ]; then
-        KEY_GONE=1
+    elif command -v secret-tool >/dev/null 2>&1; then
+        # clear can fail when there is nothing to clear; the search decides.
+        secret-tool clear application clipvault key_id main_encryption_key >/dev/null 2>&1 || true
+        if KEY_LEFT="$(secret-tool search --all application clipvault key_id main_encryption_key 2>/dev/null)" \
+           && [ -z "$KEY_LEFT" ]; then
+            KEY_GONE=1
+        fi
     fi
 
     echo ""

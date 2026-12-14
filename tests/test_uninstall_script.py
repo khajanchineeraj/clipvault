@@ -18,7 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "uninstall.sh"
 APP_ID = "io.github.khajanchineeraj.ClipVault"
 EXT_UUID = "clipvault@khajanchineeraj.github.io"
-STUBS = ("systemctl", "gsettings", "gnome-extensions", "secret-tool", "dpkg-query", "python3")
+STUBS = (
+    "systemctl",
+    "gsettings",
+    "gnome-extensions",
+    "secret-tool",
+    "dpkg-query",
+    "python3",
+    "flatpak",
+    "snap",
+)
 
 
 @unittest.skipUnless(shutil.which("bash"), "EXPLICIT: bash is required to run uninstall.sh")
@@ -177,6 +186,31 @@ class TestUninstallScript(unittest.TestCase):
         self.assertIn("secret-tool search --all application clipvault key_id", self._calls())
         self.assertIn("could not be confirmed deleted", result.stdout)
         self.assertNotIn("all its data were removed", result.stdout)
+
+    def test_purge_confirms_an_absent_key_when_clear_fails(self):
+        # No python3-gi; secret-tool clear exits 1 with nothing to clear, search finds none
+        stub = self.stub_bin / "secret-tool"
+        stub.write_text(
+            f'#!/bin/sh\necho "secret-tool $*" >> "{self.log}"\n'
+            '[ "$1" = clear ] && exit 1\nexit 0\n',
+            encoding="utf-8",
+        )
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("secret-tool search --all application clipvault key_id", self._calls())
+        self.assertIn("all its data were removed", result.stdout)
+
+    def test_purge_keeps_the_key_a_flatpak_install_still_uses(self):
+        self._stub("flatpak", exit_code=0)
+        self._stub("python3", exit_code=0)
+        self._stub("secret-tool", exit_code=0)
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self._assert_data_removed()
+        calls = self._calls()
+        self.assertNotIn("python3", calls)
+        self.assertNotIn("secret-tool", calls)
+        self.assertIn("Flatpak ClipVault still uses it", result.stdout)
 
     def test_purge_refused_while_deb_installed(self):
         self._deb_installed()
