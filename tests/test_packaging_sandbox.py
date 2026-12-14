@@ -195,3 +195,41 @@ class TestSystemdUserUnit(unittest.TestCase):
                 text,
                 msg=f"{rel} must allow icon-theme cache fallback",
             )
+
+
+class TestUnitStartsInAFreshHome(unittest.TestCase):
+    """A missing ReadWritePaths= entry fails the start with 226/NAMESPACE.
+
+    After the user deleted ClipVault's folders (README uninstall step 4) and
+    reinstalled, or on a first install before the app ever ran, the unit failed
+    at every login, so nothing was captured.
+    """
+
+    APP_DIRS = ("%h/.local/share/clipvault", "%h/.config/clipvault", "%h/.cache/clipvault")
+
+    def test_home_paths_are_optional(self):
+        for rel in USER_UNITS:
+            directives = _unit_directives((ROOT / rel).read_text(encoding="utf-8"))
+            paths = [p for line in directives.get("ReadWritePaths", []) for p in line.split()]
+            home_paths = [p for p in paths if "%h" in p]
+            self.assertTrue(home_paths, msg=rel)
+            for path in home_paths:
+                self.assertTrue(
+                    path.startswith("-%h/"),
+                    msg=f"{rel}: {path} must start with '-' so a missing folder is skipped",
+                )
+
+    def test_app_folders_created_outside_the_sandbox(self):
+        for rel in USER_UNITS:
+            directives = _unit_directives((ROOT / rel).read_text(encoding="utf-8"))
+            mkdirs = [
+                line.split()
+                for line in directives.get("ExecStartPre", [])
+                if line.split()[0] in ("+/bin/mkdir", "+/usr/bin/mkdir")
+            ]
+            self.assertEqual(len(mkdirs), 1, msg=f"{rel}: needs one ExecStartPre=+mkdir")
+            args = mkdirs[0][1:]
+            self.assertIn("-p", args, msg=rel)
+            for path in self.APP_DIRS:
+                self.assertIn(path, args, msg=f"{rel}: {path} is not created before start")
+                self.assertIn(f"-{path}", directives["ReadWritePaths"][0].split(), msg=rel)

@@ -4,6 +4,10 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- ClipVault captured nothing after you removed it with the README's uninstall steps and installed it again. Two things stopped it. The step that deletes ClipVault's folders left `clipvault.service` unable to start: systemd refuses a unit whose `ReadWritePaths=` folder is missing, so the daemon failed at every login. The service now creates its folders before it starts and skips any that are missing. And `gnome-extensions disable` put the Shell extension on GNOME's disabled list, which GNOME obeys even when the extension is also listed as enabled, so on GNOME Wayland capture stayed off and the app kept asking for a log out that did not help. The daemon now takes the extension off that list when it turns it on. A first install before the app ever ran could hit the first problem too
+
 ## [0.4.2] — 2026-12-14
 
 ### Fixed

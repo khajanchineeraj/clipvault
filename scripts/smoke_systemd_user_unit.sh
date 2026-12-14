@@ -21,10 +21,11 @@ echo "systemd: $(systemctl --version | head -n 1)"
 
 UNIT_DIR="$XDG_RUNTIME_DIR/systemd/user"
 mkdir -p "$UNIT_DIR"
-# ReadWritePaths must exist, as they do once the app has run once.
-mkdir -p "$HOME/.local/share/clipvault" "$HOME/.config/clipvault" \
-  "$HOME/.cache/clipvault" "$HOME/.local/share/gnome-shell/extensions" \
-  "$HOME/.config/dconf"
+# Folders are not created here: the unit must start in a home that has none
+# of them, as on a fresh install or after the user deleted ClipVault's data.
+# A missing ReadWritePaths entry would fail the start with 226/NAMESPACE.
+# On a CI runner none of them exist; the unit's ExecStartPre creates
+# ClipVault's own folders (that happens in the real home when run locally).
 
 NAME="clipvault-smoke-$$.service"
 cleanup() {
@@ -54,6 +55,12 @@ for unit in "$@"; do
     echo "FAIL: $unit is $state, expected active" >&2
     exit 1
   fi
+  for dir in "$HOME/.local/share/clipvault" "$HOME/.config/clipvault" "$HOME/.cache/clipvault"; do
+    if [ ! -d "$dir" ]; then
+      echo "FAIL: $unit started but did not create $dir" >&2
+      exit 1
+    fi
+  done
   systemctl --user stop "$NAME"
   echo "ok: $unit starts with its hardening"
 done

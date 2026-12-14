@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **954** tests.
+Total: **965** tests.
 
 | Test | Description |
 |------|-------------|
@@ -349,6 +349,15 @@ Total: **954** tests.
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_install_sh_removes_legacy` | test install sh removes legacy |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_exactly_one_visible_desktop_in_data` | test exactly one visible desktop in data |
 | `tests.test_desktop_cleanup.TestPackagingNoDuplicateDesktop.test_desktop_file_validate` | test desktop file validate |
+| `tests.test_extension_disabled_list.TestEnsureEnabledClearsDisabledList.test_removes_uuid_from_disabled_extensions` | test removes uuid from disabled extensions |
+| `tests.test_extension_disabled_list.TestEnsureEnabledClearsDisabledList.test_removes_it_when_already_in_enabled_list` | test removes it when already in enabled list |
+| `tests.test_extension_disabled_list.TestEnsureEnabledClearsDisabledList.test_leaves_other_disabled_extensions` | test leaves other disabled extensions |
+| `tests.test_extension_disabled_list.TestIsListedEnabled.test_disabled_list_wins` | test disabled list wins |
+| `tests.test_extension_disabled_list.TestIsListedEnabled.test_cli_disabled_list_wins` | test cli disabled list wins |
+| `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_removes_uuid_from_disabled_extensions` | test removes uuid from disabled extensions |
+| `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_unreadable_enabled_list_is_not_overwritten` | test unreadable enabled list is not overwritten |
+| `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_entry_with_a_comma_is_kept_whole` | test entry with a comma is kept whole |
+| `tests.test_extension_disabled_list.TestGsettingsCliFallback.test_entry_with_a_quote_round_trips` | test entry with a quote round trips |
 | `tests.test_extension_enable.TestEnsureEnabled.test_appends_uuid_without_clobbering` | test appends uuid without clobbering |
 | `tests.test_extension_enable.TestEnsureEnabled.test_respects_disable_user_extensions` | test respects disable user extensions |
 | `tests.test_extension_enable.TestEnsureEnabled.test_disabled_message_points_to_extensions_app` | test disabled message points to extensions app |
@@ -634,6 +643,8 @@ Total: **954** tests.
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_keeps_hardening_and_no_network` | test keeps hardening and no network |
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_start_limit_stops_a_crash_loop` | test start limit stops a crash loop |
 | `tests.test_packaging_sandbox.TestSystemdUserUnit.test_no_memory_deny_write_execute` | test no memory deny write execute |
+| `tests.test_packaging_sandbox.TestUnitStartsInAFreshHome.test_home_paths_are_optional` | test home paths are optional |
+| `tests.test_packaging_sandbox.TestUnitStartsInAFreshHome.test_app_folders_created_outside_the_sandbox` | test app folders created outside the sandbox |
 | `tests.test_panic.TestPanicWipe.test_panic_wipes_database` | test panic wipes database |
 | `tests.test_panic.TestPanicWipe.test_panic_wipes_memory` | test panic wipes memory |
 | `tests.test_panic.TestPanicWipe.test_panic_deletes_key` | test panic deletes key |
