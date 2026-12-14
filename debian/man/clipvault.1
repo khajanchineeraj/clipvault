@@ -32,6 +32,7 @@ With
 .B clipvault.service
 user unit when it is installed (a direct start only without it),
 and never shows the popup.
+It does nothing when start at login is turned off.
 .TP
 .B start
 Start the ClipVault daemon (headless).
@@ -49,7 +50,7 @@ Toggle the history UI via D-Bus (daemon must already be running).
 Show history statistics.
 .TP
 .B clear
-Clear clipboard history.
+Clear clipboard history. Pinned items are kept.
 .TP
 .B autostart on|off|status
 Enable or disable start at login (systemd user unit, or XDG autostart).
@@ -69,7 +70,8 @@ Install, remove or show the GNOME keyboard shortcut.
 sets the accelerator (for example
 .BR '<Control><Alt>v' ).
 .B \-\-move\-super\-v
-clears Super+V from the message tray first when using it.
+clears the message tray's shortcut list (which holds Super+V) before using Super+V.
+Any other shortcut set for the message tray is removed too.
 .SH SEE ALSO
 .BR clipvault-daemon (1),
 .BR systemctl (1)
