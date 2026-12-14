@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **941** tests.
+Total: **946** tests.
 
 | Test | Description |
 |------|-------------|
@@ -895,6 +895,11 @@ Total: **941** tests.
 | `tests.test_tray_spawn_path.TestTraySpawnPath.test_start_helper_uses_resolve_and_watches_exit` | test start helper uses resolve and watches exit |
 | `tests.test_uninstall_script.TestUninstallScript.test_default_keeps_history_and_settings` | test default keeps history and settings |
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_deletes_data_config_cache_and_keyring_key` | test purge deletes data config cache and keyring key |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_reports_a_key_it_could_not_confirm_deleted` | test purge reports a key it could not confirm deleted |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_reports_a_key_left_locked` | test purge reports a key left locked |
+| `tests.test_uninstall_script.TestUninstallScript.test_purge_refused_while_deb_installed` | test purge refused while deb installed |
+| `tests.test_uninstall_script.TestUninstallScript.test_deb_installed_keeps_shared_service_extension_and_pid` | test deb installed keeps shared service extension and pid |
+| `tests.test_uninstall_script.TestUninstallScript.test_installer_autostart_removed_with_custom_xdg_config_home` | test installer autostart removed with custom xdg config home |
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_clears_key_through_libsecret_without_secret_tool` | test purge clears key through libsecret without secret tool |
 | `tests.test_uninstall_script.TestUninstallScript.test_unknown_option_changes_nothing` | test unknown option changes nothing |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_diagnostic_between_identity_and_status_keeps_the_test` | test diagnostic between identity and status keeps the test |

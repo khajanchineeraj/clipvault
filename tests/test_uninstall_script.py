@@ -36,12 +36,17 @@ class TestUninstallScript(unittest.TestCase):
             self._stub(name, exit_code=1)
         self._make_source_install()
 
-    def _stub(self, name: str, exit_code: int) -> None:
+    def _stub(self, name: str, exit_code: int, stdout: str = "") -> None:
         stub = self.stub_bin / name
+        out = f"printf '%s' '{stdout}'\n" if stdout else ""
         stub.write_text(
-            f'#!/bin/sh\necho "{name} $*" >> "{self.log}"\nexit {exit_code}\n', encoding="utf-8"
+            f'#!/bin/sh\necho "{name} $*" >> "{self.log}"\n{out}exit {exit_code}\n',
+            encoding="utf-8",
         )
         stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+
+    def _deb_installed(self) -> None:
+        self._stub("dpkg-query", exit_code=0, stdout="install ok installed")
 
     def tearDown(self):
         self._td.cleanup()
@@ -51,6 +56,11 @@ class TestUninstallScript(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         return path
+
+    @staticmethod
+    def _touch_abs(path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x", encoding="utf-8")
 
     def _make_source_install(self):
         # What install.sh writes
@@ -72,11 +82,14 @@ class TestUninstallScript(unittest.TestCase):
         (self.runtime / "clipvault.pid").write_text("not-a-pid\n", encoding="utf-8")
         (self.runtime / "clipvault.pid.lock").write_text("", encoding="utf-8")
 
-    def _run(self, *args: str) -> subprocess.CompletedProcess:
+    def _run(
+        self, *args: str, extra_env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess:
         env = {
             "HOME": str(self.home),
             "PATH": f"{self.stub_bin}:/usr/bin:/bin",
             "XDG_RUNTIME_DIR": str(self.runtime),
+            **(extra_env or {}),
         }
         return subprocess.run(
             ["bash", str(SCRIPT), *args],
@@ -105,7 +118,8 @@ class TestUninstallScript(unittest.TestCase):
         ):
             self.assertFalse((self.home / rel).exists(), f"{rel} was left behind")
         self.assertFalse((self.runtime / "clipvault.pid").exists())
-        self.assertFalse((self.runtime / "clipvault.pid.lock").exists())
+        # Another process may still hold the lock open: it must stay.
+        self.assertTrue((self.runtime / "clipvault.pid.lock").exists())
         self.assertIn(f"gnome-extensions disable {EXT_UUID}", self._calls())
 
     def test_default_keeps_history_and_settings(self):
@@ -119,15 +133,66 @@ class TestUninstallScript(unittest.TestCase):
         self.assertNotIn("secret-tool", self._calls())
         self.assertIn("--purge", result.stdout)
 
+    def _assert_data_removed(self):
+        for rel in (".local/share/clipvault", ".config/clipvault", ".cache/clipvault"):
+            self.assertFalse((self.home / rel).exists(), f"{rel} was left behind")
+
     def test_purge_deletes_data_config_cache_and_keyring_key(self):
+        # No python3-gi: secret-tool clears the key and finds none left.
+        self._stub("secret-tool", exit_code=0)
         result = self._run("--purge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self._assert_app_removed()
-        for rel in (".local/share/clipvault", ".config/clipvault", ".cache/clipvault"):
-            self.assertFalse((self.home / rel).exists(), f"{rel} was left behind")
-        self.assertIn(
-            "secret-tool clear application clipvault key_id main_encryption_key", self._calls()
-        )
+        self._assert_data_removed()
+        calls = self._calls()
+        self.assertIn("secret-tool clear application clipvault key_id main_encryption_key", calls)
+        self.assertIn("secret-tool search --all application clipvault key_id", calls)
+        self.assertIn("all its data were removed", result.stdout)
+
+    def test_purge_reports_a_key_it_could_not_confirm_deleted(self):
+        # python3-gi and secret-tool both fail (locked or unreachable keyring)
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 1)
+        self._assert_data_removed()
+        self.assertIn("could not be confirmed deleted", result.stdout)
+        self.assertNotIn("all its data were removed", result.stdout)
+
+    def test_purge_reports_a_key_left_locked(self):
+        # secret-tool clears nothing it cannot unlock; the search still finds the item
+        self._stub("secret-tool", exit_code=0, stdout="[/org/freedesktop/secrets/item]")
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("could not be confirmed deleted", result.stdout)
+
+    def test_purge_refused_while_deb_installed(self):
+        self._deb_installed()
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("nothing was changed", result.stderr)
+        self.assertTrue((self.home / ".local/bin/clipvault").is_file())
+        self.assertTrue((self.home / ".local/share/clipvault/history.db").is_file())
+        self.assertNotIn("secret-tool", self._calls())
+        self.assertNotIn("python3", self._calls())
+
+    def test_deb_installed_keeps_shared_service_extension_and_pid(self):
+        self._deb_installed()
+        result = self._run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.home / ".local/bin/clipvault").exists())
+        self.assertFalse((self.home / ".config/systemd/user/clipvault.service").exists())
+        self.assertTrue((self.home / ".local/share/clipvault/history.db").is_file())
+        self.assertTrue((self.runtime / "clipvault.pid").exists())
+        calls = self._calls()
+        self.assertNotIn("gnome-extensions disable", calls)
+        self.assertNotIn("systemctl --user stop", calls)
+
+    def test_installer_autostart_removed_with_custom_xdg_config_home(self):
+        xdg = self.root / "xdg-config"
+        self._touch_abs(xdg / "autostart" / f"{APP_ID}-autostart.desktop")
+        result = self._run(extra_env={"XDG_CONFIG_HOME": str(xdg)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.home / f".config/autostart/{APP_ID}-autostart.desktop").exists())
+        self.assertFalse((xdg / "autostart" / f"{APP_ID}-autostart.desktop").exists())
 
     def test_purge_clears_key_through_libsecret_without_secret_tool(self):
         # Ubuntu ships python3-gi but not secret-tool: the python3 route is enough.
@@ -137,6 +202,7 @@ class TestUninstallScript(unittest.TestCase):
         calls = self._calls()
         self.assertIn("main_encryption_key", calls)
         self.assertIn("io.github.khajanchineeraj.ClipVault.EncryptionKey", calls)
+        self.assertIn("password_search_sync", calls)
         self.assertNotIn("secret-tool", calls)
 
     def test_unknown_option_changes_nothing(self):
