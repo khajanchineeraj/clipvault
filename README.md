@@ -180,11 +180,19 @@ sudo apt install ./dist/clipvault_<version>_all.deb
 ### CLI
 
 ```bash
+clipvault                     # same as clipvault show
+clipvault launch [--autostart]  # start the daemon if needed, then show the popup
 clipvault start | stop | status | show
 clipvault stats
-clipvault shortcut install | remove | status
-clipvault panic          # destructive — confirmation via running daemon or local wipe
+clipvault clear               # clear clipboard history
+clipvault autostart on | off | status
+clipvault extension install | status   # GNOME Shell capture extension
+clipvault shortcut install | remove | show [--binding '<Control><Alt>v'] [--move-super-v]
+clipvault panic [--yes]       # destructive — confirmation via running daemon or local wipe
 ```
+
+Every command has built-in help: `clipvault --help` and `clipvault <command> --help`.
+The man page (`man clipvault`, `.deb` install) lists the same commands.
 
 ## Configuration and data paths
 
