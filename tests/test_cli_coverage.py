@@ -240,6 +240,7 @@ class TestCliLaunchAndStop(unittest.TestCase):
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=7),
             mock.patch("clipvault.cli.subprocess.run", side_effect=OSError("nope")),
+            mock.patch("clipvault.cli.pid_is_alive", return_value=True),  # still running
             mock.patch("clipvault.cli.signal.signal"),
         ):
             self.assertEqual(cli.stop_daemon(), 1)
