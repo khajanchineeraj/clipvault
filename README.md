@@ -228,12 +228,12 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
    sudo apt purge clipvault
    ```
 
-4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good.** If you also have a source install (`./install.sh`), skip steps 4 and 5: it shares this history and key. To keep using it, also skip step 6, since `autoremove` can take away packages it needs. Then run these from its folder: `./install.sh` turns its shortcut and service back on after steps 1 and 2, and the copy puts back the GNOME Shell extension that the package supplied, which clipboard capture needs on GNOME. Then log out and back in once, and turn the extension on with `gnome-extensions enable clipvault@khajanchineeraj.github.io`. To remove it as well, run `./uninstall.sh --purge` from that folder.
+4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good.** If you also have a source install (`./install.sh`), skip steps 4 and 5: it shares this history and key. To keep using it, also skip step 6, since `autoremove` can take away packages it needs. Then run these from its folder: the copy puts back the GNOME Shell extension that the package supplied, which clipboard capture needs on GNOME, and `./install.sh` turns its shortcut and service back on after steps 1 and 2. Then log out and back in once, and turn the extension on with `gnome-extensions enable clipvault@khajanchineeraj.github.io`. If you had start at login turned off, run `clipvault autostart off` too. To remove it as well, run `./uninstall.sh --purge` from that folder.
 
    ```bash
-   ./install.sh
-   mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"
+   mkdir -p ~/.local/share/gnome-shell/extensions "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"
    cp -r gnome-shell-extension/clipvault@khajanchineeraj.github.io "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/"
+   ./install.sh
    ```
 
    Otherwise:
