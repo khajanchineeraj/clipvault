@@ -155,12 +155,14 @@ git -C "$ROOT" ls-files -co --exclude-standard -z \
 cd "$BASE"
 
 if ! command -v mutmut >/dev/null 2>&1; then
-  python3 -m pip install -q --user 'mutmut>=2.4,<3'
+  # Hash-pinned mutmut 2.x (requirements/ci.txt).
+  python3 -m pip install -q --user --require-hashes -r "$ROOT/requirements/ci.txt"
 fi
 MUT_VER="$(python3 -c 'import importlib.metadata as m; print(m.version("mutmut"))' 2>/dev/null || echo '?')"
 case "$MUT_VER" in
   3*|4*)
-    python3 -m pip install -q --user --force-reinstall 'mutmut>=2.4,<3'
+    # The lock pins mutmut==2.x, so this replaces a 3.x/4.x install.
+    python3 -m pip install -q --user --require-hashes -r "$ROOT/requirements/ci.txt"
     ;;
 esac
 

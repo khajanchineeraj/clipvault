@@ -25,7 +25,8 @@ FUZZ_ARGS=(-max_total_time="${SECS}" -timeout=10 -rss_limit_mb=1024 -artifact_pr
 
 if ! python3 -c "import atheris" >/dev/null 2>&1; then
   echo "Installing atheris (dev-only)…"
-  python3 -m pip install -q 'atheris>=2.3.0'
+  # Hash-pinned dev tooling (requirements/ci.txt).
+  python3 -m pip install -q --require-hashes -r "$ROOT/requirements/ci.txt"
 fi
 
 TARGETS=(

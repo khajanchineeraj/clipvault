@@ -111,7 +111,8 @@ run_osv() {
 
 run_pip_audit() {
   if ! python3 -c "import pip_audit" >/dev/null 2>&1; then
-    python3 -m pip install -q pip-audit >/dev/null
+    # Hash-pinned dev tooling (requirements/ci.txt).
+    python3 -m pip install -q --require-hashes -r "${ROOT}/requirements/ci.txt" >/dev/null
   fi
   echo "=== pip-audit (requirements.lock, --disable-pip) ==="
   # --disable-pip: look up declared versions without installing into a venv

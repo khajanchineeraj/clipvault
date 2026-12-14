@@ -12,7 +12,7 @@ Dev-only harnesses for OpenSSF Scorecard’s Fuzzing check (`import atheris` in 
 ## Run locally
 
 ```bash
-pip install -r requirements-dev.txt
+pip install --require-hashes -r requirements/ci.txt
 ./scripts/run_fuzz.sh          # 60s per target (CI default)
 ./scripts/run_fuzz.sh 15       # shorter
 ```

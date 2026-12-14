@@ -41,9 +41,8 @@ jobs:
       - name: Install Python deps + mutmut
         run: |
           set -euo pipefail
-          python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
-          python3 -m pip install 'mutmut>=2.4,<3' coverage
+          # Hash-pinned mutmut 2.x, coverage and cryptography (requirements/ci.txt).
+          python3 -m pip install --require-hashes -r requirements/ci.txt
 
       - name: Run mutmut (security modules)
         env:

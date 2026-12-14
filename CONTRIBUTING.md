@@ -70,6 +70,10 @@ sudo apt install python3-yaml
 
 # Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip)
 pip3 install --user -r requirements.txt
+# CI/dev tools, pinned by hash (ruff, bandit, coverage, atheris, mutmut, pip-audit).
+# Edit requirements/ci.in, then regenerate requirements/ci.txt with Python 3.12:
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/ci.in
+pip3 install --user --require-hashes -r requirements/ci.txt
 
 # Run tests
 python3 -m unittest discover tests -v

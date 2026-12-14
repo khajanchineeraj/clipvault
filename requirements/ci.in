@@ -1,0 +1,11 @@
+# CI and dev tooling, installed with hashes (pip install --require-hashes -r requirements/ci.txt).
+# Regenerate ci.txt after editing this file (Python 3.12, the CI runner's python3):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/ci.in
+# Runtime GTK/Keyring deps (PyGObject, SecretStorage) come from apt in CI, as in the .deb.
+cryptography>=50.0.2
+ruff
+bandit
+coverage
+atheris>=2.3.0
+mutmut>=2.4,<3
+pip-audit>=2.7.0

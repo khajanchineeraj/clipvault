@@ -18,7 +18,7 @@ fi
 # Install pinned commitlint into a local node_modules (dev-only; gitignored)
 if [[ ! -d node_modules/@commitlint/cli ]]; then
   echo "Installing commitlint (dev-only)…"
-  npm install --no-fund --no-audit
+  npm ci --no-fund --no-audit
 fi
 
 # Range: previous v* release tag → HEAD (exclusive of the tag commit itself is OK)
