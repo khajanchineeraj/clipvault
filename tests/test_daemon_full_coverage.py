@@ -674,6 +674,7 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
         monitor.release_all_pastes.side_effect = RuntimeError("boom")
         with (
             tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": tmp}),
             mock.patch.object(self.daemon, "monitor", monitor),
             mock.patch.object(self.daemon, "_clear_live_clipboard"),
         ):
