@@ -111,14 +111,22 @@ run_osv() {
 
 run_pip_audit() {
   if ! python3 -c "import pip_audit" >/dev/null 2>&1; then
-    # Hash-pinned dev tooling (requirements/ci.txt).
-    python3 -m pip install -q --require-hashes -r "${ROOT}/requirements/ci.txt" >/dev/null
-  fi
-  echo "=== pip-audit (requirements.lock, --disable-pip) ==="
-  # --disable-pip: look up declared versions without installing into a venv
-  if ! python3 -m pip_audit -r "$LOCK" --disable-pip; then
+    # Not installed here, so a check never changes your Python's packages.
+    # A missing pip-audit fails the gate (CI installs requirements/ci.txt first).
+    echo "ERROR: pip-audit is missing. Install the hash-pinned lock:" >&2
+    echo "  python3 -m pip install --require-hashes -r requirements/ci.txt" >&2
     return 1
   fi
+  # --disable-pip: look up the pinned versions without installing into a venv
+  # (works because every file here is hashed). The CI and fuzz locks are
+  # scanned too, since CI installs them.
+  local lock
+  for lock in "$LOCK" "${ROOT}/requirements/ci.txt" "${ROOT}/requirements/fuzz.txt"; do
+    echo "=== pip-audit (${lock#"${ROOT}"/}, --disable-pip) ==="
+    if ! python3 -m pip_audit -r "$lock" --disable-pip; then
+      return 1
+    fi
+  done
   return 0
 }
 

@@ -70,10 +70,12 @@ sudo apt install python3-yaml
 
 # Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip)
 pip3 install --user -r requirements.txt
-# CI/dev tools, pinned by hash (ruff, bandit, coverage, atheris, mutmut, pip-audit).
+# CI/dev tools, pinned by hash (ruff, bandit, coverage, mutmut, pip-audit; Python 3.11+).
 # Edit requirements/ci.in, then regenerate requirements/ci.txt with Python 3.12:
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/ci.in
 pip3 install --user --require-hashes -r requirements/ci.txt
+# Fuzzing only (atheris, Python 3.12+): requirements/fuzz.in -> requirements/fuzz.txt, same command.
+pip3 install --user --require-hashes -r requirements/fuzz.txt
 
 # Run tests
 python3 -m unittest discover tests -v
@@ -110,6 +112,10 @@ from `main` with a `version` input) first checks the version
 no existing tag, newer than the latest `v*` tag), then `needs:` the reusable
 test suite, mutation testing for major/minor releases, and a `.deb` build with
 build-provenance attestation, so a release cannot publish if any of them fail.
+Each attestation is turned into release assets by
+`scripts/release_provenance.py`, which rejects a bundle that is not a signed
+SLSA provenance DSSE envelope and writes nothing then; the publish job fails
+unless both `.sigstore.json` files and the two-line `.intoto.jsonl` exist.
 Details: [docs/TESTING.md](docs/TESTING.md).
 
 **Safeguards (required for PRs):**

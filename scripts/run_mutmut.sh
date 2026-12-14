@@ -154,15 +154,16 @@ git -C "$ROOT" ls-files -co --exclude-standard -z \
   | tar -xf - -C "$BASE"
 cd "$BASE"
 
-if ! command -v mutmut >/dev/null 2>&1; then
-  # Hash-pinned mutmut 2.x (requirements/ci.txt).
-  python3 -m pip install -q --user --require-hashes -r "$ROOT/requirements/ci.txt"
-fi
+# This script does not install anything into your Python: prepare it first with
+# the hash-pinned lock (mutmut 2.x), e.g. in a venv:
+#   python3 -m pip install --require-hashes -r requirements/ci.txt
 MUT_VER="$(python3 -c 'import importlib.metadata as m; print(m.version("mutmut"))' 2>/dev/null || echo '?')"
 case "$MUT_VER" in
-  3*|4*)
-    # The lock pins mutmut==2.x, so this replaces a 3.x/4.x install.
-    python3 -m pip install -q --user --require-hashes -r "$ROOT/requirements/ci.txt"
+  2.*) ;;
+  *)
+    echo "ERROR: mutmut 2.x is required (found: $MUT_VER)." >&2
+    echo "Install it with: python3 -m pip install --require-hashes -r requirements/ci.txt" >&2
+    exit 1
     ;;
 esac
 

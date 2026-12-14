@@ -1,0 +1,6 @@
+# Atheris for scripts/run_fuzz.sh, installed with hashes
+# (pip install --require-hashes -r requirements/fuzz.txt). Atheris 3.x ships
+# wheels for CPython 3.12+ only, so it is kept out of requirements/ci.txt.
+# Regenerate fuzz.txt after editing this file (Python 3.12):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/fuzz.in
+atheris>=2.3.0

@@ -44,7 +44,9 @@ stale.
 
 - **Command:** `./scripts/check_dep_vulns.sh`
 - **Proves:** Declared pip deps (`requirements.lock` / `requirements.txt`) have
-  no known OSV issues; cryptography floor stays OSV-clean. The `.deb` still
+  no known OSV issues; cryptography floor stays OSV-clean. pip-audit also scans
+  the hashed CI/dev locks (`requirements/ci.txt`, `requirements/fuzz.txt`) that
+  CI installs. A failed pip-audit install fails the gate. The `.deb` still
   Depends on unversioned apt `python3-cryptography`.
 
 ### Lint (ruff + bandit)
@@ -79,7 +81,24 @@ stale.
 - **Command:** `./scripts/run_fuzz.sh` (default 60s per target)
 - **Proves:** Secrets/masking, crypto decrypt + history rows, image bytes, and
   config parse do not crash/hang on malformed input. Dev-only (not in `.deb`).
-  Corpus stays out of the packaging tree.
+  Corpus stays out of the packaging tree. Needs Python 3.12+ and
+  `requirements/fuzz.txt` (atheris); see `fuzz/README.md`.
+
+### Release provenance files
+
+- **Command:** `python3 ./scripts/release_provenance.py BUNDLE --sigstore OUT.sigstore.json --intoto OUT.intoto.jsonl`
+  (run by `release.yml` on each `actions/attest-build-provenance` bundle; unit
+  tests in `tests/test_release_provenance.py`)
+- **Proves:** each published release carries a Sigstore bundle per attested
+  file (`clipvault_X.Y.Z_all.deb.sigstore.json`, `SHA256SUMS.sigstore.json`)
+  and one `clipvault_X.Y.Z.intoto.jsonl` with one DSSE envelope per line.
+- **Rejects (exit 1, writes nothing):** an empty bundle or one with more than
+  one JSON line; no `dsseEnvelope`; payload type other than
+  `application/vnd.in-toto+json`; no signatures or a signature without `sig`;
+  a payload that is not base64 JSON; a predicate type outside
+  `https://slsa.dev/provenance/`; or a statement with no subject. The publish
+  job then checks that all three files exist and the `.intoto.jsonl` has
+  exactly two lines.
 
 ### Daemon / tray / clipboard smokes
 
@@ -280,6 +299,9 @@ rejects a release version that is not `MAJOR.MINOR.PATCH`, differs from
 
 - **Command:** `bash scripts/run_mutmut.sh` (full run, every security module;
   major/minor releases use this)
+- **Setup:** install mutmut 2.x from the hash-pinned lock first
+  (`python3 -m pip install --require-hashes -r requirements/ci.txt`); the script
+  installs nothing and exits 1 if mutmut 2.x is missing.
 - **Changed-files mode:** `bash scripts/run_mutmut.sh --changed <ref>` mutates
   only the security modules changed since `<ref>` (committed and uncommitted),
   e.g. `--changed origin/main` before opening a PR. It exits 0 with

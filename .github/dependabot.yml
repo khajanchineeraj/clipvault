@@ -43,7 +43,7 @@ updates:
       pip:
         patterns: ["*"]
 
-  # Hash-pinned CI/dev tooling (requirements/ci.in -> ci.txt, pip-compile).
+  # Hash-pinned CI/dev tooling (requirements/ci.in -> ci.txt, fuzz.in -> fuzz.txt; pip-compile).
   - package-ecosystem: pip
     directory: /requirements
     commit-message:

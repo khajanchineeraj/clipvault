@@ -24,9 +24,10 @@ mkdir -p "$ART_DIR"
 FUZZ_ARGS=(-max_total_time="${SECS}" -timeout=10 -rss_limit_mb=1024 -artifact_prefix="${ART_DIR}/")
 
 if ! python3 -c "import atheris" >/dev/null 2>&1; then
-  echo "Installing atheris (dev-only)…"
-  # Hash-pinned dev tooling (requirements/ci.txt).
-  python3 -m pip install -q --require-hashes -r "$ROOT/requirements/ci.txt"
+  # Not installed here, so a check never changes your Python's packages.
+  echo "ERROR: atheris is missing (Python 3.12+). Install the hash-pinned lock:" >&2
+  echo "  python3 -m pip install --require-hashes -r requirements/fuzz.txt" >&2
+  exit 1
 fi
 
 TARGETS=(
