@@ -228,7 +228,7 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
    sudo apt purge clipvault
    ```
 
-4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good.** If you also have a source install (`./install.sh`), skip steps 4 and 5: it shares this history and key, so remove it afterwards with `./uninstall.sh --purge` instead.
+4. Delete your clipboard history, settings, cache and leftover files. **This deletes your history for good.** If you also have a source install (`./install.sh`), skip steps 4 and 5: it shares this history and key. To keep using it, run `./install.sh` again from its folder, which turns its shortcut and service back on after steps 1 and 2. To remove it as well, run `./uninstall.sh --purge` from that folder.
 
    ```bash
    rm -rf ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
