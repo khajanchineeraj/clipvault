@@ -117,6 +117,25 @@ desktop with the previous release installed (~10 minutes):
       window only; the tray "recent" menu still shows it masked
 - [ ] Dark mode: text and icons stay readable
 
+## OpenSSF Best Practices badge check (each release)
+
+The badge belongs to the project, not to one version, so a release needs no new
+application. It only has to keep meeting the "passing" criteria. Before you
+publish, confirm:
+
+- [ ] `CHANGELOG.md` names every fixed vulnerability that already had a CVE
+      (or equivalent) when the release was cut (`release_notes_vulns`)
+- [ ] Major new features came with automated tests (`tests_are_added`)
+- [ ] Ruff, Bandit and CodeQL ran on the release commit, and no medium or
+      higher finding is left open (`static_analysis`, `static_analysis_fixed`)
+- [ ] No publicly known medium or higher vulnerability has been open for more
+      than 60 days (`vulnerabilities_fixed_60_days`)
+- [ ] Every security report received in the last six months got a first
+      reply within 14 days (`vulnerability_report_response`)
+- [ ] If anything above, or any other badge answer, changed, update the entry
+      on bestpractices.dev and
+      [openssf-best-practices-answers.md](openssf-best-practices-answers.md)
+
 ## Verification after publish
 
 Follow README **Verify your download**:
