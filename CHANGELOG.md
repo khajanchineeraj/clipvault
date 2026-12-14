@@ -4,6 +4,11 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Releases now carry their signed build provenance as files: `clipvault_<version>.intoto.jsonl` (SLSA provenance for the `.deb` and `SHA256SUMS`) and the matching Sigstore bundles, next to the GitHub attestations
+- CI installs its Python tools from hash-pinned locks (`requirements/ci.txt`, Python 3.11+; `requirements/fuzz.txt` for atheris, Python 3.12+) and commitlint with `npm ci`, and CodeQL now checks every pull request. The dependency check also scans these locks, and the fuzz, mutation and dependency scripts no longer install packages themselves
+
 ## [0.4.2] — 2026-12-14
 
 ### Fixed

@@ -81,7 +81,7 @@ From the release asset directory (example for `v0.4.2`):
 VERSION=0.4.2
 DEB=clipvault_${VERSION}_all.deb
 
-# 0) Download every asset of the release (SHA256SUMS lists them all)
+# 0) Download every asset of the release
 gh release download "v${VERSION}" -R khajanchineeraj/clipvault --skip-existing
 
 # 1) Build provenance (GitHub CLI ≥ 2.51): both files were built and signed
@@ -91,7 +91,8 @@ SIGNER=https://github.com/khajanchineeraj/clipvault/.github/workflows/release.ym
 gh attestation verify "$DEB" -R khajanchineeraj/clipvault --cert-identity "$SIGNER"
 gh attestation verify SHA256SUMS -R khajanchineeraj/clipvault --cert-identity "$SIGNER"
 
-# 2) Checksums: SHA256SUMS lists every release asset
+# 2) Checksums: SHA256SUMS lists every release asset except the provenance files
+#    (*.intoto.jsonl, *.sigstore.json: the same attestations as step 1, as files)
 sha256sum -c SHA256SUMS
 
 # 3) Optional: reproduce the .deb and compare the hash to SHA256SUMS
@@ -327,7 +328,9 @@ Gates: `.coveragerc` `fail_under` overall, per-module tiers in `tests/coverage_f
 ./scripts/run_unit_tests.sh   # unit tests + coverage floor
 
 # Prefer apt runtime deps (see Install from source). Dev extras:
-pip3 install --user -r requirements.txt ruff bandit
+sudo apt install python3-venv
+python3 -m venv --system-site-packages .venv && . .venv/bin/activate
+python3 -m pip install --require-hashes -r requirements/ci.txt  # hash-pinned ruff, bandit, coverage, …
 
 python3 -m unittest discover tests -v
 ruff check clipvault tests scripts

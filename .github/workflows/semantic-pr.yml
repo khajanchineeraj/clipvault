@@ -36,7 +36,7 @@ jobs:
           node-version: "22"
 
       - name: Install commitlint
-        run: npm install --no-fund --no-audit
+        run: npm ci --no-fund --no-audit
 
       - name: Lint PR commits
         run: |

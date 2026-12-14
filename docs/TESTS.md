@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **954** tests.
+Total: **967** tests.
 
 | Test | Description |
 |------|-------------|
@@ -714,6 +714,19 @@ Total: **954** tests.
 | `tests.test_release_plan.TestMain.test_pyproject_version_is_the_toml_value` | test pyproject version is the toml value |
 | `tests.test_release_plan.TestMain.test_reads_pyproject_version` | test reads pyproject version |
 | `tests.test_release_plan.TestMain.test_git_tags_parses_tag_list` | test git tags parses tag list |
+| `tests.test_release_provenance.TestDsseEnvelope.test_extracts_signed_envelope_only` | test extracts signed envelope only |
+| `tests.test_release_provenance.TestDsseEnvelope.test_missing_envelope` | test missing envelope |
+| `tests.test_release_provenance.TestDsseEnvelope.test_wrong_payload_type` | test wrong payload type |
+| `tests.test_release_provenance.TestDsseEnvelope.test_unsigned_envelope` | test unsigned envelope |
+| `tests.test_release_provenance.TestDsseEnvelope.test_not_slsa_provenance` | test not slsa provenance |
+| `tests.test_release_provenance.TestDsseEnvelope.test_no_subject` | test no subject |
+| `tests.test_release_provenance.TestDsseEnvelope.test_payload_not_base64_json` | test payload not base64 json |
+| `tests.test_release_provenance.TestLoadBundle.test_json_and_single_jsonl_line` | test json and single jsonl line |
+| `tests.test_release_provenance.TestLoadBundle.test_empty` | test empty |
+| `tests.test_release_provenance.TestLoadBundle.test_several_lines_rejected` | test several lines rejected |
+| `tests.test_release_provenance.TestMain.test_writes_bundle_and_one_intoto_line` | test writes bundle and one intoto line |
+| `tests.test_release_provenance.TestMain.test_bad_bundle_fails_and_writes_nothing` | test bad bundle fails and writes nothing |
+| `tests.test_release_provenance.TestMain.test_missing_file_fails` | test missing file fails |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_success_newest_named_run` | test success newest named run |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_missing_named_run_fails` | test missing named run fails |
 | `tests.test_require_repo_access_check.TestRequireRepoAccessCheck.test_pending_fails` | test pending fails |

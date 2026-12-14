@@ -42,3 +42,20 @@ updates:
     groups:
       pip:
         patterns: ["*"]
+
+  # Hash-pinned CI/dev tooling (requirements/ci.in -> ci.txt, fuzz.in -> fuzz.txt; pip-compile).
+  - package-ecosystem: pip
+    directory: /requirements
+    commit-message:
+      prefix: chore
+      include: scope
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - python
+    groups:
+      pip-ci:
+        patterns: ["*"]
+

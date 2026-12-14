@@ -1,0 +1,14 @@
+# CI and dev tooling, installed with hashes (pip install --require-hashes -r requirements/ci.txt).
+# Installs on Python 3.11+ (current coverage and filelock releases need 3.11;
+# Python 3.10 reached end of life in Oct 2026). The app itself still supports
+# 3.10 at runtime; this lock is only for CI and dev tools.
+# Regenerate ci.txt after editing this file (Python 3.12, the CI runner's python3):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/ci.in
+# Atheris (fuzzing, Python 3.12+ wheels only) is in requirements/fuzz.in.
+# Runtime GTK/Keyring deps (PyGObject, SecretStorage) come from apt in CI, as in the .deb.
+cryptography>=50.0.2
+ruff
+bandit
+coverage
+mutmut>=2.4,<3
+pip-audit>=2.7.0
