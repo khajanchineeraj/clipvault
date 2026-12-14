@@ -1,13 +1,24 @@
 name: CodeQL
 
-# Weekly on main, plus manual runs.
+# Every PR to main and every push to main (OpenSSF Scorecard SAST counts
+# merged PRs that CodeQL checked), weekly on main, plus manual runs.
+# pull_request, never pull_request_target: fork PRs get no secrets.
 on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   schedule:
     # Tuesdays 05:30 UTC
     - cron: "30 5 * * 2"
   workflow_dispatch:
 
 permissions: read-all
+
+# A new push to the same PR cancels the older run; pushes to main run in full.
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
