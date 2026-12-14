@@ -301,6 +301,15 @@ GNOME's global "Use Extensions" switch overrides every per-extension switch, inc
 
 On non-GNOME Wayland compositors with data-control, install `wl-clipboard` (`wl-paste --watch`).
 
+**Nothing captured after reinstalling (0.4.2 and older)**  
+If you removed ClipVault with the uninstall steps below and installed it again, run these once (newer versions fix both on their own):
+
+```bash
+mkdir -p ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
+gnome-extensions enable clipvault@khajanchineeraj.github.io
+systemctl --user reset-failed clipvault.service; systemctl --user restart clipvault.service
+```
+
 **Keyring warnings**  
 Without GNOME Keyring/libsecret, ClipVault falls back to a `0600` key file under `~/.local/share/clipvault`. Prefer a logged-in GNOME session with the keyring unlocked.
 
