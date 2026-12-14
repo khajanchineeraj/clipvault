@@ -164,6 +164,12 @@ def _dbus_daemon_pid() -> int | None:
     return pid if pid > 0 else None
 
 
+# Python options that take no value (``python3 -u /usr/bin/clipvault-daemon``).
+_PYTHON_PLAIN_FLAGS = frozenset(
+    {"-b", "-bb", "-B", "-d", "-E", "-I", "-O", "-OO", "-P", "-q", "-s", "-S", "-u", "-v"}
+)
+
+
 def _is_clipvault_daemon(pid: int) -> bool:
     """True if *pid* is a ClipVault daemon run by this user (CV-18).
 
@@ -186,7 +192,13 @@ def _is_clipvault_daemon(pid: int) -> bool:
         return False  # another program, even if an argument names ClipVault
     rest = args[1:]
     while rest and rest[0].startswith("-") and rest[0] != "-m":
-        rest = rest[1:]  # interpreter flags such as -u or -I
+        opt = rest[0]
+        if opt in ("-X", "-W", "--check-hash-based-pycs"):
+            rest = rest[2:]  # the option's value is the next argument
+        elif opt in _PYTHON_PLAIN_FLAGS or opt.startswith(("-X", "-W")):
+            rest = rest[1:]
+        else:
+            return False  # -c, stdin, or an option we can't read: not the daemon
     if rest[:2] == ["-m", "clipvault.daemon"]:
         return True
     return bool(rest) and (
