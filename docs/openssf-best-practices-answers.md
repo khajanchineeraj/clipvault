@@ -4,6 +4,8 @@ Reference: [FLOSS Best Practices Criteria (Passing)](https://www.bestpractices.d
 
 Project: [github.com/khajanchineeraj/clipvault](https://github.com/khajanchineeraj/clipvault)
 
+Badge entry: [bestpractices.dev/projects/18162](https://www.bestpractices.dev/projects/18162)
+
 Use this file when filling the [Best Practices badge questionnaire](https://www.bestpractices.dev/).
 Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer action in GitHub settings or on the badge site.
 
@@ -212,11 +214,9 @@ Still to do:
 1. **Turn on private vulnerability reporting**
    Settings → Advanced Security (or Code security) → Private vulnerability reporting → Enable.
    Then **vulnerability_report_private** is Met.
-2. **Create the badge entry** at https://www.bestpractices.dev/: sign in with GitHub, add the project
-   (repo URL https://github.com/khajanchineeraj/clipvault), and answer each criterion from this file.
-3. **Add the badge to README.md** once bestpractices.dev gives a project id:
-   `[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/<ID>/badge)](https://www.bestpractices.dev/projects/<ID>)`
-4. **Keep it current**: follow the badge check in docs/RELEASING.md each release, and answer new issues
+2. **Finish the badge entry** at https://www.bestpractices.dev/projects/18162: answer each criterion
+   from this file. (The README badge already points to project 18162.)
+3. **Keep it current**: follow the badge check in docs/RELEASING.md each release, and answer new issues
    so **report_responses** stays Met.
 
 ---
