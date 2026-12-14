@@ -49,8 +49,9 @@ Secret.password_clear_sync(schema, attrs, None)
 sys.exit(1 if Secret.password_search_sync(schema, attrs, Secret.SearchFlags.ALL, None) else 0)"
 
 DEB_INSTALLED=0
+# Check the installed state only: a held package reads "hold ok installed".
 if command -v dpkg-query >/dev/null 2>&1 \
-   && dpkg-query -W -f='${Status}' clipvault 2>/dev/null | grep -q "install ok installed"; then
+   && dpkg-query -W -f='${Status}' clipvault 2>/dev/null | grep -qE '[[:space:]]installed$'; then
     DEB_INSTALLED=1
 fi
 

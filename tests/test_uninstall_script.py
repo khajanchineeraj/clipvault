@@ -243,6 +243,12 @@ class TestUninstallScript(unittest.TestCase):
         self.assertNotIn("secret-tool", self._calls())
         self.assertNotIn("python3", self._calls())
 
+    def test_purge_refused_while_a_held_deb_is_installed(self):
+        self._stub("dpkg-query", exit_code=0, stdout="hold ok installed")
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue((self.home / ".local/share/clipvault/history.db").is_file())
+
     def test_deb_installed_keeps_shared_service_extension_and_pid(self):
         self._deb_installed()
         result = self._run()
