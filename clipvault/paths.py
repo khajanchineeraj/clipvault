@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
+import logging
 import os
+import stat
 import tempfile
+import threading
 from pathlib import Path
+
+_log = logging.getLogger(__name__)
 
 
 def data_dir() -> Path:
@@ -39,6 +45,14 @@ def runtime_dir() -> Path:
         return path
     fallback = Path(tempfile.gettempdir()) / f"clipvault-runtime-{os.getuid()}"
     fallback.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # /tmp is shared: another user could have created this name first (or as a
+    # symlink). Use it only if it is a real directory that we own.
+    st = os.lstat(fallback)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError(
+            f"Unsafe runtime directory {fallback}: it is not a directory owned by you. "
+            "Remove it or set XDG_RUNTIME_DIR."
+        )
     with contextlib.suppress(OSError):
         os.chmod(fallback, 0o700)
     return fallback
@@ -102,19 +116,85 @@ def pid_is_alive(pid: int) -> bool:
     return True
 
 
-def remove_pid_file(path: Path | None = None) -> None:
-    """Unlink the PID file and any legacy location."""
+# Per-thread depth of pid_file_lock. A daemon's SIGTERM handler removes the PID
+# file on the main thread; if the signal lands while that thread holds the lock
+# (during the claim), taking it again would deadlock, since flock locks taken
+# through two descriptors conflict even inside one process.
+_pid_lock_depth = threading.local()
+
+
+@contextlib.contextmanager
+def pid_file_lock(path: Path | None = None):
+    """Hold the lock that guards the PID file (CV-18).
+
+    Every read-then-write or read-then-delete of the PID file runs under it:
+    the daemon's claim and its own cleanup, and the stale-file cleanup in
+    ``clipvault stop`` and ``status``. Without it, a daemon starting between a
+    read and a delete lost its PID file. The lock file sits next to the PID
+    file and is never deleted, so every process locks the same file.
+    Re-entrant within a thread.
+    """
+    depth = getattr(_pid_lock_depth, "value", 0)
+    if depth:
+        _pid_lock_depth.value = depth + 1
+        try:
+            yield
+        finally:
+            _pid_lock_depth.value = depth
+        return
     target = path or pid_file_path()
+    lock_path = target.with_name(target.name + ".lock")
     try:
-        target.unlink(missing_ok=True)
-    except TypeError:
-        # Python <3.8 style (not expected); keep broad safety
-        if target.exists():
-            target.unlink()
-    legacy = legacy_pid_file_path()
-    if legacy != target:
-        with contextlib.suppress(OSError):
-            legacy.unlink(missing_ok=True)
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as e:
+        fd = None
+        error = e
+    if fd is None:
+        # Never let the lock stop the daemon from starting or `clipvault stop`
+        # from recovering: carry on unlocked, as before CV-18.
+        _log.warning(
+            "Could not open PID lock file %s (%s); continuing without it", lock_path, error
+        )
+        yield
+        return
+    with contextlib.suppress(OSError):
+        os.fchmod(fd, 0o600)  # also tighten a lock file created before this change
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+    except OSError as e:
+        # Some filesystems refuse locks (ENOLCK): carry on unlocked, as above.
+        os.close(fd)
+        _log.warning("Could not lock PID lock file %s (%s); continuing without it", lock_path, e)
+        yield
+        return
+    try:
+        _pid_lock_depth.value = 1
+        yield
+    finally:
+        _pid_lock_depth.value = 0
+        os.close(fd)  # closing the descriptor releases the lock
+
+
+def _pid_file_removable(path: Path) -> bool:
+    """True if *path* holds this process's PID, no PID, or a dead process."""
+    pid = read_pid_file(path)
+    return pid is None or pid == os.getpid() or not pid_is_alive(pid)
+
+
+def remove_pid_file(path: Path | None = None) -> None:
+    """Remove this process's PID file and a stale legacy one.
+
+    A file that names another live process is kept: it belongs to a daemon
+    that started since, and deleting it would hide that daemon from
+    ``clipvault status`` and ``stop`` (CV-18).
+    """
+    target = path or pid_file_path()
+    with pid_file_lock(target):
+        for candidate in (target, legacy_pid_file_path()):
+            if _pid_file_removable(candidate):
+                with contextlib.suppress(OSError):
+                    candidate.unlink(missing_ok=True)
 
 
 # Exit status of a second daemon that finds one already running. The user units
@@ -127,9 +207,15 @@ def claim_pid_file(path: Path | None = None) -> tuple[bool, str]:
     """Try to own the PID file.
 
     Returns ``(True, message)`` on success, or ``(False, reason)`` if another
-    live ClipVault daemon already holds it. Stale files are replaced.
+    live ClipVault daemon already holds it. Stale files are replaced. The
+    check and the write run under ``pid_file_lock`` (CV-18).
     """
     target = path or pid_file_path()
+    with pid_file_lock(target):
+        return _claim_pid_file_locked(target)
+
+
+def _claim_pid_file_locked(target: Path) -> tuple[bool, str]:
     existing = read_pid_file(target)
     if existing is not None and pid_is_alive(existing) and existing != os.getpid():
         return False, f"ClipVault daemon already running (PID {existing})"

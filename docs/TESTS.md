@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **905** tests.
+Total: **937** tests.
 
 | Test | Description |
 |------|-------------|
@@ -152,6 +152,7 @@ Total: **905** tests.
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_managed_daemon` | test status managed daemon |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_reports_outside_daemon_when_unit_missing` | test status reports outside daemon when unit missing |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_unknown_cgroup_or_app_sandbox_is_plain` | test status unknown cgroup or app sandbox is plain |
+| `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_says_containment_is_unknown_when_the_cgroup_cannot_be_read` | test status says containment is unknown when the cgroup cannot be read |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_on_host_uses_sandbox_detection` | test on host uses sandbox detection |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_pid_in_unit_reads_cgroup` | test pid in unit reads cgroup |
 | `tests.test_cli_coverage.TestCliStatusTrayAutostart.test_status_systemd_with_pid` | test status systemd with pid |
@@ -169,6 +170,23 @@ Total: **905** tests.
 | `tests.test_cli_coverage.TestCliMainBranches.test_main_autostart_and_shortcut` | test main autostart and shortcut |
 | `tests.test_cli_coverage.TestCliMainBranches.test_main_extension_install_and_status` | test main extension install and status |
 | `tests.test_cli_coverage.TestCliMainBranches.test_main_start_invokes_daemon` | test main start invokes daemon |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stale_cleanup_never_deletes_a_pid_file_claimed_meanwhile` | A daemon that claims the PID file during stop's cleanup keeps it. |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_finds_the_daemon_through_dbus_when_the_pid_file_is_gone` | test stop finds the daemon through dbus when the pid file is gone |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_leaves_a_bus_owner_that_is_not_a_clipvault_daemon` | test stop leaves a bus owner that is not a clipvault daemon |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_leaves_a_program_that_only_names_clipvault_daemon_in_its_arguments` | test stop leaves a program that only names clipvault daemon in its arguments |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_signals_nothing_if_the_bus_owner_changes_during_the_stop` | The PID from D-Bus may be reused before the pidfd opens. |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_succeeds_when_the_bus_owner_exits_before_the_signal` | test stop succeeds when the bus owner exits before the signal |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_reports_a_bus_owner_that_ignores_sigterm` | test stop reports a bus owner that ignores sigterm |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_bus_owner_edge_cases` | test stop bus owner edge cases |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_treats_a_pid_file_daemon_that_exited_before_kill_as_stopped` | test stop treats a pid file daemon that exited before kill as stopped |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_resolve_never_deletes_a_pid_file_claimed_meanwhile` | A daemon that claims the PID file while stop/status reads it keeps it. |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_is_clipvault_daemon` | test is clipvault daemon |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_fails_when_the_dbus_owner_pid_is_unknown` | test stop fails when the dbus owner pid is unknown |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_succeeds_when_the_bus_name_goes_away_during_the_lookup` | test stop succeeds when the bus name goes away during the lookup |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_status_reports_a_daemon_whose_pid_file_is_gone` | test status reports a daemon whose pid file is gone |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_status_warns_when_a_daemon_without_pid_file_is_outside_the_unit` | test status warns when a daemon without pid file is outside the unit |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_status_says_containment_is_unknown_for_an_unidentified_bus_owner` | test status says containment is unknown for an unidentified bus owner |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_dbus_daemon_pid_parsing_and_errors` | test dbus daemon pid parsing and errors |
 | `tests.test_compositor.TestChooseMonitorBackend.test_gnome_wayland_uses_shell_extension` | test gnome wayland uses shell extension |
 | `tests.test_compositor.TestChooseMonitorBackend.test_x11_uses_gtk` | test x11 uses gtk |
 | `tests.test_compositor.TestChooseMonitorBackend.test_non_gnome_wayland_prefers_wl_clipboard` | test non gnome wayland prefers wl clipboard |
@@ -628,6 +646,20 @@ Total: **905** tests.
 | `tests.test_paths.TestPidFile.test_claim_rejects_live_pid` | test claim rejects live pid |
 | `tests.test_paths.TestPidFile.test_claim_replaces_stale_pid` | test claim replaces stale pid |
 | `tests.test_paths.TestPidFile.test_glib_has_no_getpid` | test glib has no getpid |
+| `tests.test_paths.TestPidFileLock.test_claim_waits_while_another_process_holds_the_lock` | test claim waits while another process holds the lock |
+| `tests.test_paths.TestPidFileLock.test_remove_waits_while_another_process_holds_the_lock` | test remove waits while another process holds the lock |
+| `tests.test_paths.TestPidFileLock.test_daemon_cleanup_keeps_a_newer_daemons_pid_file` | A daemon's own cleanup must not delete the record of one that started since. |
+| `tests.test_paths.TestPidFileLock.test_cleanup_removes_own_dead_and_unreadable_pid_files` | test cleanup removes own dead and unreadable pid files |
+| `tests.test_paths.TestPidFileLock.test_lock_file_is_private_and_kept` | test lock file is private and kept |
+| `tests.test_paths.TestPidFileLock.test_lock_is_reentrant_in_one_thread` | A SIGTERM handler that cleans up during the claim must not deadlock. |
+| `tests.test_paths.TestPidFileLock.test_lock_creates_a_missing_runtime_dir` | test lock creates a missing runtime dir |
+| `tests.test_paths.TestPidFileLock.test_lock_file_left_too_open_is_made_private` | test lock file left too open is made private |
+| `tests.test_paths.TestPidFileLock.test_lock_does_not_follow_a_symlinked_lock_file` | test lock does not follow a symlinked lock file |
+| `tests.test_paths.TestPidFileLock.test_claim_and_cleanup_still_work_when_the_lock_cannot_be_opened` | test claim and cleanup still work when the lock cannot be opened |
+| `tests.test_paths.TestPidFileLock.test_claim_and_cleanup_still_work_when_the_lock_cannot_be_taken` | test claim and cleanup still work when the lock cannot be taken |
+| `tests.test_paths.TestRuntimeDirFallback.test_fallback_is_created_private` | test fallback is created private |
+| `tests.test_paths.TestRuntimeDirFallback.test_fallback_symlink_planted_by_someone_else_is_refused` | test fallback symlink planted by someone else is refused |
+| `tests.test_paths.TestRuntimeDirFallback.test_fallback_owned_by_another_user_is_refused` | test fallback owned by another user is refused |
 | `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_data_config_runtime_dirs` | test data config runtime dirs |
 | `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_pid_is_alive_edges` | test pid is alive edges |
 | `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_remove_pid_file_and_legacy` | test remove pid file and legacy |

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import io
+import os
 import subprocess
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from pathlib import Path
@@ -179,6 +183,7 @@ class TestCliLaunchAndStop(unittest.TestCase):
             mock.patch("clipvault.cli._systemd_stop", return_value=True),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
             mock.patch("clipvault.cli._remove_stale_pid_files"),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=False),
         ):
             self.assertEqual(cli.stop_daemon(), 0)
 
@@ -236,6 +241,7 @@ class TestCliLaunchAndStop(unittest.TestCase):
             mock.patch("clipvault.cli._systemd_is_active", return_value=False),
             mock.patch("clipvault.cli._resolve_daemon_pid", return_value=7),
             mock.patch("clipvault.cli.subprocess.run", side_effect=OSError("nope")),
+            mock.patch("clipvault.cli.pid_is_alive", return_value=True),  # still running
             mock.patch("clipvault.cli.signal.signal"),
         ):
             self.assertEqual(cli.stop_daemon(), 1)
@@ -275,6 +281,12 @@ class TestCliStatusTrayAutostart(unittest.TestCase):
             out = self._status_output(**kwargs)
             self.assertIn("running (PID 55)", out)
             self.assertNotIn("outside", out)
+
+    def test_status_says_containment_is_unknown_when_the_cgroup_cannot_be_read(self):
+        out = self._status_output(in_unit=None)
+        self.assertIn("whether it runs inside clipvault.service is unknown", out)
+        out = self._status_output(in_unit=None, on_host=False)  # app sandbox: no unit there
+        self.assertNotIn("unknown", out)
 
     def test_on_host_uses_sandbox_detection(self):
         for kind, expected in (("host", True), ("flatpak", False), ("snap", False)):
@@ -528,6 +540,343 @@ class TestCliMainBranches(unittest.TestCase):
         ):
             self.assertEqual(cli.main(), 0)
             fake.main.assert_called_once()
+
+
+class TestPidFileRaceAndDbusFallback(unittest.TestCase):
+    """CV-18: stop/status vs a daemon claiming its PID file; daemon with no PID file."""
+
+    def _race_claim_after_first_read(self, run_cli_step):
+        """Run *run_cli_step* while a daemon claims the PID file mid-step.
+
+        The claim starts right after the CLI reads the stale PID. The CLI step
+        goes on only once the claim has either finished (no lock) or reached
+        the PID-file lock (it then has to wait), so the result never depends
+        on timing. Returns the PID left in the file.
+        """
+        from clipvault import paths
+
+        real_flock = fcntl.flock
+        with tempfile.TemporaryDirectory() as td:
+            pidfile = Path(td) / "clipvault.pid"
+            legacy = Path(td) / "legacy.pid"
+            pidfile.write_text("999999\n", encoding="utf-8")  # stale
+            reached = threading.Event()
+
+            def claim_then_signal():
+                try:
+                    paths.claim_pid_file(pidfile)
+                finally:
+                    reached.set()
+
+            claim = threading.Thread(target=claim_then_signal)
+
+            def flock(fd, op):
+                if threading.current_thread() is claim:
+                    try:
+                        return real_flock(fd, op | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        reached.set()  # the CLI holds the lock: the claim must wait
+                return real_flock(fd, op)
+
+            def alive(pid):
+                if not claim.is_alive() and not reached.is_set():
+                    claim.start()
+                    self.assertTrue(reached.wait(5), "claim neither finished nor locked")
+                return False
+
+            with (
+                mock.patch("clipvault.cli.pid_file_path", return_value=pidfile),
+                mock.patch("clipvault.cli.legacy_pid_file_path", return_value=legacy),
+                mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy),
+                mock.patch("clipvault.cli.pid_is_alive", side_effect=alive),
+                mock.patch("clipvault.paths.pid_is_alive", return_value=False),
+                mock.patch("fcntl.flock", side_effect=flock),
+            ):
+                run_cli_step()
+                claim.join(5)
+            self.assertFalse(claim.is_alive())
+            return paths.read_pid_file(pidfile)
+
+    def test_stale_cleanup_never_deletes_a_pid_file_claimed_meanwhile(self):
+        """A daemon that claims the PID file during stop's cleanup keeps it."""
+        pid = self._race_claim_after_first_read(cli._remove_stale_pid_files)
+        self.assertEqual(pid, os.getpid())
+
+    @staticmethod
+    def _run(pid_stdout="(uint32 4242,)\n", calls=None):
+        def run(argv, **kwargs):
+            if calls is not None:
+                calls.append(list(argv))
+            if "org.freedesktop.DBus.GetConnectionUnixProcessID" in argv:
+                return mock.Mock(returncode=0, stdout=pid_stdout)
+            return mock.Mock(returncode=0, stdout="")
+
+        return run
+
+    def _spawn(self, name="clipvault-daemon", ignore_term=False, args=()):
+        """Start a real stand-in process; *name* is the script it runs."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        script = Path(tmp.name) / name
+        body = "import signal, time\n"
+        if ignore_term:
+            body += "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        body += "print('ready', flush=True)\ntime.sleep(30)\n"
+        script.write_text(body, encoding="utf-8")
+        proc = subprocess.Popen(
+            [sys.executable, str(script), *args], stdout=subprocess.PIPE, text=True
+        )
+        self.addCleanup(proc.wait)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.assertEqual(proc.stdout.readline().strip(), "ready")
+        proc.stdout.close()
+        return proc
+
+    def _stop_bus_owner_only(self, pid, *extra):
+        """Run stop_daemon with no PID file and *pid* owning the bus name."""
+        out = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for p in (
+                mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+                mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+                mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
+                mock.patch("clipvault.cli._dbus_daemon_pid", return_value=pid),
+                mock.patch("clipvault.cli._remove_stale_pid_files"),
+                mock.patch("sys.stdout", out),
+                *extra,
+            ):
+                stack.enter_context(p)
+            rc = cli.stop_daemon()
+        return rc, out.getvalue()
+
+    def test_stop_finds_the_daemon_through_dbus_when_the_pid_file_is_gone(self):
+        proc = self._spawn()
+        rc, out = self._stop_bus_owner_only(proc.pid)
+        self.assertEqual(rc, 0)
+        self.assertEqual(proc.wait(5), -15)
+        self.assertIn(f"Stopped ClipVault daemon (PID {proc.pid})", out)
+        self.assertNotIn("not running", out)
+
+    def test_stop_leaves_a_bus_owner_that_is_not_a_clipvault_daemon(self):
+        proc = self._spawn(name="some-other-program")
+        rc, out = self._stop_bus_owner_only(proc.pid)
+        self.assertEqual(rc, 1)
+        self.assertIsNone(proc.poll(), "another program must not be signalled")
+        self.assertIn("not a ClipVault daemon", out)
+
+    def test_stop_leaves_a_program_that_only_names_clipvault_daemon_in_its_arguments(self):
+        proc = self._spawn(name="some-other-program", args=("/usr/bin/clipvault-daemon",))
+        rc, out = self._stop_bus_owner_only(proc.pid)
+        self.assertEqual(rc, 1)
+        self.assertIsNone(proc.poll(), "another program must not be signalled")
+
+    def test_stop_signals_nothing_if_the_bus_owner_changes_during_the_stop(self):
+        """The PID from D-Bus may be reused before the pidfd opens."""
+        proc = self._spawn()
+        rc, out = self._stop_bus_owner_only(
+            proc.pid,
+            mock.patch("clipvault.cli._dbus_daemon_pid", side_effect=[proc.pid, proc.pid + 1]),
+        )
+        self.assertEqual(rc, 1)
+        self.assertIsNone(proc.poll(), "the old PID must not be signalled")
+        self.assertIn("changed owner", out)
+        # The name went away instead: nothing is left to stop.
+        rc, out = self._stop_bus_owner_only(
+            proc.pid,
+            mock.patch("clipvault.cli._dbus_daemon_pid", side_effect=[proc.pid, None]),
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[True, False]),
+        )
+        self.assertEqual(rc, 0, out)
+        self.assertIsNone(proc.poll())
+
+    def test_stop_succeeds_when_the_bus_owner_exits_before_the_signal(self):
+        proc = subprocess.Popen([sys.executable, "-c", "pass"])
+        proc.wait(5)  # gone, and reaped
+        rc, out = self._stop_bus_owner_only(proc.pid)
+        self.assertEqual(rc, 0)
+        self.assertIn("not running", out)
+
+    def test_stop_reports_a_bus_owner_that_ignores_sigterm(self):
+        proc = self._spawn(ignore_term=True)
+        rc, out = self._stop_bus_owner_only(
+            proc.pid, mock.patch("clipvault.cli._pidfd_exited", return_value=False)
+        )
+        self.assertEqual(rc, 1)
+        self.assertIn("did not exit within 5 s", out)
+
+    def test_stop_bus_owner_edge_cases(self):
+        proc = self._spawn()
+        cases = [
+            (mock.patch("clipvault.cli.os.pidfd_open", side_effect=OSError("no pidfd")), 1),
+            (
+                mock.patch(
+                    "clipvault.cli.signal.pidfd_send_signal", side_effect=ProcessLookupError
+                ),
+                0,
+            ),
+        ]
+        for patcher, expected in cases:
+            rc, out = self._stop_bus_owner_only(proc.pid, patcher)
+            self.assertEqual(rc, expected, out)
+        # The owner is not ours, but it is already gone: nothing left to stop.
+        rc, out = self._stop_bus_owner_only(
+            proc.pid,
+            mock.patch("clipvault.cli._is_clipvault_daemon", return_value=False),
+            mock.patch("clipvault.cli._pidfd_exited", return_value=True),
+        )
+        self.assertEqual(rc, 0, out)
+        self.assertIsNone(proc.poll())
+
+    def test_stop_treats_a_pid_file_daemon_that_exited_before_kill_as_stopped(self):
+        out = io.StringIO()
+        kill_failed = subprocess.CalledProcessError(1, ["kill", "4242"])
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=4242),
+            mock.patch("clipvault.cli.subprocess.run", side_effect=kill_failed),
+            mock.patch("clipvault.cli.pid_is_alive", return_value=False),
+            mock.patch("clipvault.cli._remove_stale_pid_files"),
+            mock.patch("clipvault.cli.signal.signal"),
+            mock.patch("sys.stdout", out),
+        ):
+            self.assertEqual(cli.stop_daemon(), 0)
+        self.assertIn("Stopped ClipVault daemon (PID 4242)", out.getvalue())
+
+    def test_resolve_never_deletes_a_pid_file_claimed_meanwhile(self):
+        """A daemon that claims the PID file while stop/status reads it keeps it."""
+        found = []
+        pid = self._race_claim_after_first_read(lambda: found.append(cli._resolve_daemon_pid()))
+        self.assertEqual(found, [None])
+        self.assertEqual(pid, os.getpid())
+
+    def test_is_clipvault_daemon(self):
+        me = os.getpid()
+        cmdlines = [
+            (b"python3\0/usr/bin/clipvault-daemon\0", True),
+            (b"/usr/bin/python3\0-u\0/usr/bin/clipvault-daemon\0", True),
+            (b"/app/bin/clipvault-daemon\0", True),
+            (b"python3\0-m\0clipvault.daemon\0", True),
+            (b"python3.12\0/src/clipvault/daemon.py\0", True),
+            (b"python3\0-m\0", False),
+            (b"python3\0-m\0clipvault.cli\0", False),
+            (b"python3\0/tmp/other.py\0clipvault-daemon\0", False),
+            (b"vim\0/usr/bin/clipvault-daemon\0", False),
+            (b"sh\0-c\0python3 -m clipvault.daemon\0", False),
+            (b"python3\0-X\0dev\0/usr/bin/clipvault-daemon\0", True),
+            (b"python3\0-Wignore\0-I\0-m\0clipvault.daemon\0", True),
+            (b"python3\0-X\0clipvault-daemon\0-c\0pass\0", False),
+            (b"python3\0-W\0clipvault-daemon\0-\0", False),
+            (b"python3\0-c\0pass\0clipvault-daemon\0", False),
+            (b"python3\0--unknown\0/usr/bin/clipvault-daemon\0", False),
+            (b"python3\0-Es\0-m\0clipvault.daemon\0", True),
+            (b"python3\0--\0/usr/bin/clipvault-daemon\0", True),
+            (b"python3\0/usr/bin/clipvault\0start\0", True),
+            (b"/usr/bin/clipvault\0start\0", True),
+            (b"python3\0-m\0clipvault.cli\0start\0", True),
+            (b"python3\0-m\0clipvault\0start\0", True),
+            (b"python3\0/usr/bin/clipvault\0stop\0", False),
+            (b"python3\0/usr/bin/clipvault\0start\0--extra\0", False),
+            (b"python3\0-m\0clipvault.cli\0status\0", False),
+            (b"python3\0-Ec\0pass\0", False),
+            (b"python3\0--\0-\0", False),
+            (b"python3\0--\0", False),
+            (b"python3\0", False),
+            (b"", False),
+            (b"sleep\030\0", False),
+        ]
+        for raw, expected in cmdlines:
+            with mock.patch.object(Path, "read_bytes", return_value=raw):
+                self.assertEqual(cli._is_clipvault_daemon(me), expected, raw)
+        other_uid = mock.Mock(st_uid=os.getuid() + 1)
+        with (
+            mock.patch("clipvault.cli.os.stat", return_value=other_uid),
+            mock.patch.object(Path, "read_bytes", return_value=b"clipvault-daemon\0"),
+        ):
+            self.assertFalse(cli._is_clipvault_daemon(me))
+        with mock.patch("clipvault.cli.os.stat", side_effect=FileNotFoundError):
+            self.assertFalse(cli._is_clipvault_daemon(me))
+
+    def test_stop_fails_when_the_dbus_owner_pid_is_unknown(self):
+        out = io.StringIO()
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
+            mock.patch("clipvault.cli.subprocess.run", side_effect=self._run(pid_stdout="")),
+            mock.patch("sys.stdout", out),
+        ):
+            self.assertEqual(cli.stop_daemon(), 1)
+        self.assertIn("was not stopped", out.getvalue())
+
+    def test_stop_succeeds_when_the_bus_name_goes_away_during_the_lookup(self):
+        out = io.StringIO()
+        with (
+            mock.patch("clipvault.cli._systemd_is_active", return_value=True),
+            mock.patch("clipvault.cli._systemd_stop", return_value=True),
+            mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._dbus_name_has_owner", side_effect=[True, False]),
+            mock.patch("clipvault.cli._dbus_daemon_pid", return_value=None),
+            mock.patch("clipvault.cli._remove_stale_pid_files"),
+            mock.patch("sys.stdout", out),
+        ):
+            self.assertEqual(cli.stop_daemon(), 0)
+        self.assertIn("Stopped ClipVault (systemd)", out.getvalue())
+
+    def _status_with_bus_owner(self, pid, *extra):
+        out = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for p in (
+                mock.patch("clipvault.cli._resolve_daemon_pid", return_value=None),
+                mock.patch("clipvault.cli._systemd_is_active", return_value=False),
+                mock.patch("clipvault.cli._remove_stale_pid_files"),
+                mock.patch("clipvault.cli._dbus_name_has_owner", return_value=True),
+                mock.patch("clipvault.cli._dbus_daemon_pid", return_value=pid),
+                mock.patch("clipvault.cli._print_tray_status"),
+                mock.patch("sys.stdout", out),
+                *extra,
+            ):
+                stack.enter_context(p)
+            self.assertEqual(cli.status(), 0)
+        return out.getvalue()
+
+    def test_status_reports_a_daemon_whose_pid_file_is_gone(self):
+        proc = self._spawn()
+        out = self._status_with_bus_owner(proc.pid)
+        self.assertIn(f"running (PID {proc.pid}; its PID file is missing)", out)
+
+    def test_status_warns_when_a_daemon_without_pid_file_is_outside_the_unit(self):
+        proc = self._spawn()
+        out = self._status_with_bus_owner(
+            proc.pid,
+            mock.patch("clipvault.cli._pid_in_unit", return_value=False),
+            mock.patch("clipvault.cli._on_host", return_value=True),
+            mock.patch("clipvault.cli._systemd_unit_available", return_value=True),
+        )
+        self.assertIn("its PID file is missing) outside clipvault.service", out)
+        self.assertIn("no network sandbox", out)
+        self.assertIn("clipvault stop && clipvault launch", out)
+
+    def test_status_says_containment_is_unknown_for_an_unidentified_bus_owner(self):
+        other = self._spawn(name="some-other-program")
+        for pid in (other.pid, None):
+            out = self._status_with_bus_owner(pid)
+            self.assertIn("could not be identified", out)
+            self.assertIn("clipvault.service is unknown", out)
+
+    def test_dbus_daemon_pid_parsing_and_errors(self):
+        cases = [
+            (mock.Mock(returncode=0, stdout="(uint32 4242,)\n"), 4242),
+            (mock.Mock(returncode=0, stdout="(uint32 0,)\n"), None),
+            (mock.Mock(returncode=0, stdout="garbage"), None),
+            (mock.Mock(returncode=0, stdout=None), None),
+            (mock.Mock(returncode=1, stdout="(uint32 4242,)\n"), None),
+        ]
+        for result, expected in cases:
+            with mock.patch("clipvault.cli.subprocess.run", return_value=result):
+                self.assertEqual(cli._dbus_daemon_pid(), expected)
+        for exc in (FileNotFoundError(), subprocess.TimeoutExpired("gdbus", 3), OSError()):
+            with mock.patch("clipvault.cli.subprocess.run", side_effect=exc):
+                self.assertIsNone(cli._dbus_daemon_pid())
 
 
 if __name__ == "__main__":
