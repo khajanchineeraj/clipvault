@@ -49,7 +49,7 @@
   <releases>
     <release version="0.4.2" date="2026-12-14">
       <description>
-        <p>uninstall.sh keeps your clipboard history unless you pass --purge, which also deletes settings, cache and the keyring key; the README now has complete uninstall steps for the .deb, source, Flatpak and Snap installs.</p>
+        <p>uninstall.sh keeps your clipboard history unless you pass --purge, which also deletes settings and cache, plus the keyring key unless the Flatpak or Snap is installed, since they share it; the README now has complete uninstall steps for the .deb, source, Flatpak and Snap installs.</p>
       </description>
       <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.4.2</url>
     </release>

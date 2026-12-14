@@ -202,6 +202,8 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
 
 ## Uninstall
 
+These steps clean up the account that runs them. History, settings and the keyring key are kept per account, so on a shared computer run the per-account steps in each account that used ClipVault.
+
 **`.deb` install.** Run steps 1 and 2 while ClipVault is still installed: they use the `clipvault` command.
 
 1. Remove the keyboard shortcut and turn off the GNOME Shell extension:
