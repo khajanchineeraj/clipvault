@@ -11,6 +11,16 @@ It does not use the network. Start the user service with
 or
 .B clipvault autostart on
 then use this command to show the UI or manage the daemon.
+.PP
+With no command,
+.B clipvault
+toggles the history UI, like
+.BR show .
+Run
+.B clipvault \-\-help
+or
+.B clipvault \fIcommand\fB \-\-help
+for built-in help.
 .SH COMMANDS
 .TP
 .B launch
@@ -22,6 +32,8 @@ With
 .B clipvault.service
 user unit when it is installed (a direct start only without it),
 and never shows the popup.
+It does nothing when the Start at login preference is off,
+even if the unit itself is still enabled.
 .TP
 .B start
 Start the ClipVault daemon (headless).
@@ -35,14 +47,37 @@ Show whether the daemon is running.
 .B show
 Toggle the history UI via D-Bus (daemon must already be running).
 .TP
+.B stats
+Show history statistics.
+.TP
+.B clear
+Clear saved clipboard history. Pinned items are kept.
+Memory-only items (such as detected secrets) are not saved, so this does not
+remove them; they stay in the running daemon until it stops.
+.TP
 .B autostart on|off|status
 Enable or disable start at login (systemd user unit, or XDG autostart).
 .TP
-.B panic
-Trigger a panic wipe of stored history.
+.B extension install|status
+Install and enable, or check, the GNOME Shell clipboard-capture extension.
 .TP
-.B shortcut install|remove
-Install or remove the GNOME keyboard shortcut.
+.B panic
+Trigger a panic wipe of stored history and the encryption key.
+With
+.B \-\-yes
+it skips the confirmation.
+.TP
+.B shortcut install|remove|show
+Install, remove or show the GNOME keyboard shortcut.
+.B \-\-binding
+sets the accelerator (for example
+.BR '<Control><Alt>v' ).
+.B \-\-move\-super\-v
+acts only when the binding is Super+V
+(for example
+.BR "clipvault shortcut install \-\-binding '<Super>v' \-\-move\-super\-v" ).
+It then clears the message tray's shortcut list before using Super+V.
+Any other shortcut set for the message tray is removed too.
 .SH SEE ALSO
 .BR clipvault-daemon (1),
 .BR systemctl (1)
