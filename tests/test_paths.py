@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
 import stat
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -62,6 +64,108 @@ class TestPidFile(unittest.TestCase):
         from gi.repository import GLib
 
         self.assertFalse(hasattr(GLib, "getpid"))
+
+
+class TestPidFileLock(unittest.TestCase):
+    """CV-18: PID-file reads and writes/deletes run under one shared lock."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.target = self.dir / "clipvault.pid"
+        self.legacy = self.dir / "legacy.pid"
+        patcher = mock.patch("clipvault.paths.legacy_pid_file_path", return_value=self.legacy)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _hold_lock(self):
+        """Take the PID-file lock the way another process would."""
+        fd = os.open(str(self.dir / "clipvault.pid.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return fd
+
+    def test_claim_waits_while_another_process_holds_the_lock(self):
+        fd = self._hold_lock()
+        results = []
+        worker = threading.Thread(target=lambda: results.append(paths.claim_pid_file(self.target)))
+        worker.start()
+        try:
+            worker.join(0.3)
+            self.assertTrue(worker.is_alive(), "claim must wait for the PID-file lock")
+            self.assertFalse(self.target.exists())
+        finally:
+            os.close(fd)
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(results[0][0])
+        self.assertEqual(paths.read_pid_file(self.target), os.getpid())
+
+    def test_remove_waits_while_another_process_holds_the_lock(self):
+        self.target.write_text(f"{os.getpid()}\n", encoding="utf-8")
+        fd = self._hold_lock()
+        worker = threading.Thread(target=paths.remove_pid_file, args=(self.target,))
+        worker.start()
+        try:
+            worker.join(0.3)
+            self.assertTrue(worker.is_alive(), "cleanup must wait for the PID-file lock")
+            self.assertTrue(self.target.exists())
+        finally:
+            os.close(fd)
+        worker.join(5)
+        self.assertFalse(self.target.exists())
+
+    def test_daemon_cleanup_keeps_a_newer_daemons_pid_file(self):
+        """A daemon's own cleanup must not delete the record of one that started since."""
+        self.target.write_text("424242\n", encoding="utf-8")
+        self.legacy.write_text("434343\n", encoding="utf-8")
+        with mock.patch("clipvault.paths.pid_is_alive", return_value=True):
+            paths.remove_pid_file(self.target)
+        self.assertEqual(paths.read_pid_file(self.target), 424242)
+        self.assertEqual(paths.read_pid_file(self.legacy), 434343)
+
+    def test_cleanup_removes_own_dead_and_unreadable_pid_files(self):
+        self.target.write_text(f"{os.getpid()}\n", encoding="utf-8")
+        self.legacy.write_text("424242\n", encoding="utf-8")
+        with mock.patch("clipvault.paths.pid_is_alive", return_value=False):
+            paths.remove_pid_file(self.target)
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.legacy.exists())
+
+        self.target.write_text("not a pid", encoding="utf-8")
+        paths.remove_pid_file(self.target)
+        self.assertFalse(self.target.exists())
+        paths.remove_pid_file(self.target)  # missing files are fine
+
+    def test_lock_file_is_private_and_kept(self):
+        with paths.pid_file_lock(self.target):
+            pass
+        lock = self.dir / "clipvault.pid.lock"
+        self.assertTrue(lock.exists())
+        self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o600)
+
+    def test_lock_is_reentrant_in_one_thread(self):
+        """A SIGTERM handler that cleans up during the claim must not deadlock."""
+        self.target.write_text(f"{os.getpid()}\n", encoding="utf-8")
+
+        def nested():
+            with paths.pid_file_lock(self.target):
+                paths.remove_pid_file(self.target)
+
+        worker = threading.Thread(target=nested)
+        worker.start()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(self.target.exists())
+        # The lock is free again afterwards.
+        fd = self._hold_lock()
+        os.close(fd)
+
+    def test_lock_creates_a_missing_runtime_dir(self):
+        target = self.dir / "new" / "clipvault.pid"
+        with paths.pid_file_lock(target):
+            pass
+        self.assertTrue((self.dir / "new" / "clipvault.pid.lock").exists())
 
 
 if __name__ == "__main__":

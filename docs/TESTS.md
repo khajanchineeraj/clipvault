@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **905** tests.
+Total: **918** tests.
 
 | Test | Description |
 |------|-------------|
@@ -169,6 +169,12 @@ Total: **905** tests.
 | `tests.test_cli_coverage.TestCliMainBranches.test_main_autostart_and_shortcut` | test main autostart and shortcut |
 | `tests.test_cli_coverage.TestCliMainBranches.test_main_extension_install_and_status` | test main extension install and status |
 | `tests.test_cli_coverage.TestCliMainBranches.test_main_start_invokes_daemon` | test main start invokes daemon |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stale_cleanup_never_deletes_a_pid_file_claimed_meanwhile` | A daemon that claims the PID file during stop's cleanup keeps it. |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_finds_the_daemon_through_dbus_when_the_pid_file_is_gone` | test stop finds the daemon through dbus when the pid file is gone |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_fails_when_the_dbus_owner_pid_is_unknown` | test stop fails when the dbus owner pid is unknown |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_stop_succeeds_when_the_bus_name_goes_away_during_the_lookup` | test stop succeeds when the bus name goes away during the lookup |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_status_reports_a_daemon_whose_pid_file_is_gone` | test status reports a daemon whose pid file is gone |
+| `tests.test_cli_coverage.TestPidFileRaceAndDbusFallback.test_dbus_daemon_pid_parsing_and_errors` | test dbus daemon pid parsing and errors |
 | `tests.test_compositor.TestChooseMonitorBackend.test_gnome_wayland_uses_shell_extension` | test gnome wayland uses shell extension |
 | `tests.test_compositor.TestChooseMonitorBackend.test_x11_uses_gtk` | test x11 uses gtk |
 | `tests.test_compositor.TestChooseMonitorBackend.test_non_gnome_wayland_prefers_wl_clipboard` | test non gnome wayland prefers wl clipboard |
@@ -628,6 +634,13 @@ Total: **905** tests.
 | `tests.test_paths.TestPidFile.test_claim_rejects_live_pid` | test claim rejects live pid |
 | `tests.test_paths.TestPidFile.test_claim_replaces_stale_pid` | test claim replaces stale pid |
 | `tests.test_paths.TestPidFile.test_glib_has_no_getpid` | test glib has no getpid |
+| `tests.test_paths.TestPidFileLock.test_claim_waits_while_another_process_holds_the_lock` | test claim waits while another process holds the lock |
+| `tests.test_paths.TestPidFileLock.test_remove_waits_while_another_process_holds_the_lock` | test remove waits while another process holds the lock |
+| `tests.test_paths.TestPidFileLock.test_daemon_cleanup_keeps_a_newer_daemons_pid_file` | A daemon's own cleanup must not delete the record of one that started since. |
+| `tests.test_paths.TestPidFileLock.test_cleanup_removes_own_dead_and_unreadable_pid_files` | test cleanup removes own dead and unreadable pid files |
+| `tests.test_paths.TestPidFileLock.test_lock_file_is_private_and_kept` | test lock file is private and kept |
+| `tests.test_paths.TestPidFileLock.test_lock_is_reentrant_in_one_thread` | A SIGTERM handler that cleans up during the claim must not deadlock. |
+| `tests.test_paths.TestPidFileLock.test_lock_creates_a_missing_runtime_dir` | test lock creates a missing runtime dir |
 | `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_data_config_runtime_dirs` | test data config runtime dirs |
 | `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_pid_is_alive_edges` | test pid is alive edges |
 | `tests.test_paths_panic_misc_coverage.TestPathsCoverage.test_remove_pid_file_and_legacy` | test remove pid file and legacy |

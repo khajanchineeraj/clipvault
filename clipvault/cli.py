@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import re
 import signal
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 from . import APP_ID, APP_PATH
 from .paths import (
     legacy_pid_file_path,
+    pid_file_lock,
     pid_file_path,
     pid_is_alive,
     read_pid_file,
@@ -70,30 +72,37 @@ def _systemd_stop() -> bool:
 
 
 def _resolve_daemon_pid() -> int | None:
-    """Return a live daemon PID from the runtime (or legacy) PID file."""
-    for path in (pid_file_path(), legacy_pid_file_path()):
-        pid = read_pid_file(path)
-        if pid is not None and pid_is_alive(pid):
-            return pid
-        if pid is not None and path.exists():
-            # Stale PID file
-            with contextlib.suppress(OSError):
-                path.unlink(missing_ok=True)
+    """Return a live daemon PID from the runtime (or legacy) PID file.
+
+    Reads and stale-file deletes run under the PID-file lock, so a daemon that
+    claims the file meanwhile keeps it (CV-18).
+    """
+    with pid_file_lock(pid_file_path()):
+        for path in (pid_file_path(), legacy_pid_file_path()):
+            pid = read_pid_file(path)
+            if pid is not None and pid_is_alive(pid):
+                return pid
+            if pid is not None and path.exists():
+                # Stale PID file
+                with contextlib.suppress(OSError):
+                    path.unlink(missing_ok=True)
     return None
 
 
 def _remove_stale_pid_files() -> None:
     """Remove PID files whose process is gone; keep one a live daemon owns.
 
-    A new daemon may claim the PID file between our check and the cleanup
-    (e.g. D-Bus activation right after ``stop``); never unlink its record.
+    The check and the delete run under the PID-file lock: a daemon that claims
+    the file in between (e.g. D-Bus activation right after ``stop``) waits for
+    the lock, so its new record is never deleted (CV-18).
     """
-    for path in (pid_file_path(), legacy_pid_file_path()):
-        pid = read_pid_file(path)
-        if pid is not None and pid_is_alive(pid):
-            continue
-        with contextlib.suppress(OSError):
-            path.unlink(missing_ok=True)
+    with pid_file_lock(pid_file_path()):
+        for path in (pid_file_path(), legacy_pid_file_path()):
+            pid = read_pid_file(path)
+            if pid is not None and pid_is_alive(pid):
+                continue
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
 
 
 def _dbus_name_has_owner() -> bool:
@@ -119,6 +128,38 @@ def _dbus_name_has_owner() -> bool:
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return False
     return r.returncode == 0 and "true" in (r.stdout or "").lower()
+
+
+def _dbus_daemon_pid() -> int | None:
+    """PID of the process that owns ClipVault's session-bus name, or None.
+
+    Finds a running daemon whose PID file is gone (CV-18).
+    """
+    try:
+        r = subprocess.run(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.DBus",
+                "--object-path",
+                "/org/freedesktop/DBus",
+                "--method",
+                "org.freedesktop.DBus.GetConnectionUnixProcessID",
+                APP_ID,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return None
+    if r.returncode != 0:
+        return None
+    m = re.search(r"\(uint32 (\d+),\)", r.stdout or "")
+    pid = int(m.group(1)) if m else 0
+    return pid if pid > 0 else None
 
 
 def _systemd_start() -> bool:
@@ -402,6 +443,15 @@ def stop_daemon():
             return 1
 
     pid = _resolve_daemon_pid()
+    if pid is None and _dbus_name_has_owner():
+        # No PID file, but a daemon still owns the bus name: find it there (CV-18).
+        pid = _dbus_daemon_pid()
+        if pid is None and _dbus_name_has_owner():
+            print(
+                "ClipVault is running (it owns its D-Bus name), but its PID could not be "
+                "found, so it was not stopped"
+            )
+            return 1
     if pid is not None:
         try:
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -512,6 +562,13 @@ def status():
 
     # Clean any leftover stale files
     _remove_stale_pid_files()
+    if _dbus_name_has_owner():
+        # Running, but its PID file is gone (CV-18).
+        pid = _dbus_daemon_pid()
+        where = f"PID {pid}" if pid is not None else "PID unknown"
+        print(f"ClipVault daemon is running ({where}; its PID file is missing)")
+        _print_tray_status()
+        return 0
     print("ClipVault daemon is not running")
     return 1
 

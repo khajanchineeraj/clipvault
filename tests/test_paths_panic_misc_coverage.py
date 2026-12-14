@@ -101,21 +101,13 @@ class TestPathsCoverage(unittest.TestCase):
             target.write_text("1")
             legacy = Path(td) / "legacy.pid"
             legacy.write_text("2")
-            with mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy):
+            with (
+                mock.patch("clipvault.paths.legacy_pid_file_path", return_value=legacy),
+                mock.patch("clipvault.paths.pid_is_alive", return_value=False),
+            ):
                 paths.remove_pid_file(target)
             self.assertFalse(target.exists())
             self.assertFalse(legacy.exists())
-
-        # TypeError path for missing_ok
-        with tempfile.TemporaryDirectory() as td2:
-            target2 = mock.Mock()
-            target2.unlink.side_effect = [TypeError("old"), None]
-            target2.exists.return_value = True
-            with mock.patch(
-                "clipvault.paths.legacy_pid_file_path",
-                return_value=Path(td2) / "nope",
-            ):
-                paths.remove_pid_file(target2)
 
     def test_claim_legacy_live_and_cleanup(self):
         with tempfile.TemporaryDirectory() as td:

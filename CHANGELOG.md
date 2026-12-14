@@ -9,6 +9,7 @@ All notable changes to ClipVault are documented in this file.
 - Auto-clear no longer risks wiping something you copied just before the timeout. For items ClipVault pasted, it now removes only its own paste (on Wayland by stopping the `wl-copy` process that serves it), and copying anything new cancels the pending clear. Before, it read the clipboard and cleared it in two steps, so a copy made in between could be wiped (CV-28)
 - Auto-clear now works on X11. Before, ClipVault could not read the clipboard back there, so it never cleared it (CV-28)
 - Panic Wipe now stops ClipVault's own pending pastes before clearing the clipboard, so a paste still starting up cannot put an item back afterwards (CV-28)
+- `clipvault stop` and `status` no longer lose the PID file of a daemon that starts while they run. The PID file was read and then written or deleted with no lock, so a daemon started in that moment (for example by D-Bus activation right after `stop`) had its PID file deleted, and `clipvault status` then said "not running" while it ran. The daemon's claim, its own cleanup and the CLI cleanup now share a file lock (`clipvault.pid.lock` next to the PID file), and a daemon's cleanup only deletes a PID file that names itself or a process that is gone. If the PID file is missing anyway, `clipvault stop` finds the running daemon through its D-Bus name and stops it instead of reporting success, and `clipvault status` reports it as running (CV-18)
 
 ## [0.4.0] — 2026-12-12
 
