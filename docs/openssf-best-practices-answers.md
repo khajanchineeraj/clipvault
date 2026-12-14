@@ -5,7 +5,10 @@ Reference: [FLOSS Best Practices Criteria (Passing)](https://www.bestpractices.d
 Project: [github.com/khajanchineeraj/clipvault](https://github.com/khajanchineeraj/clipvault)
 
 Use this file when filling the [Best Practices badge questionnaire](https://www.bestpractices.dev/).
-Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer action outside this PR (settings or badge site).
+Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer action in GitHub settings or on the badge site.
+
+Last checked against the repository: 2026-12-14 (release 0.4.2). All 67 passing criteria are listed.
+Only one MUST criterion is not met yet: **vulnerability_report_private** (private vulnerability reporting must be turned on).
 
 ---
 
@@ -52,7 +55,7 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
-| **repo_public** | Unmet (**OWNER**) | Repository must be **public** for a public badge. Currently may be private — Settings → General → Change visibility. URL once public: https://github.com/khajanchineeraj/clipvault |
+| **repo_public** | Met | Public GitHub repository: https://github.com/khajanchineeraj/clipvault |
 | **repo_track** | Met | Git history on GitHub |
 | **repo_interim** | Met | Full development history on `main`, not release-only tarballs |
 | **repo_distributed** | Met | Git |
@@ -61,9 +64,9 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
-| **version_unique** | Met | e.g. `0.1.0` / tag `v0.1.0` |
+| **version_unique** | Met | Each release has a unique `MAJOR.MINOR.PATCH` version (current `0.4.2`, tag `v0.4.2`) |
 | **version_semver** | Met | Semantic Versioning documented in https://github.com/khajanchineeraj/clipvault/blob/main/docs/RELEASING.md |
-| **version_tags** | Met | Annotated git tags `v*`; https://github.com/khajanchineeraj/clipvault/releases |
+| **version_tags** | Met | Git tag `v<version>` per release, created by `release.yml`: https://github.com/khajanchineeraj/clipvault/tags |
 
 ### Release notes
 
@@ -82,8 +85,8 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 |----|--------|---------------------|
 | **report_process** | Met | https://github.com/khajanchineeraj/clipvault/issues/new/choose and CONTRIBUTING.md |
 | **report_tracker** | Met | GitHub Issues |
-| **report_responses** | Unmet (**OWNER** / time) | Project is new; respond to a majority of bug reports over the next 2–12 months |
-| **enhancement_responses** | Unmet (**OWNER** / time) | Same — respond to >50% of enhancement requests over 2–12 months |
+| **report_responses** | Met | No bug reports from users so far (the only issues were opened by the maintainer or a bot, and are closed). The maintainer acknowledges every new report: https://github.com/khajanchineeraj/clipvault/issues |
+| **enhancement_responses** | Met | No enhancement requests from users so far; new requests get a response under the same process |
 | **report_archive** | Met | https://github.com/khajanchineeraj/clipvault/issues |
 
 ### Vulnerability report process
@@ -91,8 +94,8 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
 | **vulnerability_report_process** | Met | https://github.com/khajanchineeraj/clipvault/blob/main/SECURITY.md |
-| **vulnerability_report_private** | Met / **OWNER** | Process points to GitHub private vulnerability reporting: https://github.com/khajanchineeraj/clipvault/security/advisories/new — **Owner must enable** “Private vulnerability reporting” under Settings → Code security |
-| **vulnerability_report_response** | N/A (until reports exist) | Policy commits to ≤14 days initial response (SECURITY.md); mark Met after first timely response |
+| **vulnerability_report_private** | Unmet until enabled (**OWNER**) | SECURITY.md sends reporters to GitHub private vulnerability reporting: https://github.com/khajanchineeraj/clipvault/security/advisories/new. The setting is **off** as of 2026-12-14, so that link does not work for outside reporters yet. Turn it on under Settings → Advanced Security (or Code security) → Private vulnerability reporting, then mark Met. |
+| **vulnerability_report_response** | N/A | No vulnerability reports in the last 6 months. SECURITY.md commits to an initial response within 14 days. |
 
 ---
 
@@ -110,25 +113,25 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
-| **test** | Met | `python3 -m unittest discover tests`; documented in README + CONTRIBUTING; CI: `.github/workflows/ci.yml` |
-| **test_invocation** | Met | Standard `unittest` discovery |
-| **test_most** | Met (partial / suggested) | Core crypto/storage/secrets/panic/tray covered; coverage guidance in CONTRIBUTING |
-| **test_continuous_integration** | Met | GitHub Actions CI on push/PR |
+| **test** | Met | `./scripts/run_unit_tests.sh` (unittest + coverage floor); documented in CONTRIBUTING (Testing) and https://github.com/khajanchineeraj/clipvault/blob/main/docs/TESTING.md |
+| **test_invocation** | Met | Standard Python `unittest`; one script runs the suite |
+| **test_most** | Met | Line coverage floor of 92% enforced in CI (`.coveragerc`); coverage report attached to every GitHub Release |
+| **test_continuous_integration** | Met | GitHub Actions `ci.yml` runs the full test suite on every PR and push to `main`; every job is a required check |
 
 ### New functionality testing
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
 | **test_policy** | Met | CONTRIBUTING “Testing Requirements” policy |
-| **tests_are_added** | Met | Recent features shipped with tests under `tests/` (e.g. tray, app id, secrets) |
+| **tests_are_added** | Met | Recent changes shipped with tests under `tests/`; a `fix:` commit must add a regression test (`scripts/check_fix_has_regression.py`) |
 | **tests_documented_added** | Met | Documented in CONTRIBUTING + PR template checklist |
 
 ### Warning flags
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
-| **warnings** | Met | Ruff + Bandit in CI (`.github/workflows/ci.yml`) |
-| **warnings_fixed** | Met | CI fails on ruff/bandit findings; required clean before merge |
+| **warnings** | Met | Ruff (lint + format) and Bandit run in CI (`.github/workflows/test-suite.yml`, called by `ci.yml`) |
+| **warnings_fixed** | Met | CI fails on any ruff finding or medium+ Bandit finding; the check is required before merge |
 | **warnings_strict** | Met | Ruff select set in `pyproject.toml`; bandit `-ll` |
 
 ---
@@ -184,43 +187,37 @@ Statuses: **Met** / **Unmet** / **N/A**. Items marked **OWNER** need maintainer 
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
-| **static_analysis** | Met | Ruff, Bandit, CodeQL (`.github/workflows/codeql.yml`) |
+| **static_analysis** | Met | Ruff and Bandit on every PR; CodeQL (`.github/workflows/codeql.yml`) weekly and on demand |
 | **static_analysis_common_vulnerabilities** | Met | Bandit + CodeQL security queries |
 | **static_analysis_fixed** | Met | Policy: fix medium+ before merge / timely after confirmation |
-| **static_analysis_often** | Met | On every push/PR (+ weekly CodeQL) |
+| **static_analysis_often** | Met | Ruff and Bandit on every PR and push to `main`; CodeQL is scheduled weekly |
 
 ### Dynamic code analysis
 
 | ID | Status | Justification / URL |
 |----|--------|---------------------|
-| **dynamic_analysis** | Unmet (suggested) | No dedicated fuzzer/dynamic analyzer yet; unittest is not full dynamic analysis. Optional future work. |
+| **dynamic_analysis** | Met | Atheris fuzzing of secret detection, AES-GCM decrypt/history parsing, image preview and config parsing runs for 60 s per target on every PR (required check): https://github.com/khajanchineeraj/clipvault/tree/main/fuzz |
 | **dynamic_analysis_unsafe** | N/A | Project is Python (memory-safe); no C/C++ produced by the project |
-| **dynamic_analysis_enable_assertions** | N/A / Unmet | N/A for production Python packaging; tests assert behaviour |
-| **dynamic_analysis_fixed** | N/A | No dynamic-analysis findings yet |
+| **dynamic_analysis_enable_assertions** | Met | Fuzzing and tests run plain CPython without `-O`, so `assert` statements stay on |
+| **dynamic_analysis_fixed** | Met | A fuzz crash fails the required CI check, so it is fixed before merge; no open findings |
 
 ---
 
 ## Owner-only actions (checklist)
 
-Complete these in GitHub / bestpractices.dev after this PR lands:
+Done already: the repository is public, and `main` is protected by the `protect-main` ruleset (PR required, linear history, no force-push, required checks).
 
-1. **Make the repository public** (required for public Scorecard badge API, `publish_results: true`, and a public Best Practices badge).  
-   Settings → General → Danger Zone → Change repository visibility.  
-   Until then, Scorecard may fail with “Resource not accessible by integration” unless you add a PAT.
-2. **Enable Code scanning** (Settings → Code security → CodeQL / Code scanning) so CodeQL and Scorecard SARIF uploads succeed. On private repos this may require GitHub Advanced Security depending on the plan.
-3. **Enable private vulnerability reporting**  
-   Settings → Code security and analysis → Private vulnerability reporting.
-4. **(Optional while private)** Create a classic PAT with `repo` scope named `SCORECARD_TOKEN` and add it as a repository secret so Scorecard can read private commit history.
-5. **Branch protection on `main`** (helps Scorecard *Branch-Protection*):  
-   - Require pull request before merging (optional for solo, but Scorecard likes it)  
-   - Require status checks: `CI`, CodeQL  
-   - Restrict force-pushes  
-   - Require linear history optional
-6. **Submit / update the badge** at https://www.bestpractices.dev/ using this document’s URLs.  
-7. **Confirm Scorecard results** publish at  
-   https://scorecard.dev/viewer/?uri=github.com/khajanchineeraj/clipvault  
-   (needs public repo + a successful Scorecard workflow).
-8. **Respond to issues** over time so `report_responses` / `enhancement_responses` become Met.
+Still to do:
+
+1. **Turn on private vulnerability reporting**
+   Settings → Advanced Security (or Code security) → Private vulnerability reporting → Enable.
+   Then **vulnerability_report_private** is Met.
+2. **Create the badge entry** at https://www.bestpractices.dev/: sign in with GitHub, add the project
+   (repo URL https://github.com/khajanchineeraj/clipvault), and answer each criterion from this file.
+3. **Add the badge to README.md** once bestpractices.dev gives a project id:
+   `[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/<ID>/badge)](https://www.bestpractices.dev/projects/<ID>)`
+4. **Keep it current**: follow the badge check in docs/RELEASING.md each release, and answer new issues
+   so **report_responses** stays Met.
 
 ---
 
@@ -229,9 +226,10 @@ Complete these in GitHub / bestpractices.dev after this PR lands:
 - Pinned GitHub Actions to full commit SHAs with version comments  
 - Top-level `permissions: read-all` + per-job least privilege  
 - `persist-credentials: false` on checkouts  
-- CodeQL (push/PR/weekly)  
+- CodeQL (weekly + manual)  
 - OpenSSF Scorecard workflow (`publish_results: true`, SARIF upload)  
 - Dependabot for `github-actions` and `pip`  
+- Atheris fuzzing on every PR  
 - SECURITY.md reporting + supported versions + timelines  
 - docs/RELEASING.md, CONTRIBUTING test/static-analysis policy  
 - Reproducible `.deb` (`SOURCE_DATE_EPOCH`, CI double-build)  

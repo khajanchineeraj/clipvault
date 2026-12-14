@@ -21,7 +21,7 @@ Use **GitHub private vulnerability reporting**:
 | Fix for medium+ severity in a supported release | As soon as practical; aim within **60 days** of confirmation |
 | Public disclosure | Coordinated with the reporter after a fix is available (or after agreeing there is no actionable issue) |
 
-If you cannot use GitHub private reporting, open a draft security advisory as above once private reporting is enabled by the maintainer (see owner checklist in `docs/openssf-best-practices-answers.md`).
+If the private report link does not work for you, open a public issue that only says you have a security report and asks for a private channel. Do not put any details of the vulnerability in the issue.
 
 ### Supported versions
 
