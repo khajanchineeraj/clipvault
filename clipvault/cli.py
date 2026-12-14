@@ -2,7 +2,9 @@
 
 import argparse
 import contextlib
+import os
 import re
+import select
 import signal
 import subprocess
 import sys
@@ -160,6 +162,78 @@ def _dbus_daemon_pid() -> int | None:
     m = re.search(r"\(uint32 (\d+),\)", r.stdout or "")
     pid = int(m.group(1)) if m else 0
     return pid if pid > 0 else None
+
+
+def _is_clipvault_daemon(pid: int) -> bool:
+    """True if *pid* is a ClipVault daemon run by this user (CV-18).
+
+    Checked before the bus name's owner is signalled or reported, so a PID
+    that was reused, or another program holding the name, is left alone.
+    """
+    try:
+        if os.stat(f"/proc/{pid}").st_uid != os.getuid():
+            return False
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return False
+    args = [a.decode(errors="replace") for a in raw.split(b"\0") if a]
+    for i, arg in enumerate(args):
+        if Path(arg).name == "clipvault-daemon" or arg.endswith("clipvault/daemon.py"):
+            return True
+        if arg == "-m" and args[i + 1 : i + 2] == ["clipvault.daemon"]:
+            return True
+    return False
+
+
+def _pidfd_exited(fd: int, timeout: float) -> bool:
+    """Wait up to *timeout* s for the process behind pidfd *fd* to exit."""
+    readable, _, _ = select.select([fd], [], [], timeout)
+    return bool(readable)
+
+
+def _stop_bus_owner() -> bool | None:
+    """Stop the daemon that owns the bus name when its PID file is gone (CV-18).
+
+    The signal goes through a pidfd, so it can only reach the process whose
+    identity was checked. True: stopped. False: not stopped (message printed).
+    None: nothing left to stop.
+    """
+    pid = _dbus_daemon_pid()
+    if pid is None:
+        if _dbus_name_has_owner():
+            print(
+                "ClipVault is running (it owns its D-Bus name), but its PID could not be "
+                "found, so it was not stopped"
+            )
+            return False
+        return None
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return None  # it exited before we got to it
+    except (AttributeError, OSError) as e:
+        print(f"Failed to stop daemon PID {pid}: {e}")
+        return False
+    try:
+        if not _is_clipvault_daemon(pid):
+            if _pidfd_exited(fd, 0):
+                return None
+            print(
+                f"The owner of ClipVault's D-Bus name (PID {pid}) is not a ClipVault daemon "
+                "of yours, so it was not stopped"
+            )
+            return False
+        try:
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+        except ProcessLookupError:
+            return None
+        if not _pidfd_exited(fd, 5.0):
+            print(f"ClipVault daemon (PID {pid}) did not exit within 5 s; it is still running")
+            return False
+        print(f"Stopped ClipVault daemon (PID {pid})")
+        return True
+    finally:
+        os.close(fd)
 
 
 def _systemd_start() -> bool:
@@ -444,14 +518,11 @@ def stop_daemon():
 
     pid = _resolve_daemon_pid()
     if pid is None and _dbus_name_has_owner():
-        # No PID file, but a daemon still owns the bus name: find it there (CV-18).
-        pid = _dbus_daemon_pid()
-        if pid is None and _dbus_name_has_owner():
-            print(
-                "ClipVault is running (it owns its D-Bus name), but its PID could not be "
-                "found, so it was not stopped"
-            )
+        # No PID file, but a daemon still owns the bus name: stop it there (CV-18).
+        result = _stop_bus_owner()
+        if result is False:
             return 1
+        stopped = stopped or bool(result)
     if pid is not None:
         try:
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -462,8 +533,10 @@ def stop_daemon():
                     break
                 time.sleep(0.1)
         except Exception as e:
-            print(f"Failed to stop daemon PID {pid}: {e}")
-            return 1
+            if pid_is_alive(pid):
+                print(f"Failed to stop daemon PID {pid}: {e}")
+                return 1
+            # It exited before the signal reached it: that is a stop too.
         if pid_is_alive(pid):
             # Keep its PID file: a new daemon must not start next to it.
             print(f"ClipVault daemon (PID {pid}) did not exit within 5 s; it is still running")
@@ -535,23 +608,29 @@ def _pid_in_unit(pid: int) -> bool | None:
     return any(line.endswith("/clipvault.service") for line in text.splitlines())
 
 
+def _report_running(pid: int, note: str = "") -> None:
+    """Print that daemon *pid* runs, and warn when it is outside clipvault.service."""
+    extra = f"; {note}" if note else ""
+    in_unit = _pid_in_unit(pid)
+    if in_unit:
+        print(f"ClipVault daemon is running (systemd, PID {pid}{extra})")
+    elif in_unit is False and _on_host():
+        print(
+            f"ClipVault daemon is running (PID {pid}{extra}) outside clipvault.service: "
+            "no network sandbox"
+        )
+        if _systemd_unit_available():
+            print("Move it under the service: clipvault stop && clipvault launch")
+        else:
+            print("clipvault.service is not installed")
+    else:
+        print(f"ClipVault daemon is running (PID {pid}{extra})")
+
+
 def status():
     pid = _resolve_daemon_pid()
     if pid is not None:
-        in_unit = _pid_in_unit(pid)
-        if in_unit:
-            print(f"ClipVault daemon is running (systemd, PID {pid})")
-        elif in_unit is False and _on_host():
-            print(
-                f"ClipVault daemon is running (PID {pid}) outside clipvault.service: "
-                "no network sandbox"
-            )
-            if _systemd_unit_available():
-                print("Move it under the service: clipvault stop && clipvault launch")
-            else:
-                print("clipvault.service is not installed")
-        else:
-            print(f"ClipVault daemon is running (PID {pid})")
+        _report_running(pid)
         _print_tray_status()
         return 0
 
@@ -565,8 +644,14 @@ def status():
     if _dbus_name_has_owner():
         # Running, but its PID file is gone (CV-18).
         pid = _dbus_daemon_pid()
-        where = f"PID {pid}" if pid is not None else "PID unknown"
-        print(f"ClipVault daemon is running ({where}; its PID file is missing)")
+        if pid is not None and _is_clipvault_daemon(pid):
+            _report_running(pid, "its PID file is missing")
+        else:
+            print(
+                "ClipVault is running (it owns its D-Bus name), but its process could not "
+                "be identified: its PID file is missing, and whether it runs inside "
+                "clipvault.service is unknown"
+            )
         _print_tray_status()
         return 0
     print("ClipVault daemon is not running")

@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import logging
 import os
+import stat
 import tempfile
 import threading
 from pathlib import Path
+
+_log = logging.getLogger(__name__)
 
 
 def data_dir() -> Path:
@@ -41,6 +45,14 @@ def runtime_dir() -> Path:
         return path
     fallback = Path(tempfile.gettempdir()) / f"clipvault-runtime-{os.getuid()}"
     fallback.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # /tmp is shared: another user could have created this name first (or as a
+    # symlink). Use it only if it is a real directory that we own.
+    st = os.lstat(fallback)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError(
+            f"Unsafe runtime directory {fallback}: it is not a directory owned by you. "
+            "Remove it or set XDG_RUNTIME_DIR."
+        )
     with contextlib.suppress(OSError):
         os.chmod(fallback, 0o700)
     return fallback
@@ -131,9 +143,23 @@ def pid_file_lock(path: Path | None = None):
             _pid_lock_depth.value = depth
         return
     target = path or pid_file_path()
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock_path = target.with_name(target.name + ".lock")
-    fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as e:
+        fd = None
+        error = e
+    if fd is None:
+        # Never let the lock stop the daemon from starting or `clipvault stop`
+        # from recovering: carry on unlocked, as before CV-18.
+        _log.warning(
+            "Could not open PID lock file %s (%s); continuing without it", lock_path, error
+        )
+        yield
+        return
+    with contextlib.suppress(OSError):
+        os.fchmod(fd, 0o600)  # also tighten a lock file created before this change
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         _pid_lock_depth.value = 1

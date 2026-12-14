@@ -167,6 +167,65 @@ class TestPidFileLock(unittest.TestCase):
             pass
         self.assertTrue((self.dir / "new" / "clipvault.pid.lock").exists())
 
+    def test_lock_file_left_too_open_is_made_private(self):
+        lock = self.dir / "clipvault.pid.lock"
+        lock.write_text("", encoding="utf-8")
+        os.chmod(lock, 0o644)
+        with paths.pid_file_lock(self.target):
+            pass
+        self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o600)
+
+    def test_lock_does_not_follow_a_symlinked_lock_file(self):
+        elsewhere = self.dir / "elsewhere"
+        (self.dir / "clipvault.pid.lock").symlink_to(elsewhere)
+        with self.assertLogs("clipvault.paths", level="WARNING"):
+            ok, _ = paths.claim_pid_file(self.target)
+        self.assertTrue(ok)
+        self.assertFalse(elsewhere.exists(), "the lock must not create the symlink's target")
+        self.assertEqual(paths.read_pid_file(self.target), os.getpid())
+
+    def test_claim_and_cleanup_still_work_when_the_lock_cannot_be_opened(self):
+        (self.dir / "clipvault.pid.lock").mkdir()  # opening it fails
+        with self.assertLogs("clipvault.paths", level="WARNING"):
+            ok, _ = paths.claim_pid_file(self.target)
+        self.assertTrue(ok)
+        with self.assertLogs("clipvault.paths", level="WARNING"):
+            paths.remove_pid_file(self.target)
+        self.assertFalse(self.target.exists())
+
+
+class TestRuntimeDirFallback(unittest.TestCase):
+    """CV-18: the shared-/tmp fallback runtime dir must be a directory we own."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        for patcher in (
+            mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": ""}),
+            mock.patch("clipvault.paths.tempfile.gettempdir", return_value=str(self.dir)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_fallback_is_created_private(self):
+        path = paths.runtime_dir()
+        self.assertEqual(path, self.dir / f"clipvault-runtime-{os.getuid()}")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700)
+
+    def test_fallback_symlink_planted_by_someone_else_is_refused(self):
+        planted = self.dir / "planted"
+        planted.mkdir()
+        (self.dir / f"clipvault-runtime-{os.getuid()}").symlink_to(planted)
+        with self.assertRaises(RuntimeError):
+            paths.runtime_dir()
+
+    def test_fallback_owned_by_another_user_is_refused(self):
+        (self.dir / "clipvault-runtime-4242").mkdir(mode=0o777)
+        with mock.patch("clipvault.paths.os.getuid", return_value=4242):
+            with self.assertRaises(RuntimeError):
+                paths.runtime_dir()
+
 
 if __name__ == "__main__":
     unittest.main()
