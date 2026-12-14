@@ -202,7 +202,7 @@ Keyring schema / D-Bus application id: `io.github.khajanchineeraj.ClipVault`.
 
 ## Uninstall
 
-History, settings and the keyring key are kept per account, and these steps clean up only the account that runs them. On a shared computer with the `.deb`, run steps 1 and 2 in every account that used ClipVault before anyone runs step 3, then steps 4 and 5 in each of those accounts. The Snap is the exception: removing it deletes ClipVault's history and settings in every account at once, with no backup, so first back up anything other accounts want to keep.
+History, settings and the keyring key are kept per account, and these steps clean up only the account that runs them. On a shared computer with the `.deb`, run steps 1 and 2 in every account that used ClipVault before anyone runs step 3, then steps 4 and 5 in each of those accounts. If any account keeps a source install, nobody should run step 6, since `autoremove` can take away packages that install needs. The Snap is the exception: removing it deletes ClipVault's history and settings in every account at once, with no backup, so first back up anything other accounts want to keep.
 
 **`.deb` install.** Run steps 1 and 2 while ClipVault is still installed: they use the `clipvault` command.
 
@@ -285,7 +285,7 @@ With the `.deb` also installed, `./uninstall.sh` removes only the source install
 
 **Snap:** `sudo snap remove --purge clipvault`. This deletes ClipVault's history and settings in every account on the computer, and `--purge` skips the backup snapshot snapd would otherwise keep.
 
-Neither command deletes the encryption key, which ClipVault keeps in your desktop keyring. Unless another ClipVault install is left, run the step 5 command above, or delete "ClipVault Encryption Key" in Passwords and Keys.
+Neither command deletes the encryption key, which ClipVault keeps in each account's desktop keyring. In each account that used ClipVault, unless that account still has another ClipVault install, run the step 5 command above, or delete "ClipVault Encryption Key" in Passwords and Keys.
 
 ## Troubleshooting
 
