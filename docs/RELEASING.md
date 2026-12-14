@@ -83,12 +83,18 @@ What the workflow checks before it creates anything:
   patch releases skip it. Survivors are listed under `[equivalent]` or
   `[accepted_untested]` in `tests/mutmut_equivalent_survivors.toml`.
 - The `.deb` builds and gets a build-provenance attestation; `SHA256SUMS`
-  (which lists every asset) gets one too. Both are hard gates.
+  (which lists every asset but the provenance files) gets one too. Both are hard gates.
+- Both attestations are also written as release files
+  (`scripts/release_provenance.py`): `clipvault_<version>.intoto.jsonl`
+  (the signed SLSA provenance, one DSSE envelope per line) and the Sigstore
+  bundles `clipvault_<version>_all.deb.sigstore.json` and `SHA256SUMS.sigstore.json`.
+  OpenSSF Scorecard's Signed-Releases check reads these.
 
 Only then does it create the `v<version>` tag and the GitHub Release, with the
-`.deb`, `SHA256SUMS`, the CI report (`ci-report.md`, `ci-report.junit.xml`),
-`unit-tests.junit.xml`, `coverage.xml` / `coverage.txt`, and the mutmut files
-for major/minor releases. Release notes come from the `CHANGELOG.md` section.
+`.deb`, `SHA256SUMS`, the provenance files, the CI report (`ci-report.md`,
+`ci-report.junit.xml`), `unit-tests.junit.xml`, `coverage.xml` / `coverage.txt`,
+and the mutmut files for major/minor releases. Release notes come from the
+`CHANGELOG.md` section.
 
 ## Manual desktop check (before publishing)
 
@@ -143,6 +149,7 @@ Follow README **Verify your download**:
 - [ ] `gh attestation verify` on the `.deb` and on `SHA256SUMS`
       (`--cert-identity …/release.yml@refs/heads/main`)
 - [ ] `sha256sum -c SHA256SUMS`
+- [ ] The release lists `clipvault_<version>.intoto.jsonl` and the two `.sigstore.json` files
 - [ ] Optional: rebuild the `.deb` from the release tag and compare SHA-256
 
 ## Flathub / Snap Store

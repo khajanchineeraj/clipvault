@@ -4,6 +4,11 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Releases now carry their signed build provenance as files: `clipvault_<version>.intoto.jsonl` (SLSA provenance for the `.deb` and `SHA256SUMS`) and the matching Sigstore bundles, next to the GitHub attestations
+- CI installs its Python tools from a hash-pinned lock (`requirements/ci.txt`) and commitlint with `npm ci`, and CodeQL now checks every pull request
+
 ## [0.4.2] — 2026-12-14
 
 ### Fixed
