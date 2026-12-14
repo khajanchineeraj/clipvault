@@ -4,6 +4,8 @@ All notable changes to ClipVault are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-14
+
 ### Fixed
 
 - Auto-clear no longer risks wiping something you copied just before the timeout. For items ClipVault pasted, it now removes only its own paste (on Wayland by stopping the `wl-copy` process that serves it), and copying anything new cancels the pending clear. Before, it read the clipboard and cleared it in two steps, so a copy made in between could be wiped (CV-28)

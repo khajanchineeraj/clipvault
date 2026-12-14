@@ -47,6 +47,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.1" date="2026-12-14">
+      <description>
+        <p>Auto-clear removes only ClipVault's own paste, so it never wipes something you copied just before the timeout, and it now works on X11; Panic Wipe stops ClipVault's pending pastes first; clipvault stop and status no longer lose track of a daemon that starts while they run.</p>
+      </description>
+      <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.4.1</url>
+    </release>
     <release version="0.4.0" date="2026-12-12">
       <description>
         <p>The app lock is removed, and a leftover lock file from earlier versions is deleted at start; with auto-clear on, pasting a text item you marked sensitive now starts the auto-clear timer.</p>
