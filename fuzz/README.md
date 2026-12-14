@@ -18,7 +18,8 @@ and the GTK Python bindings from apt, visible to the `python3` that
 `gir1.2-gdkpixbuf-2.0`. `run_fuzz.sh` runs `fuzz_image.py` under `xvfb-run` when it is installed.
 
 ```bash
-pip install --require-hashes -r requirements/ci.txt -r requirements/fuzz.txt
+python3 -m venv --system-site-packages .venv && . .venv/bin/activate
+python3 -m pip install --require-hashes -r requirements/ci.txt -r requirements/fuzz.txt
 ./scripts/run_fuzz.sh          # 60s per target (CI default)
 ./scripts/run_fuzz.sh 15       # shorter
 ```

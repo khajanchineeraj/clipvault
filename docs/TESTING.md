@@ -299,9 +299,10 @@ rejects a release version that is not `MAJOR.MINOR.PATCH`, differs from
 
 - **Command:** `bash scripts/run_mutmut.sh` (full run, every security module;
   major/minor releases use this)
-- **Setup:** install mutmut 2.x from the hash-pinned lock first
-  (`python3 -m pip install --require-hashes -r requirements/ci.txt`); the script
-  installs nothing and exits 1 if mutmut 2.x is missing.
+- **Setup:** install mutmut 2.x from the hash-pinned lock first, in a venv that
+  sees the apt GTK bindings (`python3 -m venv --system-site-packages .venv`,
+  activate it, then `python3 -m pip install --require-hashes -r requirements/ci.txt`);
+  the script installs nothing and exits 1 if mutmut 2.x is missing.
 - **Changed-files mode:** `bash scripts/run_mutmut.sh --changed <ref>` mutates
   only the security modules changed since `<ref>` (committed and uncommitted),
   e.g. `--changed origin/main` before opening a PR. It exits 0 with

@@ -68,14 +68,17 @@ sudo apt install python3 python3-gi python3-gi-cairo python3-cryptography \
 # Dev/CI only: PyYAML for scripts/check_ui_action_inventory.py
 sudo apt install python3-yaml
 
-# Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip)
-pip3 install --user -r requirements.txt
+# Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip).
+# Ubuntu's system Python refuses `pip install --user` (externally managed), so use a
+# venv that still sees the apt GTK/Keyring bindings:
+python3 -m venv --system-site-packages .venv
+. .venv/bin/activate
 # CI/dev tools, pinned by hash (ruff, bandit, coverage, mutmut, pip-audit; Python 3.11+).
 # Edit requirements/ci.in, then regenerate requirements/ci.txt with Python 3.12:
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/ci.in
-pip3 install --user --require-hashes -r requirements/ci.txt
+python3 -m pip install --require-hashes -r requirements/ci.txt
 # Fuzzing only (atheris, Python 3.12+): requirements/fuzz.in -> requirements/fuzz.txt, same command.
-pip3 install --user --require-hashes -r requirements/fuzz.txt
+python3 -m pip install --require-hashes -r requirements/fuzz.txt
 
 # Run tests
 python3 -m unittest discover tests -v
