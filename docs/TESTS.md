@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **936** tests.
+Total: **937** tests.
 
 | Test | Description |
 |------|-------------|
@@ -656,6 +656,7 @@ Total: **936** tests.
 | `tests.test_paths.TestPidFileLock.test_lock_file_left_too_open_is_made_private` | test lock file left too open is made private |
 | `tests.test_paths.TestPidFileLock.test_lock_does_not_follow_a_symlinked_lock_file` | test lock does not follow a symlinked lock file |
 | `tests.test_paths.TestPidFileLock.test_claim_and_cleanup_still_work_when_the_lock_cannot_be_opened` | test claim and cleanup still work when the lock cannot be opened |
+| `tests.test_paths.TestPidFileLock.test_claim_and_cleanup_still_work_when_the_lock_cannot_be_taken` | test claim and cleanup still work when the lock cannot be taken |
 | `tests.test_paths.TestRuntimeDirFallback.test_fallback_is_created_private` | test fallback is created private |
 | `tests.test_paths.TestRuntimeDirFallback.test_fallback_symlink_planted_by_someone_else_is_refused` | test fallback symlink planted by someone else is refused |
 | `tests.test_paths.TestRuntimeDirFallback.test_fallback_owned_by_another_user_is_refused` | test fallback owned by another user is refused |

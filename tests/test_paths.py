@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import os
 import stat
@@ -191,6 +192,22 @@ class TestPidFileLock(unittest.TestCase):
         self.assertTrue(ok)
         with self.assertLogs("clipvault.paths", level="WARNING"):
             paths.remove_pid_file(self.target)
+        self.assertFalse(self.target.exists())
+
+    def test_claim_and_cleanup_still_work_when_the_lock_cannot_be_taken(self):
+        real_flock = fcntl.flock
+
+        def refuse_exclusive(fd, op):
+            if op == fcntl.LOCK_EX:
+                raise OSError(errno.ENOLCK, "No locks available")
+            return real_flock(fd, op)
+
+        with mock.patch("fcntl.flock", side_effect=refuse_exclusive):
+            with self.assertLogs("clipvault.paths", level="WARNING"):
+                ok, _ = paths.claim_pid_file(self.target)
+            self.assertTrue(ok)
+            with self.assertLogs("clipvault.paths", level="WARNING"):
+                paths.remove_pid_file(self.target)
         self.assertFalse(self.target.exists())
 
 

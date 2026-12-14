@@ -162,6 +162,13 @@ def pid_file_lock(path: Path | None = None):
         os.fchmod(fd, 0o600)  # also tighten a lock file created before this change
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+    except OSError as e:
+        # Some filesystems refuse locks (ENOLCK): carry on unlocked, as above.
+        os.close(fd)
+        _log.warning("Could not lock PID lock file %s (%s); continuing without it", lock_path, e)
+        yield
+        return
+    try:
         _pid_lock_depth.value = 1
         yield
     finally:
