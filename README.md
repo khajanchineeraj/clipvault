@@ -305,7 +305,7 @@ On non-GNOME Wayland compositors with data-control, install `wl-clipboard` (`wl-
 If you removed ClipVault with the uninstall steps below and installed it again, run these once (newer versions fix both on their own):
 
 ```bash
-mkdir -p ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
+mkdir -p -m 0700 ~/.local/share/clipvault ~/.config/clipvault ~/.cache/clipvault
 gnome-extensions enable clipvault@khajanchineeraj.github.io
 systemctl --user reset-failed clipvault.service; systemctl --user restart clipvault.service
 ```
