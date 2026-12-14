@@ -155,7 +155,7 @@ class TestUninstallScript(unittest.TestCase):
         self._assert_data_removed()
         calls = self._calls()
         self.assertIn("secret-tool clear application clipvault key_id main_encryption_key", calls)
-        self.assertIn("secret-tool search --all application clipvault key_id", calls)
+        self.assertIn("secret-tool search --all --unlock application clipvault key_id", calls)
         self.assertIn("all its data were removed", result.stdout)
 
     def test_purge_reports_a_key_it_could_not_confirm_deleted(self):
@@ -183,7 +183,9 @@ class TestUninstallScript(unittest.TestCase):
         )
         result = self._run("--purge")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("secret-tool search --all application clipvault key_id", self._calls())
+        self.assertIn(
+            "secret-tool search --all --unlock application clipvault key_id", self._calls()
+        )
         self.assertIn("could not be confirmed deleted", result.stdout)
         self.assertNotIn("all its data were removed", result.stdout)
 
@@ -197,8 +199,24 @@ class TestUninstallScript(unittest.TestCase):
         )
         result = self._run("--purge")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("secret-tool search --all application clipvault key_id", self._calls())
+        self.assertIn(
+            "secret-tool search --all --unlock application clipvault key_id", self._calls()
+        )
         self.assertIn("all its data were removed", result.stdout)
+
+    def test_purge_finds_a_key_left_in_a_locked_keyring(self):
+        # No python3-gi; the check must pass --unlock, which here is the only search that sees the key
+        stub = self.stub_bin / "secret-tool"
+        stub.write_text(
+            f'#!/bin/sh\necho "secret-tool $*" >> "{self.log}"\n'
+            '[ "$1" = clear ] && exit 0\n'
+            'case "$*" in *--unlock*) echo "label = ClipVault Encryption Key" ;; esac\n'
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        result = self._run("--purge")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("could not be confirmed deleted", result.stdout)
 
     def test_purge_keeps_the_key_a_flatpak_install_still_uses(self):
         self._stub("flatpak", exit_code=0)
