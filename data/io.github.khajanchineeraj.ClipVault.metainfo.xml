@@ -49,7 +49,7 @@
   <releases>
     <release version="0.4.1" date="2026-12-14">
       <description>
-        <p>For items ClipVault pasted, auto-clear removes only its own paste, so it no longer wipes something you copied just before the timeout; auto-clear now works on X11; Panic Wipe stops ClipVault's pending pastes first; clipvault stop and status no longer lose track of a daemon that starts while they run.</p>
+        <p>For items ClipVault pasted, auto-clear no longer wipes different content you copied just before the timeout; auto-clear now works on X11; Panic Wipe stops ClipVault's pending pastes first; clipvault stop and status no longer lose track of a daemon that starts while they run.</p>
       </description>
       <url>https://github.com/khajanchineeraj/clipvault/releases/tag/v0.4.1</url>
     </release>
