@@ -122,7 +122,14 @@ rm -f "$BIN_DIR/clipvault-daemon" "$BIN_DIR/clipvault"
 rm -f "$HOME/.config/systemd/user/clipvault.service"
 systemctl --user daemon-reload >/dev/null 2>&1 || true
 for dir in "${AUTOSTART_DIRS[@]}"; do
-    rm -f "$dir/clipvault.desktop" "$dir/$APP_ID.desktop" "$dir/$APP_ID-autostart.desktop"
+    rm -f "$dir/clipvault.desktop" "$dir/$APP_ID.desktop"
+    entry="$dir/$APP_ID-autostart.desktop"
+    # With the .deb installed, a file of this name can be the user's own
+    # override of the package's /etc/xdg/autostart entry: remove only ours.
+    if [ "$DEB_INSTALLED" = 0 ] \
+       || grep -qxF "Exec=$BIN_DIR/clipvault launch --autostart" "$entry" 2>/dev/null; then
+        rm -f "$entry"
+    fi
 done
 rm -f "$HOME/.local/share/applications/clipvault.desktop" \
       "$HOME/.local/share/applications/$APP_ID.desktop"

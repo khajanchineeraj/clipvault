@@ -2,7 +2,7 @@
 # ClipVault test catalog
 
 One line per unit test, taken from the test docstring (or method name).
-Total: **950** tests.
+Total: **951** tests.
 
 | Test | Description |
 |------|-------------|
@@ -904,6 +904,7 @@ Total: **950** tests.
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_refused_while_deb_installed` | test purge refused while deb installed |
 | `tests.test_uninstall_script.TestUninstallScript.test_deb_installed_keeps_shared_service_extension_and_pid` | test deb installed keeps shared service extension and pid |
 | `tests.test_uninstall_script.TestUninstallScript.test_installer_autostart_removed_with_custom_xdg_config_home` | test installer autostart removed with custom xdg config home |
+| `tests.test_uninstall_script.TestUninstallScript.test_deb_installed_keeps_a_user_autostart_override` | test deb installed keeps a user autostart override |
 | `tests.test_uninstall_script.TestUninstallScript.test_purge_clears_key_through_libsecret_without_secret_tool` | test purge clears key through libsecret without secret tool |
 | `tests.test_uninstall_script.TestUninstallScript.test_unknown_option_changes_nothing` | test unknown option changes nothing |
 | `tests.test_unittest_log_to_junit.TestParseLog.test_diagnostic_between_identity_and_status_keeps_the_test` | test diagnostic between identity and status keeps the test |

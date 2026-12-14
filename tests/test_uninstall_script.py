@@ -79,7 +79,10 @@ class TestUninstallScript(unittest.TestCase):
         self._touch(".local/bin/clipvault")
         self._touch(".local/bin/clipvault-daemon")
         self._touch(".config/systemd/user/clipvault.service")
-        self._touch(f".config/autostart/{APP_ID}-autostart.desktop")
+        self._touch(
+            f".config/autostart/{APP_ID}-autostart.desktop",
+            f"[Desktop Entry]\nExec={self.home}/.local/bin/clipvault launch --autostart\n",
+        )
         self._touch(f".local/share/applications/{APP_ID}.desktop")
         self._touch(f".local/share/metainfo/{APP_ID}.metainfo.xml")
         self._touch(f".local/share/gnome-shell/extensions/{EXT_UUID}/extension.js")
@@ -259,6 +262,19 @@ class TestUninstallScript(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.home / f".config/autostart/{APP_ID}-autostart.desktop").exists())
         self.assertFalse((xdg / "autostart" / f"{APP_ID}-autostart.desktop").exists())
+
+    def test_deb_installed_keeps_a_user_autostart_override(self):
+        # A same-named file in the user's autostart dir that install.sh did not
+        # write can be an opt-out masking the package's /etc/xdg/autostart entry.
+        self._deb_installed()
+        xdg = self.root / "xdg-config"
+        override = xdg / "autostart" / f"{APP_ID}-autostart.desktop"
+        override.parent.mkdir(parents=True)
+        override.write_text("[Desktop Entry]\nHidden=true\n", encoding="utf-8")
+        result = self._run(extra_env={"XDG_CONFIG_HOME": str(xdg)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(override.is_file())
+        self.assertFalse((self.home / f".config/autostart/{APP_ID}-autostart.desktop").exists())
 
     def test_purge_clears_key_through_libsecret_without_secret_tool(self):
         # Ubuntu ships python3-gi but not secret-tool: the python3 route is enough.
