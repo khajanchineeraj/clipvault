@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/khajanchineeraj/clipvault/actions/workflows/ci.yml/badge.svg)](https://github.com/khajanchineeraj/clipvault/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/khajanchineeraj/clipvault/badge)](https://scorecard.dev/viewer/?uri=github.com/khajanchineeraj/clipvault)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18162/badge)](https://www.bestpractices.dev/projects/18162)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no network, no AI.
