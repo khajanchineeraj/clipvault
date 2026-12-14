@@ -1,3 +1,21 @@
+clipvault (0.4.2-1) unstable; urgency=medium
+
+  * New upstream release 0.4.2.
+  * uninstall.sh keeps history unless --purge; --purge also clears the key,
+    except when the Flatpak or Snap is installed, since they share it.
+  * Complete uninstall steps for the .deb, source, Flatpak and Snap.
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 14 Dec 2026 12:30:00 +0000
+
+clipvault (0.4.1-1) unstable; urgency=medium
+
+  * New upstream release 0.4.1.
+  * Auto-clear removes only ClipVault's own paste and works on X11 (CV-28).
+  * Panic Wipe stops ClipVault's pending pastes before clearing (CV-28).
+  * Guard the PID file with a shared lock; find a daemon without one (CV-18).
+
+ -- Neeraj Khajanchi <neeraj.khajanchi@example.com>  Mon, 14 Dec 2026 12:00:00 +0000
+
 clipvault (0.4.0-1) unstable; urgency=medium
 
   * New upstream release 0.4.0.

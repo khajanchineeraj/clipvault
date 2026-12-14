@@ -939,14 +939,14 @@ class ClipboardHistoryWindow(Adw.ApplicationWindow):
         entry = row.entry
         if entry["type"] == "text":
             text = entry["text"]
-            self.monitor.set_clipboard_text(text)
+            owner = self.monitor.set_clipboard_text(text)
             # Auto-clear if sensitive
             marked = entry.get("marked_sensitive") or entry.get("in_memory")
             is_sens, _ = self.secret_detector.is_sensitive(text)
             if (marked or is_sens) and self.daemon:
-                self.daemon.schedule_auto_clear_for_text(text, marked=bool(marked))
+                self.daemon.schedule_auto_clear_for_text(text, marked=bool(marked), owner=owner)
             elif (marked or is_sens) and self.auto_clear:
-                self.auto_clear.schedule(AutoClearManager.hash_text(text))
+                self.auto_clear.schedule(AutoClearManager.hash_text(text), owner=owner)
         else:
             self.monitor.set_clipboard_image(entry["data"])
         self.set_visible(False)
@@ -1227,11 +1227,11 @@ class ClipVaultApp(Adw.Application):
             return
         if entry.get("type") == "text":
             text = entry.get("text") or ""
-            self.monitor.set_clipboard_text(text)
+            owner = self.monitor.set_clipboard_text(text)
             marked = entry.get("marked_sensitive") or entry.get("in_memory")
             is_sens, _ = self.secret_detector.is_sensitive(text)
             if (marked or is_sens) and self.daemon:
-                self.daemon.schedule_auto_clear_for_text(text, marked=bool(marked))
+                self.daemon.schedule_auto_clear_for_text(text, marked=bool(marked), owner=owner)
         elif str(entry.get("type", "")).startswith("image"):
             data = entry.get("data") or b""
             if data:

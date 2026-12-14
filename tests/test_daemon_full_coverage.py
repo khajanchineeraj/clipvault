@@ -165,6 +165,9 @@ class TestDaemonInitBackends(_RestoreSignalsMixin, unittest.TestCase):
             daemon = ClipVaultDaemon()
         self.assertEqual(daemon.monitor_type, "x11")
         self.assertFalse(daemon._extension_status.get("blocked"))
+        # CV-28: our own pastes are cleared through the monitor's ownership check.
+        self.assertEqual(daemon.auto_clear.clear_if_owned, daemon._clear_if_owned)
+        self.assertEqual(daemon.auto_clear.still_owned, daemon._still_owns)
         daemon.stop()
 
     def test_init_gnome_shell_backend_auto_enables(self):
@@ -632,6 +635,55 @@ class TestDaemonHandlers(_RestoreSignalsMixin, unittest.TestCase):
             results = self.daemon.panic_wipe()
         self.assertEqual(results["ok"], True)
         self.assertIs(self.daemon.app.storage, self.daemon.storage)
+        self.assertEqual(
+            wipe_cls.call_args.kwargs["clear_clipboard"], self.daemon._panic_clear_clipboard
+        )
+
+    def test_panic_clear_stops_our_pastes_before_clearing(self):
+        """CodeRabbit on PR #60: no pending paste may publish after Panic Wipe."""
+        calls = []
+        monitor = mock.Mock(spec=["release_all_pastes"])
+        monitor.release_all_pastes.side_effect = lambda: calls.append("release")
+        with (
+            mock.patch.object(self.daemon, "monitor", monitor),
+            mock.patch.object(self.daemon.auto_clear, "cancel") as cancel,
+            mock.patch.object(
+                self.daemon, "_clear_live_clipboard", side_effect=lambda: calls.append("clear")
+            ),
+        ):
+            self.daemon._panic_clear_clipboard()
+        cancel.assert_called_once_with()
+        self.assertEqual(calls, ["release", "clear"])
+
+    def test_panic_clear_still_clears_if_stopping_pastes_fails(self):
+        monitor = mock.Mock(spec=["release_all_pastes"])
+        monitor.release_all_pastes.side_effect = RuntimeError("boom")
+        with (
+            mock.patch.object(self.daemon, "monitor", monitor),
+            mock.patch.object(self.daemon, "_clear_live_clipboard") as clear,
+            self.assertRaises(RuntimeError),
+        ):
+            self.daemon._panic_clear_clipboard()
+        clear.assert_called_once_with()
+
+    def test_panic_wipe_marks_the_clipboard_step_failed_if_pastes_survive(self):
+        """CodeRabbit on PR #60: a surviving paste must not read as a safe clipboard."""
+        from clipvault.panic import PanicWipe
+
+        monitor = mock.Mock(spec=["release_all_pastes"])
+        monitor.release_all_pastes.side_effect = RuntimeError("boom")
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": tmp}),
+            mock.patch.object(self.daemon, "monitor", monitor),
+            mock.patch.object(self.daemon, "_clear_live_clipboard"),
+        ):
+            results = PanicWipe(
+                data_dir=Path(tmp) / "d",
+                config_dir=Path(tmp) / "c",
+                clear_clipboard=self.daemon._panic_clear_clipboard,
+            ).wipe()
+        self.assertFalse(results["clipboard"])
 
     def test_ensure_login_autostart(self):
         self.config.set("start_at_login", True)

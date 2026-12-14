@@ -70,6 +70,7 @@ class FakeMonitor:
 
     def set_clipboard_text(self, text: str):
         self.last_text = text
+        return ("owner", text)  # a distinct token per paste, like the real monitors
 
     def set_clipboard_image(self, data: bytes):
         self.last_image = data
@@ -99,6 +100,7 @@ class FakeDaemon:
         self.disabled = 0
         self.cleared_texts = []
         self.clear_calls = []
+        self.owners = []
         self.panicked = 0
         self.captured_text = []
         self.captured_images = []
@@ -114,9 +116,10 @@ class FakeDaemon:
         self.incognito.enabled = False
         self.disabled += 1
 
-    def schedule_auto_clear_for_text(self, text: str, marked: bool = False):
+    def schedule_auto_clear_for_text(self, text: str, marked: bool = False, owner=None):
         self.cleared_texts.append(text)
         self.clear_calls.append((text, marked))
+        self.owners.append(owner)
 
     def panic_wipe(self):
         self.panicked += 1
@@ -132,9 +135,11 @@ class FakeDaemon:
 class FakeAutoClear:
     def __init__(self):
         self.scheduled = []
+        self.owners = []
 
-    def schedule(self, h):
+    def schedule(self, h, owner=None):
         self.scheduled.append(h)
+        self.owners.append(owner)
 
     def set_timeout(self, secs):
         self.timeout = secs
@@ -741,6 +746,8 @@ class TestGuiCoverage(unittest.TestCase):
         self.win.daemon = None
         self.win._on_row_activated(self.win.history_list, srow)
         self.assertTrue(self.auto_clear.scheduled)
+        # The paste's owner token reaches the timer, so only our paste is cleared (CV-28)
+        self.assertEqual(self.auto_clear.owners[-1], ("owner", sens))
         self.win.daemon = self.daemon
 
         # Non-entry row activation — must not paste / clear
@@ -778,6 +785,15 @@ class TestGuiCoverage(unittest.TestCase):
         self.assertEqual(
             self.daemon.clear_calls,
             [("plain meeting notes", True), ("plain memo", True)],
+        )
+        # Popup and tray pastes hand their owner token to the daemon (CV-28)
+        self.assertEqual(
+            self.daemon.owners,
+            [
+                ("owner", "plain meeting notes"),
+                ("owner", "plain meeting notes"),
+                ("owner", "plain memo"),
+            ],
         )
 
     def test_app_actions_paste_capture_panic(self):
