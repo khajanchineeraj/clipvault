@@ -94,7 +94,8 @@ stale.
   and one `clipvault_X.Y.Z.intoto.jsonl` with one DSSE envelope per line.
 - **Rejects (exit 1, writes nothing):** an empty bundle or one with more than
   one JSON line; no `dsseEnvelope`; payload type other than
-  `application/vnd.in-toto+json`; no signatures or a signature without `sig`;
+  `application/vnd.in-toto+json`; no signatures or a signature without `sig`
+  (a structural check only: it does not verify the signature);
   a payload that is not base64 JSON; a predicate type outside
   `https://slsa.dev/provenance/`; or a statement with no subject. The publish
   job then checks that all three files exist and the `.intoto.jsonl` has
@@ -300,7 +301,8 @@ rejects a release version that is not `MAJOR.MINOR.PATCH`, differs from
 - **Command:** `bash scripts/run_mutmut.sh` (full run, every security module;
   major/minor releases use this)
 - **Setup:** install mutmut 2.x from the hash-pinned lock first, in a venv that
-  sees the apt GTK bindings (`python3 -m venv --system-site-packages .venv`,
+  sees the apt GTK bindings (needs apt `python3-venv`;
+  `python3 -m venv --system-site-packages .venv`,
   activate it, then `python3 -m pip install --require-hashes -r requirements/ci.txt`);
   the script installs nothing and exits 1 if mutmut 2.x is missing.
 - **Changed-files mode:** `bash scripts/run_mutmut.sh --changed <ref>` mutates

@@ -328,6 +328,7 @@ Gates: `.coveragerc` `fail_under` overall, per-module tiers in `tests/coverage_f
 ./scripts/run_unit_tests.sh   # unit tests + coverage floor
 
 # Prefer apt runtime deps (see Install from source). Dev extras:
+sudo apt install python3-venv
 python3 -m venv --system-site-packages .venv && . .venv/bin/activate
 python3 -m pip install --require-hashes -r requirements/ci.txt  # hash-pinned ruff, bandit, coverage, …
 

@@ -65,8 +65,8 @@ sudo apt install python3 python3-gi python3-gi-cairo python3-cryptography \
                  gir1.2-ayatanaappindicator3-0.1 adwaita-icon-theme \
                  librsvg2-common wl-clipboard
 
-# Dev/CI only: PyYAML for scripts/check_ui_action_inventory.py
-sudo apt install python3-yaml
+# Dev/CI only: PyYAML for scripts/check_ui_action_inventory.py; python3-venv for the venv below
+sudo apt install python3-yaml python3-venv
 
 # Optional: pip only for CI/dev extras (runtime install.sh/.deb must not use pip).
 # Ubuntu's system Python refuses `pip install --user` (externally managed), so use a
@@ -74,7 +74,8 @@ sudo apt install python3-yaml
 python3 -m venv --system-site-packages .venv
 . .venv/bin/activate
 # CI/dev tools, pinned by hash (ruff, bandit, coverage, mutmut, pip-audit; Python 3.11+).
-# Edit requirements/ci.in, then regenerate requirements/ci.txt with Python 3.12:
+# Edit requirements/ci.in, then regenerate requirements/ci.txt with Python 3.12
+# (pip-compile comes from pip-tools: `python3 -m pip install pip-tools` in a separate venv):
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/ci.in
 python3 -m pip install --require-hashes -r requirements/ci.txt
 # Fuzzing only (atheris, Python 3.12+): requirements/fuzz.in -> requirements/fuzz.txt, same command.
@@ -116,8 +117,10 @@ no existing tag, newer than the latest `v*` tag), then `needs:` the reusable
 test suite, mutation testing for major/minor releases, and a `.deb` build with
 build-provenance attestation, so a release cannot publish if any of them fail.
 Each attestation is turned into release assets by
-`scripts/release_provenance.py`, which rejects a bundle that is not a signed
-SLSA provenance DSSE envelope and writes nothing then; the publish job fails
+`scripts/release_provenance.py`. It is a structural check: it rejects a bundle
+that is not an SLSA provenance DSSE envelope with at least one non-empty `sig`
+and writes nothing then, but it does not verify the signature itself (GitHub's
+attestation step made it; `gh attestation verify` checks it). The publish job fails
 unless both `.sigstore.json` files and the two-line `.intoto.jsonl` exist.
 Details: [docs/TESTING.md](docs/TESTING.md).
 

@@ -15,7 +15,7 @@ Needs Python 3.12+ (Atheris 3.x ships wheels only for CPython 3.12 and newer)
 and the GTK Python bindings from apt, visible to the `python3` that
 `run_fuzz.sh` uses (the system interpreter, or a venv made with
 `--system-site-packages`): `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`,
-`gir1.2-gdkpixbuf-2.0`. `run_fuzz.sh` runs `fuzz_image.py` under `xvfb-run` when it is installed.
+`gir1.2-gdkpixbuf-2.0`, plus `python3-venv` for the venv below. `run_fuzz.sh` runs `fuzz_image.py` under `xvfb-run` when it is installed.
 
 ```bash
 python3 -m venv --system-site-packages .venv && . .venv/bin/activate
