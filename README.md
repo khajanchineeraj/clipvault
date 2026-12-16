@@ -61,6 +61,20 @@ Secure, offline clipboard history for Ubuntu/GNOME — encrypted at rest, no net
 - Other Ubuntu/GNOME releases may work; they are not covered by that installed-package gate
 - APT packages pulled in by the `.deb` / `install.sh` (GTK4, libadwaita, `python3-cryptography`, AppIndicator, `adwaita-icon-theme`, `librsvg2-common`, `wl-clipboard`, …)
 
+## Install from the PPA (recommended)
+
+For Ubuntu 24.04, 26.04 and 26.10. You get updates with your normal `apt upgrade`:
+
+```bash
+sudo add-apt-repository ppa:khajanchineeraj/clipvault
+sudo apt install clipvault
+```
+
+Already installed the `.deb` from GitHub Releases? The PPA version replaces it on the next `sudo apt upgrade`, with your history kept.
+Then follow the post-install steps under [Install from .deb](#install-from-deb) (step 3).
+
+PPA page: [launchpad.net/~khajanchineeraj/+archive/ubuntu/clipvault](https://launchpad.net/~khajanchineeraj/+archive/ubuntu/clipvault)
+
 ## Install from .deb
 
 1. Download the latest `.deb` (and verification files) from  
